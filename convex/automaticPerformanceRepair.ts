@@ -2,6 +2,8 @@ import { action, query, internalAction, internalMutation, internalQuery, type Ac
 import { internal } from './_generated/api';
 import type { Doc, Id } from './_generated/dataModel';
 import { ConvexError, v } from 'convex/values';
+import { resolveStoryRepair } from './storyActionRepairs';
+import { latestStoryRepairJob } from './storyRepairRecovery';
 import { allowedMedia, repairAccess, currentCutaway, cutawayMedia, existingCorrection, type Binding } from './performanceCutaways';
 import { reviewContext } from './storyActionReviews';
 import { requireProjectRole } from './authorization';
@@ -216,8 +218,8 @@ export const context=internalQuery({
     if(overlaps)message='Two required actions overlap here. Review their timing before replacing this part of the shot.';
     else if(!base || !recording)message='Use a 24 fps MP4, up to 15 seconds and 1280 × 720 or 720 × 1280, for the shot and its original recording.';
     else if(!supported)message='Check that the original recording contains AAC audio, matches the shot length, and covers the required action.';
-    else if(!ready.length)message='Add and approve a different clip from this project showing the action. Use the same picture size and 24 fps as this shot.';
-    return {...authority,...(message?{message}:{}),needsMeasurement,contextHash:await recipeHash(authority),fps:24,width:base?.width??0,height:base?.height??0};
+    else if(!ready.length)message='No approved clip in this project fits the action and picture size. You can add a matching 24 fps clip.';
+    return {...authority,canGenerateWindow:Boolean(supported),...(message?{message}:{}),needsMeasurement,contextHash:await recipeHash(authority),fps:24,width:base?.width??0,height:base?.height??0};
   },
 });
 
@@ -311,6 +313,37 @@ export const status=query({
       if(repaired?.assetId)return {status:'SAVED',shotId:c.data.shot._id,shotVersionId:saved.shotVersionId,assetId:repaired.assetId,updatedAt:repaired.createdAt};
     }
     return !row||row.status==='SAVED'?null:publicResult(row);
+  },
+});
+
+/** A search only authorizes inspecting existing footage. Buying new motion
+ * requires its own, current generation estimate and the usual user confirmation. */
+export const generatedOption = query({
+  args:takeArgs, returns:v.any(), handler:async(ctx,{takeId}):Promise<any>=>{
+    let origin:Id<'shotVersions'>;
+    try{origin=await ctx.runQuery(refs.repairOrigin,{takeId});}catch{return null;}
+    const original=await ctx.db.get(origin);
+    if(!original?.projectId)return null;
+    await requireProjectRole(ctx,original.projectId,['OWNER','EDITOR']);
+    const run=await ctx.db.query('automaticRepairRuns').withIndex('by_take',q=>q.eq('takeId',origin)).order('desc').first();
+    if(run?.status!=='NO_MATCH'||run.projectId!==original.projectId)return null;
+    const existing=await latestStoryRepairJob(ctx,origin);
+    if(existing){
+      if(existing.projectId!==original.projectId||existing.shotId!==original.shotId)return null;
+      return {takeId:origin,shotId:original.shotId,jobStatus:existing.status,draftId:existing.status==='COMPLETED'?existing.shotVersionId:null};
+    }
+    if(process.env.FINALFRAME_ACTION_WINDOW_REPAIR_ENABLED!=='true')return null;
+    const search=await ctx.runQuery(refs.context,{takeId:origin});
+    if(!search.canGenerateWindow||search.contextHash!==run.contextHash||search.saved)return null;
+    // Existing footage can be searched for a take that has already exhausted
+    // its paid editing strategy. Keep that refusal out of the reactive UI.
+    let repair:Awaited<ReturnType<typeof resolveStoryRepair>>;
+    try{repair=await resolveStoryRepair(ctx,origin,original.shotId);}catch{return null;}
+    const window=repair.proof.window;
+    if(!window||repair.proof.region||repair.assetId!==search.base.assetId||repair.audioAssetId!==search.recording.assetId||
+      repair.proof.failedActionIds.length!==1||repair.proof.failedActionIds[0]!==search.action.id||
+      window.startFrame!==search.targetStartFrame||window.endFrame<search.targetEndFrame)return null;
+    return {takeId:origin,shotId:original.shotId,startSeconds:window.startSeconds,endSeconds:window.endSeconds,action:search.action.action};
   },
 });
 

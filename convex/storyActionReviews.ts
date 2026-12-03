@@ -42,7 +42,7 @@ export const get = query({
         if(take.status!=='COMPLETED'||!take.assetId)return null;
         const data=await reviewContext(ctx,args.takeId);
         const regionEnabled=process.env.FINALFRAME_ACTION_REGION_REPAIR_ENABLED==='true'&&process.env.FINALFRAME_ACTION_WINDOW_REPAIR_ENABLED==='true';
-        return {actions:data.actions,requirementKey:data.requirementKey,passed:data.passed,failedPictureCheck:data.failedPictureCheck,latest:data.latest,regionEnabled,regionSource:regionEnabled?{width:data.asset.width??null,height:data.asset.height??null,url:data.asset.storageId?await ctx.storage.getUrl(data.asset.storageId):null}:null};
+        return {generatedRepair:Boolean(data.take.contextSnapshot?.request?.storyRepair?.approachVersion),actions:data.actions,requirementKey:data.requirementKey,passed:data.passed,failedPictureCheck:data.failedPictureCheck,latest:data.latest,regionEnabled,regionSource:regionEnabled?{width:data.asset.width??null,height:data.asset.height??null,url:data.asset.storageId?await ctx.storage.getUrl(data.asset.storageId):null}:null};
     },
 });
 
