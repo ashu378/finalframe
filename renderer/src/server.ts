@@ -133,7 +133,7 @@ heartbeatTimer.unref();
 
 createServer(async (request, response) => {
   try {
-    if (request.method === 'GET' && request.url === '/health') return json(response, 200, { ok: true, service: 'finalframe-renderer',storage:await observeWorkerStorage({outputRoot,stateRoot}), rendererVersion,frameToRegionVersion:process.env.FINALFRAME_FRAME_TO_REGION_REPAIR_ENABLED==='true'?'FRAME_TO_REGION_V1':null,actionRegionVersion:process.env.FINALFRAME_ACTION_REGION_REPAIR_ENABLED==='true'?'ACTION_REGION_V1':null,actionWindowVersion:process.env.FINALFRAME_ACTION_WINDOW_REPAIR_ENABLED==='true'?'ACTION_WINDOW_V1':null,formatVariantVersion:FORMAT_VARIANT_VERSION,sourceAudioVersion:SOURCE_AUDIO_VERSION,graphicsLayoutVersions:[1,2],motionTemplateIds:SUPPORTED_MOTION_TEMPLATE_IDS, beatAnalysis: { algorithmVersion: BEAT_ANALYSIS_VERSION, enabled: process.env.FINALFRAME_BEAT_ANALYSIS_ENABLED === 'true' },movieMerge:{version:1,enabled:process.env.FINALFRAME_MOVIE_ENABLED==='true'} });
+    if (request.method === 'GET' && request.url === '/health') return json(response, 200, { ok: true, service: 'finalframe-renderer',storage:await observeWorkerStorage({outputRoot,stateRoot}), rendererVersion,actionWindowSeparateRecording:true,frameToRegionVersion:process.env.FINALFRAME_FRAME_TO_REGION_REPAIR_ENABLED==='true'?'FRAME_TO_REGION_V1':null,actionRegionVersion:process.env.FINALFRAME_ACTION_REGION_REPAIR_ENABLED==='true'?'ACTION_REGION_V1':null,actionWindowVersion:process.env.FINALFRAME_ACTION_WINDOW_REPAIR_ENABLED==='true'?'ACTION_WINDOW_V1':null,formatVariantVersion:FORMAT_VARIANT_VERSION,sourceAudioVersion:SOURCE_AUDIO_VERSION,graphicsLayoutVersions:[1,2],motionTemplateIds:SUPPORTED_MOTION_TEMPLATE_IDS, beatAnalysis: { algorithmVersion: BEAT_ANALYSIS_VERSION, enabled: process.env.FINALFRAME_BEAT_ANALYSIS_ENABLED === 'true' },movieMerge:{version:1,enabled:process.env.FINALFRAME_MOVIE_ENABLED==='true'} });
     if (request.method !== 'POST' || !['/render', '/media/probe', '/media/extract-audio', '/media/analyze-beats', '/media/action-window', '/media/frame-to-region', '/movie/merge'].includes(request.url ?? '')) return json(response, 404, { error: 'Not found' });
     if (!secret) return json(response, 503, { error: 'Renderer authentication is not configured.' });
     const headerSecret = request.headers['x-finalframe-worker-secret'];
@@ -186,6 +186,7 @@ createServer(async (request, response) => {
           verifyAudioDuration: payload.verifyAudioDuration === true,
           verifyVideoTiming: payload.verifyVideoTiming === true,
           repairSample: payload.repairSample,
+          repairRecordingFrames: payload.repairRecordingFrames,
           repairFingerprints: payload.repairFingerprints === true,
           maxAudioDurationSeconds: payload.maxAudioDurationSeconds===undefined?undefined:typeof payload.maxAudioDurationSeconds==='number'?payload.maxAudioDurationSeconds:NaN,
           ffmpeg: new InjectableFFmpegAdapter(),
