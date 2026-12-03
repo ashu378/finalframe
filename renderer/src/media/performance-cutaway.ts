@@ -9,6 +9,38 @@ export { selectCutawayFrames } from './performance-cutaway-contract.js';
 const input = (file: string) => ['-threads','1','-protocol_whitelist','file,pipe','-f','mov','-enable_drefs','0','-i',file];
 const common = ['-v','error','-nostdin','-n','-filter_complex_threads','1'];
 
+export async function verifyRepairRecording(recordingPath:string,duration:number) {
+  const tools=createActionMediaTools({},true);
+  const audioProbe = await tools.run('ffprobe', ['-v','error','-protocol_whitelist','file,pipe','-f','mov','-enable_drefs','0',
+    '-select_streams','a','-show_entries','stream=codec_name,channels,start_time,duration',
+    '-of','json',recordingPath]);
+  const audio = JSON.parse(audioProbe.stdout).streams;
+  if (audio?.length !== 1 || audio[0].codec_name !== 'aac' ||
+      ![1,2].includes(audio[0].channels) || !Number.isFinite(Number(audio[0].start_time)) ||
+      Math.abs(Number(audio[0].start_time)) > 0.000002 ||
+      !Number.isFinite(Number(audio[0].duration)) || Math.abs(Number(audio[0].duration) - duration) > 1 / 24) {
+    throw new Error('CUTAWAY_RECORDING_MISMATCH');
+  }
+}
+
+export async function verifyCopiedRecording(recordingPath:string,output:string) {
+  const tools=createActionMediaTools({},true);
+  const packetHash = async (file: string) => (await tools.ffmpeg(['-v','error',...input(file),
+    '-map','0:a:0','-c:a','copy','-f','hash','-hash','sha256','-'])).stdout.trim();
+  const hash = await packetHash(recordingPath);
+  if (!/^SHA256=[0-9a-f]{64}$/.test(hash) || await packetHash(output) !== hash) throw new Error('CUTAWAY_RECORDING_CHANGED');
+}
+
+export async function restoreRepairRecording(picture:string,recording:string,output:string,frames:number) {
+  const tools=createActionMediaTools({},true);
+  await verifyRepairRecording(recording,frames/24);
+  await tools.ffmpeg([...common,...input(picture),...input(recording),'-map','0:v:0','-map','1:a:0','-c','copy',
+    '-fs',String(ACTION_WINDOW_MAX_BYTES),'-movflags','+faststart',output]);
+  const measured=await tools.probe(output);
+  if(measured.frames!==frames||measured.fps!==24||measured.audio.length!==1)throw new Error('ACTION_WINDOW_OUTPUT_TIMING');
+  await verifyCopiedRecording(recording,output);
+}
+
 export async function composePerformanceCutaway(directory: string, sourcePath: string, donorPath: string,
   recordingPath: string, range: CutawayRange) {
   const selectedDonorFrames = selectCutawayFrames(range);
@@ -21,16 +53,7 @@ export async function composePerformanceCutaway(directory: string, sourcePath: s
       range.targetEndFrame > source.frames || range.donorEndFrame > donor.frames) {
     throw new Error('CUTAWAY_MEDIA_TIMING_INVALID');
   }
-  const audioProbe = await tools.run('ffprobe', ['-v','error','-protocol_whitelist','file,pipe','-f','mov','-enable_drefs','0',
-    '-select_streams','a','-show_entries','stream=codec_name,channels,start_time,duration',
-    '-of','json',recordingPath]);
-  const audio = JSON.parse(audioProbe.stdout).streams;
-  if (audio?.length !== 1 || audio[0].codec_name !== 'aac' ||
-      ![1,2].includes(audio[0].channels) || !Number.isFinite(Number(audio[0].start_time)) ||
-      Math.abs(Number(audio[0].start_time)) > 0.000002 ||
-      !Number.isFinite(Number(audio[0].duration)) || Math.abs(Number(audio[0].duration) - source.duration) > 1 / 24) {
-    throw new Error('CUTAWAY_RECORDING_MISMATCH');
-  }
+  await verifyRepairRecording(recordingPath,source.duration);
   const output = join(directory,'cutaway.mp4');
   const selection = "select='" + selectedDonorFrames.map(n => 'eq(n,'+n+')').join('+') + "',settb=1/24,setpts=N";
   const filters: string[] = [], labels: string[] = [];
@@ -91,10 +114,7 @@ export async function composePerformanceCutaway(directory: string, sourcePath: s
   const measured = await tools.probe(output);
   if (measured.fps !== 24 || measured.frames !== source.frames || measured.width !== source.width ||
       measured.height !== source.height || measured.audio.length !== 1) throw new Error('CUTAWAY_OUTPUT_INVALID');
-  const packetHash = async (file: string) => (await tools.ffmpeg(['-v','error',...input(file),
-    '-map','0:a:0','-c:a','copy','-f','hash','-hash','sha256','-'])).stdout.trim();
-  const hash = await packetHash(recordingPath);
-  if (!/^SHA256=[0-9a-f]{64}$/.test(hash) || await packetHash(output) !== hash) throw new Error('CUTAWAY_RECORDING_CHANGED');
+  await verifyCopiedRecording(recordingPath,output);
   return { bytes: await readFile(output), proof: { version:'PERFORMANCE_CUTAWAY_V1' as const, ...range,
     selectedDonorFrames, sourceFrames:source.frames, donorFrames:donor.frames, outputFrames:measured.frames,
     width:source.width, height:source.height, fps:24 as const, originalAudioCopied:true as const }};

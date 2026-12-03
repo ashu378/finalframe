@@ -136,11 +136,10 @@ export function EditSurface({ productionId, nodes, initialTimelineId }: { produc
         setSaveStatus('saved');
         return;
       } else {
-        const selectedClip = timeline.tracks.flatMap((track) => track.clips).find((clip) => clip.id === event.clipId);
         let kind: 'trim' | 'split' | 'reorder' | 'replace' | 'updateText' | 'updateCaptions' | 'adjustAudio' | 'addTransition' = 'trim';
         let input: Record<string, unknown> = { clipId: event.clipId };
         if (event.type === 'trim') { kind = 'trim'; input = { clipId: event.clipId, trimStartSeconds: event.startSeconds, trimEndSeconds: event.endSeconds }; }
-        if (event.type === 'split') { kind = 'split'; input = { clipId: event.clipId, splitAtSeconds: Math.max(0.1, (selectedClip?.durationSeconds ?? 1) / 2) }; }
+        if (event.type === 'split') { kind = 'split'; input = { clipId: event.clipId, splitAtSeconds: event.splitAtSeconds }; }
         if (event.type === 'move') {
           const lane = timeline.tracks.find(track => track.id === event.trackId)?.clips.slice().sort((a, b) => a.startSeconds - b.startSeconds) ?? [];
           const index = lane.findIndex(clip => clip.id === event.clipId);

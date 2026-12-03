@@ -47,6 +47,17 @@ async function verifyRepair(aiOnly){
     assert.equal(latest,null);
     assert.equal(failedPictureCheck,true);
   } else await review('failed',false);
+  assert.equal(await call('generatedOption'),null);
+  const searched=await call('context');
+  const missingRow={_id:'searched-empty',projectId:'project',takeId:'failed',actorId:'user',contextHash:searched.contextHash,status:'NO_MATCH',createdAt:0};
+  c.put('automaticRepairRuns',missingRow);
+  const gen=await call('generatedOption');
+  assert.deepEqual(gen,{takeId:'failed',shotId:'shot',startSeconds:2,endSeconds:4,action:beat.action});
+  c.rows.get('searched-empty').contextHash='stale';
+  assert.equal(await call('generatedOption'),null);
+  c.rows.get('searched-empty').contextHash=searched.contextHash;
+  c.role='VIEWER';assert.equal(await call('generatedOption'),null);c.role='OWNER';
+  c.rows.delete('searched-empty');
   const initial=await call('context');assert.equal(initial.base.assetId,'baseline');assert.deepEqual(initial.candidates.map(x=>x.assetId),['donor','other']);
   c.put('shots',{...c.rows.get('shot'),_id:'another-shot',metadata:{storyActions:[{...beat,startSeconds:0,beforeSeconds:null}],resourceBindings:[binding]}});
   take('different-shot','another-shot','donor');await review('different-shot',true,.5,1.5);approved('shotVersion','different-shot');

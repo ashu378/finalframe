@@ -9,12 +9,21 @@ const refs=(internal as any).actionWindowRepairs;
  * repurchased when local compositing or upload is interrupted. */
 async function processWindow(ctx:ActionCtx,lease:Lease,compose:boolean){
  const data=await ctx.runQuery(refs.context,lease),key=compose?'actionWindowComposed':'actionWindowPrepared';
- if(data[key])return data[key];
+ if(data[key] && (compose||!data.recording))return data[key];
  const base=process.env.RENDER_WORKER_URL?.trim(),secret=process.env.RENDER_WORKER_SHARED_SECRET?.trim();
  if(!base||!secret)throw Object.assign(new Error('Action window worker unavailable'),{code:'ACTION_WINDOW_WORKER_UNAVAILABLE'});
+ if(!compose&&data.recording){
+   // Recheck at submission as well as quoting. Previously issued estimates or
+   // a worker rollback must not purchase an edit that cannot keep its audio.
+   const response=await fetch(base.replace(/\/$/,'')+'/media/probe',{method:'POST',redirect:'error',signal:AbortSignal.timeout(45_000),
+     headers:{'content-type':'application/json','x-finalframe-worker-secret':secret},
+     body:JSON.stringify({...data.recording,kind:'video',verifyVideoTiming:true,repairRecordingFrames:data.window.sourceFrames})});
+   if(!response.ok || (await response.json()).repairRecordingFrames!==data.window.sourceFrames)throw new Error('ACTION_WINDOW_RECORDING_UNVERIFIED');
+   if(data[key])return data[key];
+ }
  if(compose&&!data.actionWindowRaw)throw new Error('ACTION_WINDOW_RAW_REQUIRED');
  let response:Response;
- try{response=await fetch(base.replace(/\/$/,'')+'/media/action-window',{method:'POST',headers:{'content-type':'application/json','x-finalframe-worker-secret':secret},body:JSON.stringify({operation:compose?'COMPOSE':'PREPARE',source:data.source,window:data.window,...(data.region?{region:data.region}:{}),...(compose?{repair:data.actionWindowRaw,...(data.trailingFramePolicy?{trailingFramePolicy:data.trailingFramePolicy}:{})}:{})}),redirect:'error',signal:AbortSignal.timeout(185_000)});}catch{throw Object.assign(new Error('Action window worker unavailable'),{code:'ACTION_WINDOW_WORKER_UNAVAILABLE'});}
+ try{response=await fetch(base.replace(/\/$/,'')+'/media/action-window',{method:'POST',headers:{'content-type':'application/json','x-finalframe-worker-secret':secret},body:JSON.stringify({operation:compose?'COMPOSE':'PREPARE',source:data.source,window:data.window,...(data.region?{region:data.region}:{}),...(compose?{repair:data.actionWindowRaw,...(data.recording?{recording:data.recording}:{}),...(data.trailingFramePolicy?{trailingFramePolicy:data.trailingFramePolicy}:{})}:{})}),redirect:'error',signal:AbortSignal.timeout(185_000)});}catch{throw Object.assign(new Error('Action window worker unavailable'),{code:'ACTION_WINDOW_WORKER_UNAVAILABLE'});}
  if(!response.ok)throw Object.assign(new Error('Action window processing failed'),{code:response.status===422?'ACTION_WINDOW_MEDIA_INVALID':'ACTION_WINDOW_WORKER_UNAVAILABLE'});
  const rawProof=response.headers.get('x-finalframe-action-window');if(!rawProof||rawProof.length>4096||!response.body||response.headers.get('content-type')!=='video/mp4'||Number(response.headers.get('content-length'))>ACTION_WINDOW_MAX_BYTES)throw Object.assign(new Error('Invalid action window result'),{code:'ACTION_WINDOW_MEDIA_INVALID'});
  let proof;try{proof=JSON.parse(rawProof);}catch{throw new Error('ACTION_WINDOW_OUTPUT_CHANGED');}if(data.region)assertActionRegionProof(data.region,proof,compose);else assertActionWindowProof(data.window,proof,compose);

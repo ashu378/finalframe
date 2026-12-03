@@ -87,7 +87,7 @@ export async function resolveStoryRepair(ctx:QueryCtx|MutationCtx,takeId:Id<'sho
   const request=object(job.request),frozen=object(object(data.take.contextSnapshot).request);
   if((request.audioPolicy==='KEEP_SOURCE'||[ACTION_MOTION_REPAIR_VERSION,PERFORMANCE_RETAKE].includes(object(request.storyRepair).approachVersion))&&JSON.stringify(request.editSource)===JSON.stringify(frozen.editSource)&&JSON.stringify(request.storyRepair)===JSON.stringify(frozen.storyRepair))audioAssetId=object(request.storyRepair).audioSource?.assetId??object(request.editSource).assetId??asset._id;
  }
- if(performance){
+ if(performance||isolated){
   audioAssetId=await originalPerformanceRecording(ctx,data.take.projectId!,audioAssetId,actorId);
   const recording=audioAssetId===asset._id?asset:await ctx.db.get(audioAssetId as Id<'assets'>);
   if(!recording||recording.deletedAt||recording.scope!=='PROJECT'||recording.projectId!==data.take.projectId||[asset,recording].some(media=>[media.rights,media.provenance,media.moderation].some(deniedRepairMedia)))throw new Error('REPAIR_SOURCE_UNAVAILABLE');
@@ -135,10 +135,15 @@ export const recordProbe=internalMutation({args:{projectId:v.id('projects'),asse
  const row={projectId:args.projectId,assetId:args.assetId,storageId:args.storageId,checksum:args.checksum,byteSize:args.byteSize,width:p.width,height:p.height,durationSeconds:p.durationSeconds,videoCodec:p.videoCodec,hasAudio:p.hasAudio,...(p.videoTiming?{videoTiming:p.videoTiming,videoTimingSourceChecksum:stored.sha256,videoTimingSourceStorageId:args.storageId}:{}),...(p.audioCodec?{audioCodec:p.audioCodec}:{}),probedAt:Date.now()};
  const old=await ctx.db.query('verifiedMediaProbes').withIndex('by_asset',q=>q.eq('assetId',args.assetId)).unique();if(old)await ctx.db.patch(old._id,row);else await ctx.db.insert('verifiedMediaProbes',row);return null;
 }});
-export const estimate=action({args:{takeId:v.id('shotVersions'),retryOfJobId:v.optional(v.id('generationJobs')),mode:v.optional(v.literal('ANIMATE_MOTION')),cartoonSourceConfirmed:v.optional(v.literal(true))},returns:v.any(),handler:async(ctx,args):Promise<any>=>{
+export const estimate=action({args:{takeId:v.id('shotVersions'),retryOfJobId:v.optional(v.id('generationJobs')),mode:v.optional(v.literal('ANIMATE_MOTION')),cartoonSourceConfirmed:v.optional(v.literal(true)),afterFootageSearch:v.optional(v.literal(true))},returns:v.any(),handler:async(ctx,args):Promise<any>=>{
+ if(args.afterFootageSearch){
+   const option=await ctx.runQuery((api as any).automaticPerformanceRepair.generatedOption,{takeId:args.takeId});
+   if(!option||option.jobStatus||args.mode||args.retryOfJobId)throw new ConvexError('This footage search or repair has changed. Reopen the shot to see its current result.');
+   args={...args,takeId:option.takeId};
+ }
  if(args.mode&&!args.cartoonSourceConfirmed)throw new Error('FRAME_TO_REGION_CARTOON_SOURCE_REQUIRED');
  const data=await ctx.runQuery(internal.storyActionRepairs.context,{takeId:args.takeId,...(args.mode?{motion:true}:{})});
- await measureRepairSources(ctx,data,true);
+ await measureRepairSources(ctx,data,true,args.mode===undefined);
  if(args.mode){if(args.retryOfJobId)throw new Error('ACTION_REPAIR_NEEDS_NEW_APPROACH');await ctx.runAction((internal as any).frameRegionRepairs.prepare,{takeId:args.takeId,cartoonSourceConfirmed:true});}
  await ctx.runAction(api.videoRouting.refreshReviewedForQuote,{projectId:data.projectId});
  return ctx.runMutation(api.generationJobs.previewShotEstimate,{productionId:data.productionId,shotId:data.shotId,provider:'openrouter',model:args.mode?getActionMotionRepairModel():getActionRepairModel(),request:{storyRepairTakeId:args.takeId,...(args.mode?{storyRepairMode:args.mode}:{}),...(args.retryOfJobId?{storyRepairRetryOfJobId:args.retryOfJobId}:{}),qualityTier:'STANDARD'},estimatedCost:1,capability:'VIDEO_FINAL',idempotencyKey:args.mode?motionRepairKey(args.takeId):storyRepairKey(args.takeId,args.retryOfJobId)});
@@ -168,14 +173,24 @@ export const motionOption=query({args:{takeId:v.id('shotVersions')},returns:v.an
  try{const repair=await resolveStoryRepair(ctx,args.takeId,take.shotId,false,true),state=await getEffectiveResourceState(ctx,take.projectId,'asset',repair.assetId);return {job:null,eligible:true,assetId:repair.assetId,projectId:take.projectId,sourceState:state.currentState,seconds:(repair.proof.window!.endFrame-repair.proof.window!.startFrame)/24};}catch{return {job:null,eligible:false};}
 }});
 
-async function measureRepairSources(ctx:ActionCtx,data:{projectId:Id<'projects'>;region:boolean;assets:Array<{assetId:Id<'assets'>;storageId:Id<'_storage'>;checksum:string;byteSize:number;url:string}>},timed:boolean){
+async function measureRepairSources(ctx:ActionCtx,data:{projectId:Id<'projects'>;region:boolean;assets:Array<{assetId:Id<'assets'>;storageId:Id<'_storage'>;checksum:string;byteSize:number;url:string}>},timed:boolean,checkSeparateAudio=false){
  const base=process.env.RENDER_WORKER_URL?.trim(),secret=process.env.RENDER_WORKER_SHARED_SECRET?.trim();if(!base||!secret)throw new Error('Source measurement is not configured.');
- if(timed&&process.env.FINALFRAME_ACTION_WINDOW_REPAIR_ENABLED==='true'){const health=await fetch(base.replace(/\/$/,'')+'/health',{redirect:'error',signal:AbortSignal.timeout(10000)});if(!health.ok)throw new Error('ACTION_WINDOW_WORKER_UNAVAILABLE');const capabilities=await health.json();if(capabilities.actionWindowVersion!=='ACTION_WINDOW_V1'||data.region&&capabilities.actionRegionVersion!=='ACTION_REGION_V1')throw new Error('ACTION_WINDOW_WORKER_UNAVAILABLE');}
+ if(timed&&process.env.FINALFRAME_ACTION_WINDOW_REPAIR_ENABLED==='true'){const health=await fetch(base.replace(/\/$/,'')+'/health',{redirect:'error',signal:AbortSignal.timeout(10000)});if(!health.ok)throw new Error('ACTION_WINDOW_WORKER_UNAVAILABLE');const capabilities=await health.json();if(checkSeparateAudio&&data.assets.length>1&&capabilities.actionWindowSeparateRecording!==true)throw new ConvexError('The repair processor cannot yet keep this separate original recording. No generation was purchased.');if(capabilities.actionWindowVersion!=='ACTION_WINDOW_V1'||data.region&&capabilities.actionRegionVersion!=='ACTION_REGION_V1')throw new Error('ACTION_WINDOW_WORKER_UNAVAILABLE');}
+ let pictureFrames:number|undefined;
+ const verifyRecording=timed && checkSeparateAudio && process.env.FINALFRAME_ACTION_WINDOW_REPAIR_ENABLED==='true' && data.assets.length>1;
  for(const asset of data.assets){
-  const response=await fetch(base.replace(/\/$/,'')+'/media/probe',{method:'POST',headers:{'content-type':'application/json','x-finalframe-worker-secret':secret},body:JSON.stringify({url:asset.url,kind:'video',checksum:asset.checksum,byteSize:asset.byteSize,verifyVideoTiming:timed&&process.env.FINALFRAME_ACTION_WINDOW_REPAIR_ENABLED==='true'}),redirect:'error',signal:AbortSignal.timeout(45000)});
+  const expectedFrames=verifyRecording && asset!==data.assets[0] ? pictureFrames : undefined;
+  const response=await fetch(base.replace(/\/$/,'')+'/media/probe',{method:'POST',headers:{'content-type':'application/json','x-finalframe-worker-secret':secret},body:JSON.stringify({url:asset.url,kind:'video',checksum:asset.checksum,byteSize:asset.byteSize,...(expectedFrames?{repairRecordingFrames:expectedFrames}:{}),verifyVideoTiming:timed&&process.env.FINALFRAME_ACTION_WINDOW_REPAIR_ENABLED==='true'}),redirect:'error',signal:AbortSignal.timeout(45000)});
   if(!response.ok)throw new Error('The source video could not be measured.');
   const text=await response.text();if(text.length>20000)throw new Error('Source measurement was invalid.');
-  const {url:_url,...binding}=asset;await ctx.runMutation(internal.storyActionRepairs.recordProbe,{projectId:data.projectId,...binding,probe:JSON.parse(text)});
+  const probe=JSON.parse(text);
+  if(verifyRecording && asset===data.assets[0]){
+    pictureFrames=probe.videoTiming?.frameCount;
+    if(!Number.isSafeInteger(pictureFrames)||!pictureFrames||pictureFrames>360)throw new ConvexError('The source picture duration could not be verified.');
+  }
+  if(expectedFrames && probe.repairRecordingFrames!==expectedFrames)
+    throw new ConvexError('The original recording could not be verified against the shot length. No generation was purchased.');
+  const {url:_url,...binding}=asset;await ctx.runMutation(internal.storyActionRepairs.recordProbe,{projectId:data.projectId,...binding,probe});
  }
 }
 

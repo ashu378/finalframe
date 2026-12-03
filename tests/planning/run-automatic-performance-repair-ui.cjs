@@ -21,6 +21,7 @@ function slot(value) {
   return [slots[key], next => { slots[key] = next; }];
 }
 const mocks = {
+  './generated-action-repair': {GeneratedActionRepair:()=>null},
   react: {...React, useState: slot, useRef: value => slot({current:value})[0]},
   'convex/react': {useQuery: () => persisted, useAction: ref => async args => {
     const method = getFunctionName(ref).split(':')[1];
@@ -94,5 +95,34 @@ const settle=()=>new Promise(setImmediate);
   persisted={status:'SAVED',shotId:'shot',shotVersionId:'saved-in-background',assetId:'output'};
   reviewLink('saved-in-background');
   assert.deepEqual(calls,[]);
+  reset();
+  const generatedFile=path.resolve('src/components/production-workspace/generated-action-repair.tsx');
+  const generated=new Module(generatedFile,module);
+  generated.filename=generatedFile;generated.paths=entry.paths;
+  let option={takeId:'failed',shotId:'shot',action:'Lift the cup.',startSeconds:2,endSeconds:4};
+  const nextQuote={estimateId:'estimate',quoteHash:'frozen-price',totalCredits:5,providerHoldMicros:120000,expiresAt:Date.now()+60000};
+  generated.require=name=>name==='convex/react'?{
+    useQuery:()=>option,
+    useAction:ref=>async args=>{calls.push({method:getFunctionName(ref),args});return nextQuote;},
+    useMutation:ref=>async args=>{calls.push({method:getFunctionName(ref),args});option={...option,jobStatus:'RUNNING'};},
+  }:mocks[name]||require(name);
+  generated._compile(ts.transpileModule(fs.readFileSync(generatedFile,'utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,jsx:ts.JsxEmit.ReactJSX,target:ts.ScriptTarget.ES2022}}).outputText,generatedFile);
+  function generatedScreen(){cursor=0;return walk(generated.exports.GeneratedActionRepair({takeId:'failed',reviewHref:({shotId,shotVersionId})=>'/review/'+shotId+'/'+shotVersionId}));}
+  function generatedButton(label){const item=generatedScreen().find(e=>e.type==='button'&&e.props.children===label);assert(item,label);return item;}
+  const getPrice=generatedButton('See price for new movement');assert.equal(calls.length,0);
+  getPrice.props.onClick();getPrice.props.onClick();await settle();
+  const pay=generatedButton('Confirm and generate movement');
+  assert.deepEqual(calls,[{method:'storyActionRepairs:estimate',args:{takeId:'failed',afterFootageSearch:true}}]);
+  nextQuote.expiresAt=0;pay.props.onClick();await settle();
+  assert.equal(calls.length,1);assert(generatedScreen().some(e=>e.props.role==='alert'));
+  nextQuote.expiresAt=Date.now()+60000;generatedButton('See price for new movement').props.onClick();await settle();
+  const confirmMovement=generatedButton('Confirm and generate movement');
+  confirmMovement.props.onClick();confirmMovement.props.onClick();await settle();
+  assert.equal(calls.length,3);assert.deepEqual(calls[2],{method:'generationJobs:createReviewedTake',args:{estimateId:'estimate',quoteHash:'frozen-price'}});
+  assert(!generatedScreen().some(e=>e.type==='button'));
+  option={...option,jobStatus:'COMPLETED',draftId:'generated-take'};
+  assert.equal(generatedScreen().find(e=>e.type==='a').props.href,'/review/shot/generated-take');
+  assert.equal(calls.length,3);
+  console.log('PASS generated movement: separate bounded estimate, expired-price rejection, one confirmed purchase, durable status, link to exact review take.');
   console.log('PASS automatic search UI: no passive purchase, capped confirmation, no donor or timing input, duplicate suppression, draft-only review, zero-cost/no-match, invalid estimate.');
 })().catch(e=>{console.error(e);process.exitCode=1;});

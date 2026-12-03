@@ -7,6 +7,7 @@ import { makeFunctionReference } from 'convex/server';
 import { useParams, useSearchParams } from 'next/navigation';
 import type { Id } from '../../../convex/_generated/dataModel';
 import { Button } from '@/components/ui/button';
+import { GeneratedActionRepair } from './generated-action-repair';
 import { decodeProjectRouteId } from '@/lib/project/route-id';
 
 type TakeId = Id<'shotVersions'>;
@@ -61,7 +62,7 @@ export function AutomaticPerformanceRepair({takeId}: {takeId: TakeId}) {
     }
   }
 
-  function reviewHref(saved: Extract<Result, {status: 'SAVED'}>) {
+  function reviewHref(saved: {shotId:Id<'shots'>;shotVersionId:TakeId}) {
     const query = new URLSearchParams();
     const production = search.get('production');
     if (production) query.set('production', production);
@@ -79,6 +80,7 @@ export function AutomaticPerformanceRepair({takeId}: {takeId: TakeId}) {
       <a className="ff-button-primary" href={reviewHref(result)}>Review repaired take</a>
     </> : searching ? <p role="status" className="text-sm">FinalFrame is checking the footage and preparing your edit. You can leave this page and return to review it.</p> : <>
       {result?.status === 'NO_MATCH' && <p role="status" className="text-sm">{result.message || 'No matching performance was found. Add another approved clip to the project to try again.'}</p>}
+      {result?.status === 'NO_MATCH' && <GeneratedActionRepair takeId={takeId} reviewHref={reviewHref} />}
       {result?.status === 'FAILED' && <p role="alert" className="text-sm">{result.message || 'The search stopped. Check the estimate to see whether it can resume.'}</p>}
       {quote && <p className="text-sm">Inspect up to {quote.candidateCount} project {quote.candidateCount === 1 ? 'clip' : 'clips'} for up to ${quote.maximumCostUsd.toFixed(4)}.</p>}
       {phase !== 'idle' && <p role="status" className="text-sm">{phase === 'pricing' ? 'Checking available footage and cost…' : 'Finding the action and preparing a new take…'}</p>}

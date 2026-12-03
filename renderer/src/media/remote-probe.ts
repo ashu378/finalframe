@@ -5,6 +5,7 @@ import { createHash } from 'node:crypto';
 import type { FFprobeAdapter, FFmpegAdapter } from './ffmpeg.js';
 import { normalizeSha256, sha256Equal } from './sha256.js';
 import { ChildProcessCommandRunner, type CommandRunner } from './command-runner.js';
+import { verifyRepairRecording } from './performance-cutaway.js';
 import { repairFrameHashes } from './repair-source-alignment.js';
 import { repairVisionSamples, type RepairSampleRequest } from './repair-vision-samples.js';
 import { decodedVideoTiming, type DecodedVideoTiming } from './source-audio-contract.js';
@@ -25,7 +26,7 @@ export async function probeRemoteMedia(source: unknown, options: {
   kind?: 'video' | 'audio';
   expectedChecksum?: string; expectedByteSize?: number;
   verifyAudioDuration?: boolean; maxAudioDurationSeconds?: number; ffmpeg?: FFmpegAdapter;
-  verifyVideoTiming?: boolean; runner?: CommandRunner; repairSample?: RepairSampleRequest; repairFingerprints?: boolean;
+  verifyVideoTiming?: boolean; runner?: CommandRunner; repairSample?: RepairSampleRequest; repairFingerprints?: boolean; repairRecordingFrames?: number;
 }) {
   const url = assertProbeUrl(source, options.allowedHosts);
   const audioCap=options.maxAudioDurationSeconds??600;
@@ -102,6 +103,13 @@ export async function probeRemoteMedia(source: unknown, options: {
       }
       videoTiming=decodedVideoTiming({version:'DECODED_VIDEO_FRAMES_V1',frameCount:frames.length,fpsNumerator:numerator,fpsDenominator:denominator,firstFrameSeconds:first,durationSeconds:frames.length*step});
     }
+    const repairRecordingFrames = options.repairRecordingFrames;
+    if (repairRecordingFrames !== undefined) {
+      if (!videoTiming || !Number.isSafeInteger(repairRecordingFrames) || repairRecordingFrames < 1 || repairRecordingFrames > 360) {
+        throw new Error('CUTAWAY_RECORDING_MISMATCH');
+      }
+      await verifyRepairRecording(path, repairRecordingFrames / 24);
+    }
     let repairSamples;
     if (options.repairSample) {
       if (!videoTiming || !options.ffmpeg) throw new Error('Repair sampling requires measured canonical video.');
@@ -112,6 +120,6 @@ export async function probeRemoteMedia(source: unknown, options: {
       if(!videoTiming||!options.ffmpeg)throw new Error('Alignment requires verified source timing.');
       repairFingerprints=await repairFrameHashes(path,videoTiming,options.ffmpeg,remaining(30_000));
     }
-    return { ...(repairFingerprints?{repairFingerprints}:{}), ...(repairSamples ? {repairSamples} : {}), durationSeconds, width, height, hasVideo: true, checksum:options.expectedChecksum??checksum, videoCodec: video.codec_name, audioCodec: typeof audio?.codec_name === 'string' ? audio.codec_name : undefined, hasAudio: Boolean(audio), byteSize,...(videoTiming?{videoTiming}:{}) };
+    return { ...(repairRecordingFrames === undefined ? {} : {repairRecordingFrames}), ...(repairFingerprints?{repairFingerprints}:{}), ...(repairSamples ? {repairSamples} : {}), durationSeconds, width, height, hasVideo: true, checksum:options.expectedChecksum??checksum, videoCodec: video.codec_name, audioCodec: typeof audio?.codec_name === 'string' ? audio.codec_name : undefined, hasAudio: Boolean(audio), byteSize,...(videoTiming?{videoTiming}:{}) };
   } finally { await rm(directory, { recursive: true, force: true }); }
 }
