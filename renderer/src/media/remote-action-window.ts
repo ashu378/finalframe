@@ -1,4 +1,4 @@
-import { composePerformanceCutaway, selectCutawayFrames } from './performance-cutaway.js';
+import { composePerformanceCutaway, restoreRepairRecording, selectCutawayFrames } from './performance-cutaway.js';
 import { mkdtemp,open,readFile,rm,stat } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -49,8 +49,15 @@ export async function remoteActionWindow(value:unknown,options:{allowedHosts:rea
   const args={sourcePath,outputPath,startSeconds:window.startSeconds,endSeconds:window.endSeconds};
   const result=region?(compose?await composeActionRegion({sourcePath,outputPath,region,repairPath:await download(p.repair,'repair.mp4'),trailingFramePolicy:p.trailingFramePolicy}):await prepareActionRegion({sourcePath,outputPath,region})):(compose?await composeActionWindow({...args,repairPath:await download(p.repair,'repair.mp4'),trailingFramePolicy:p.trailingFramePolicy}):await prepareActionWindow(args));
   if(region)assertActionRegionProof(region,result,compose);else assertActionWindowProof(window,result,compose);
-  const size=(await stat(outputPath)).size;if(size<1||size>ACTION_WINDOW_MAX_BYTES)throw new Error('ACTION_WINDOW_OUTPUT_LIMIT');
-  const bytes=await readFile(outputPath),{outputPath:_path,...proof}=result;
-  return {bytes,proof:{...proof,checksum:createHash('sha256').update(bytes).digest('hex'),byteSize:bytes.length}};
+  let delivered=outputPath;
+  if(p.recording!==undefined){
+    if(!compose)throw new Error('ACTION_WINDOW_INVALID_OPERATION');
+    const recording=await download(p.recording,'original-recording.mp4');
+    delivered=join(directory,'with-recording.mp4');
+    await restoreRepairRecording(outputPath,recording,delivered,window.sourceFrames);
+  }
+  const size=(await stat(delivered)).size;if(size<1||size>ACTION_WINDOW_MAX_BYTES)throw new Error('ACTION_WINDOW_OUTPUT_LIMIT');
+  const bytes=await readFile(delivered),{outputPath:_path,...proof}=result;
+  return {bytes,proof:{...proof,...(p.recording?{originalAudioCopied:true,recordingChecksum:p.recording.checksum}:{}),checksum:createHash('sha256').update(bytes).digest('hex'),byteSize:bytes.length}};
  }finally{await rm(directory,{recursive:true,force:true});}
 }
