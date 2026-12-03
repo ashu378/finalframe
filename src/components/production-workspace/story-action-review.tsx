@@ -145,7 +145,7 @@ export function StoryActionReview({ takeId, canReview, canEdit }: { takeId: stri
     <section aria-label="Visible story action checks" className="space-y-3 rounded-xl border border-border p-4">
       <h6 className="text-balance font-semibold">Does the action match the story?</h6>
       <p className="text-pretty text-sm text-muted-foreground">Play the shot at normal speed. Watch the person doing the action. A sliding face, a zoom over a still picture, or speech from a motionless character can all make a shot fail.</p>
-      <details className="rounded-lg border border-border px-3">
+      <details open={data.generatedRepair && !data.passed ? true : undefined} className="rounded-lg border border-border px-3">
         <summary className="min-h-11 cursor-pointer py-3 text-sm font-medium">Check or repair this take with AI</summary>
       {data.regionEnabled && canEdit && data.regionSource && current?.passed === false && (
         <StoryRepairRegion key={data.requirementKey} takeId={id} requirementKey={data.requirementKey} source={data.regionSource} saved={current.repairRegion} />
