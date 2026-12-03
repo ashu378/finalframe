@@ -1,10 +1,12 @@
 import assert from 'node:assert/strict';
 import {execFileSync} from 'node:child_process';
-import {mkdtemp,readFile,rm} from 'node:fs/promises';
+import {mkdtemp,readFile,rm,writeFile} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {createHash} from 'node:crypto';
 import {remoteActionWindow,actionWindowErrorStatus} from '../dist/media/remote-action-window.js';
+import {probeRemoteMedia} from '../dist/media/remote-probe.js';
+import {InjectableFFprobeAdapter} from '../dist/media/ffmpeg.js';
 import {planActionWindow} from '../dist/media/action-window-contract.js';
 const dir=await mkdtemp(join(tmpdir(),'finalframe-remote-window-test-'));
 try{
@@ -17,8 +19,22 @@ try{
  await assert.rejects(remoteActionWindow({operation:'PREPARE',source:{...source,checksum:'a'.repeat(64)},window},options),/SOURCE_CHANGED/);console.log('PASS exact canonical checksum verified');
  await assert.rejects(remoteActionWindow({operation:'PREPARE',source,window},{...options,fetch:async()=>new Response(bytes,{headers:{'content-length':'50000001'}})}),/DOWNLOAD_FAILED/);console.log('PASS oversized remote media fails before processing');
  for(const fetch of [async()=>{throw Error('network timeout')},async()=>new Response('',{status:503}),async()=>new Response(new ReadableStream({start(controller){controller.error(Error('stream interrupted'));}}))])await assert.rejects(remoteActionWindow({operation:'PREPARE',source,window},{...options,fetch}),error=>actionWindowErrorStatus(error)===503);assert.equal(actionWindowErrorStatus(Error('ACTION_WINDOW_SOURCE_CHANGED')),422);for(const code of ['ENOSPC','EIO','EAGAIN'])assert.equal(actionWindowErrorStatus(Object.assign(Error('transient'),{code})),503);assert.equal(actionWindowErrorStatus(Object.assign(Error('timeout'),{details:{timedOut:true}})),503);assert.equal(actionWindowErrorStatus(Error('ACTION_WINDOW_TIMEOUT')),503);console.log('PASS network, storage outage and body interruption remain retryable; invalid media does not');
+ const checkRecording=frames=>probeRemoteMedia(source.url,{...options,kind:'video',expectedChecksum:source.checksum,expectedByteSize:source.byteSize,
+   verifyVideoTiming:true,repairRecordingFrames:frames,ffprobe:new InjectableFFprobeAdapter()});
+ assert.equal((await checkRecording(72)).repairRecordingFrames,72);
+ await assert.rejects(checkRecording(24),/RECORDING_MISMATCH/);
+ console.log('PASS the same original recording and exact shot length are checked before a separate-audio purchase');
  const prepared=await remoteActionWindow({operation:'PREPARE',source,window},options);assert.equal(prepared.proof.outputFrames,24);assert.equal(prepared.proof.originalAudioCopied,false);assert.equal(prepared.proof.byteSize,prepared.bytes.length);assert.equal(prepared.proof.checksum,createHash('sha256').update(prepared.bytes).digest('hex'));assert.equal(prepared.proof.outputPath,undefined);console.log('PASS bounded remote preparation returns exact proof without local paths');
  const repair={url:'https://fixture.convex.cloud/api/storage/repair',checksum:prepared.proof.checksum,byteSize:prepared.bytes.length};const composed=await remoteActionWindow({operation:'COMPOSE',source,repair,window},{...options,fetch:async(url,init)=>new Response(String(url).endsWith('/repair')?prepared.bytes:bytes)});assert.equal(composed.proof.outputFrames,72);assert.equal(composed.proof.originalAudioCopied,true);console.log('PASS remote composition preserves whole-source frames/audio receipt');
+ const otherPath=join(dir,'speaker.mp4');
+ execFileSync('ffmpeg',['-v','error','-nostdin','-i',path,'-f','lavfi','-i','sine=frequency=810:duration=3','-map','0:v:0','-map','1:a:0','-c:v','copy','-c:a','aac',otherPath]);
+ const other=await readFile(otherPath), recording={url:'https://fixture.convex.cloud/api/storage/recording',checksum:createHash('sha256').update(other).digest('hex'),byteSize:other.length};
+ const alternate=await remoteActionWindow({operation:'COMPOSE',source,repair,window,recording},{...options,fetch:async(url)=>new Response(String(url).endsWith('/repair')?prepared.bytes:String(url).endsWith('/recording')?other:bytes)});
+ const delivered=join(dir,'with-voices.mp4');await writeFile(delivered,alternate.bytes);
+ const audioHash=file=>execFileSync('ffmpeg',['-v','error','-i',file,'-map','0:a:0','-c:a','copy','-f','hash','-hash','sha256','-'],{encoding:'utf8'}).trim();
+ assert.notEqual(audioHash(path),audioHash(otherPath));assert.equal(audioHash(delivered),audioHash(otherPath));
+ assert.equal(alternate.proof.recordingChecksum,recording.checksum);assert.equal(alternate.proof.outputFrames,72);
+ console.log('PASS a separate original soundtrack is copied and verified, even when the base video has different audible speech or music');
  const region={version:'ACTION_REGION_V1',mode:'STATIONARY_RECTANGLE',window,x:32,y:32,width:64,height:64};
  const focused=await remoteActionWindow({operation:'PREPARE',source,window,region},options);assert.equal(focused.proof.width,64);assert.equal(focused.proof.height,64);assert.deepEqual(focused.proof.region,region);assert.equal(focused.proof.outputPath,undefined);
  const focusedInput={url:'https://fixture.convex.cloud/api/storage/repair',checksum:focused.proof.checksum,byteSize:focused.bytes.length};
