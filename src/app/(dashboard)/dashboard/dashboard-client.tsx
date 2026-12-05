@@ -1,7 +1,7 @@
 'use client';
 
 import Link from 'next/link';
-import { ArrowRight, Film, FolderOpen, Sparkles } from 'lucide-react';
+import { ArrowRight, Film, FolderOpen, Package, Sparkles } from 'lucide-react';
 import { CREATOR_PATHS } from '@/lib/production/creator-intent';
 import { countProjectLifecycles, projectLifecyclePresentation, type LifecycleProjectCard } from '@/lib/project/lifecycle-presentation';
 
@@ -20,7 +20,18 @@ export function DashboardClient({ userAccount, projects, projectsLimited, stats,
         <div className="border-b border-border p-5 sm:p-7"><h2 id="starting-points" className="ff-display text-2xl font-semibold">What would you like to make?</h2><p className="mt-2 text-sm leading-6 text-muted-foreground">Choose a starting point. You will review the plan and cost before new media is made.</p></div>
         <div className="divide-y divide-border">{CREATOR_PATHS.map((mode, index) => <Link href={`/dashboard/create?intent=${mode.id}`} key={mode.id} className="group flex min-w-0 items-start gap-4 p-5 transition-colors hover:bg-secondary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring sm:items-center sm:px-7"><span className={`grid size-12 shrink-0 place-items-center rounded-xl ${index === 0 ? 'bg-primary text-primary-foreground' : 'bg-secondary text-foreground'}`} aria-hidden="true">{index === 0 ? <Sparkles className="size-5" /> : index === 1 ? <Film className="size-5" /> : <FolderOpen className="size-5" />}</span><span className="min-w-0 flex-1"><span className="block text-base font-semibold">{mode.label}</span><span className="mt-1 block max-w-xl text-sm leading-6 text-muted-foreground">{mode.description}</span></span><ArrowRight className="mt-3 size-5 shrink-0 text-muted-foreground transition-transform group-hover:translate-x-1 motion-reduce:transition-none sm:mt-0" aria-hidden="true" /></Link>)}</div>
       </section>
-      <aside className="space-y-5" aria-label="Workspace at a glance"><section aria-label="Studio summary" className="rounded-2xl bg-secondary/50 p-5"><h2 className="text-sm font-semibold">Your workspace</h2><dl className="mt-4 grid grid-cols-2 gap-x-5 gap-y-5">{[[stats?.totalProjects ?? 0,'Projects'],[stats?.totalAssets ?? 0,'Media files'],[stats?.creditsRemaining ?? 0,'Credits available'],[stats?.activeJobs ?? 0,'Tasks running']].map(([value,label]) => <div key={label as string}><dt className="text-xs leading-5 text-muted-foreground">{label as string}</dt><dd className="ff-tabular mt-1 text-2xl font-semibold">{value as number}</dd></div>)}</dl>{stats?.summaryLimited && <p className="mt-4 border-t border-border pt-3 text-xs leading-5 text-muted-foreground">These counts cover recent work and may not include your full history.</p>}</section><Link href="/dashboard/templates" className="group flex min-h-12 items-center justify-between gap-3 rounded-xl border border-border px-4 py-3 text-sm hover:border-primary/50"><span>Need an idea? Explore templates</span><ArrowRight className="size-4 shrink-0" aria-hidden="true" /></Link></aside>
+      <aside className="space-y-5" aria-label="Workspace at a glance">
+        <Link href="/dashboard/create?mode=AD" className="group flex min-h-12 items-center gap-3 rounded-xl border border-border px-4 py-3 hover:border-primary/50">
+          <Package className="size-5 shrink-0 text-primary" aria-hidden="true" />
+          <span className="flex-1">
+            <span className="block text-sm font-semibold">Make a product ad</span>
+            <span className="mt-1 block text-xs leading-5 text-muted-foreground">Start with a product photo, screenshot, or idea.</span>
+          </span>
+          <ArrowRight className="size-4 shrink-0" aria-hidden="true" />
+        </Link>
+        <section aria-label="Studio summary" className="rounded-2xl bg-secondary/50 p-5"><h2 className="text-sm font-semibold">Your workspace</h2><dl className="mt-4 grid grid-cols-2 gap-x-5 gap-y-5">{[[stats?.totalProjects ?? 0,'Projects'],[stats?.totalAssets ?? 0,'Media files'],[stats?.creditsRemaining ?? 0,'Credits available'],[stats?.activeJobs ?? 0,'Tasks running']].map(([value,label]) => <div key={label as string}><dt className="text-xs leading-5 text-muted-foreground">{label as string}</dt><dd className="ff-tabular mt-1 text-2xl font-semibold">{value as number}</dd></div>)}</dl>{stats?.summaryLimited && <p className="mt-4 border-t border-border pt-3 text-xs leading-5 text-muted-foreground">These counts cover recent work and may not include your full history.</p>}</section>
+        <Link href="/dashboard/templates" className="group flex min-h-12 items-center justify-between gap-3 rounded-xl border border-border px-4 py-3 text-sm hover:border-primary/50"><span>Need an idea? Explore templates</span><ArrowRight className="size-4 shrink-0" aria-hidden="true" /></Link>
+      </aside>
     </div>
 
     <section aria-labelledby="recent-projects"><div className="flex flex-wrap items-center justify-between gap-3"><div><h2 id="recent-projects" className="ff-display text-2xl font-semibold">Continue a project</h2><p className="mt-2 text-sm leading-6 text-muted-foreground">{projectCounts.total} project{projectCounts.total === 1 ? '' : 's'} shown{projectsLimited ? '. Find the rest in your library.' : '.'} See episode progress inside each project.</p></div><Link href="/dashboard/projects" className="ff-button-quiet min-h-11">View all projects<ArrowRight className="size-4" aria-hidden="true" /></Link></div>
