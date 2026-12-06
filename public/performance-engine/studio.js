@@ -139,6 +139,10 @@ byId('studio').onsubmit = async (event) => {
         byId('player').src = downloadUrl;
         byId('download').href = downloadUrl;
         projectUpload = { blob };
+        byId('share-film').hidden = !navigator.canShare?.({
+            files: [new File([blob], 'final-frame.mp4', { type: 'video/mp4' })],
+        });
+        byId('format-download').hidden = true;
         byId('save-project').hidden = !projectAvailable;
         byId('save-project').disabled = false;
         byId('result').hidden = false;
@@ -320,5 +324,92 @@ byId('save-project').onclick = async () => {
         }
     } finally {
         take.saving = false;
+    }
+};
+
+let formattedUrl;
+byId('share-film').onclick = async () => {
+    if (!projectUpload) return;
+    try {
+        await navigator.share({
+            files: [
+                new File([projectUpload.blob], 'final-frame.mp4', {
+                    type: 'video/mp4',
+                }),
+            ],
+        });
+    } catch (error) {
+        if (error.name !== 'AbortError')
+            byId('status').textContent =
+                'Sharing is unavailable. Download the MP4 to your device.';
+    }
+};
+byId('frame-format').onchange = () => {
+    byId('format-download').hidden = true;
+};
+byId('format-film').onclick = async () => {
+    const take = projectUpload;
+    if (!take) return;
+    const button = byId('format-film'),
+        select = byId('frame-format'),
+        save = byId('format-download');
+    button.disabled = true;
+    select.disabled = true;
+    save.hidden = true;
+    let input;
+    try {
+        const {
+            Input,
+            BlobSource,
+            MP4,
+            Output,
+            Mp4OutputFormat,
+            BufferTarget,
+            Conversion,
+        } = await import(
+            'https://cdn.jsdelivr.net/npm/mediabunny@1.66.5/dist/bundles/mediabunny.min.mjs'
+        );
+        const [width, height] = select.value.split('x').map(Number);
+        input = new Input({
+            formats: [MP4],
+            source: new BlobSource(take.blob),
+        });
+        const target = new BufferTarget();
+        const conversion = await Conversion.init({
+            input,
+            output: new Output({
+                format: new Mp4OutputFormat({ fastStart: 'in-memory' }),
+                target,
+            }),
+            video: { width, height, fit: 'contain', codec: 'avc' },
+            audio: { codec: 'aac' },
+        });
+        if (!conversion.isValid || conversion.discardedTracks.length)
+            throw Error(
+                'This device cannot export this format with sound. Your original MP4 is available above.',
+            );
+        conversion.onProgress = (p) => {
+            if (take === projectUpload)
+                byId('status').textContent =
+                    'Formatting the video · ' + Math.round(p * 100) + '%';
+        };
+        await conversion.execute();
+        if (take !== projectUpload) return;
+        if (formattedUrl) URL.revokeObjectURL(formattedUrl);
+        formattedUrl = URL.createObjectURL(
+            new Blob([target.buffer], { type: 'video/mp4' }),
+        );
+        save.href = formattedUrl;
+        save.download = 'final-frame-' + select.value + '.mp4';
+        save.hidden = false;
+        byId('status').textContent = 'Your formatted video is ready.';
+    } catch (error) {
+        if (take === projectUpload)
+            byId('status').textContent =
+                error.message || 'Could not format this video.';
+    } finally {
+        input?.dispose();
+        button.disabled = false;
+        select.disabled = false;
     }
 };

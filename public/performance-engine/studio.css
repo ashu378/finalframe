@@ -127,3 +127,12 @@ textarea {
     margin: 10px 0;
     max-width: 100%;
 }
+#result details {
+    margin-top: 20px;
+}
+#result details select {
+    margin-bottom: 12px;
+}
+#result summary {
+    cursor: pointer;
+}

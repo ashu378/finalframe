@@ -134,6 +134,26 @@
                     download="final-frame-performance.mp4"
                     >Download your MP4</a
                 >
+                <button id="share-film" type="button" hidden>
+                    Share to an app
+                </button>
+                <details>
+                    <summary>Export for a platform</summary>
+                    <label for="frame-format">Frame format</label>
+                    <select id="frame-format">
+                        <option value="720x1280">
+                            TikTok, Reels and Shorts · 9:16
+                        </option>
+                        <option value="960x960">Square feed · 1:1</option>
+                        <option value="1280x720">YouTube and web · 16:9</option>
+                    </select>
+                    <button id="format-film" type="button">
+                        Create formatted copy
+                    </button>
+                    <a id="format-download" class="action" hidden
+                        >Save formatted video</a
+                    >
+                </details>
             </div>
         </main>
         <script type="module" src="./studio.js"></script>
