@@ -126,11 +126,11 @@ export function FilmStudio() {
         <main id="main-content" className={styles.main}>
             <nav>
                 <Link href="/">Final Frame</Link>
-                <Link href="/dashboard">My workspace ↗</Link>
+                <Link href="/studio/create-performance">Create a speaking character ↗</Link>
             </nav>
             <header>
-                <h1>Short film studio</h1>
-                <p>Choose a film. Make it yours. Export with sound.</p>
+                <h1>Photo and graphics editor</h1>
+                <p>Edit photographs, titles and sound. For a speaking character, open the speaking studio.</p>
             </header>
             <div className={styles.workbench}>
                 <section className={styles.stage} aria-label="Film preview">
