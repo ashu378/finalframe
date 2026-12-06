@@ -1,0 +1,282 @@
+[
+  {
+    "id": "morning-carry",
+    "title": "Morning carry",
+    "category": "Creator product short",
+    "format": "vertical",
+    "seconds": 15,
+    "accent": "#aff4d8",
+    "tempo": 104,
+    "voice": "af_bella",
+    "poster": "/studio/media/carry-1.webp",
+    "shots": [
+      [
+        "The counter test",
+        "A tumbler, a kitchen counter, and an everyday routine.",
+        "/studio/media/carry-1.webp"
+      ],
+      [
+        "Look closer",
+        "Show the lid. Leave a beat for the little details.",
+        "/studio/media/carry-2.webp"
+      ],
+      [
+        "Ready to go",
+        "Finish on the thing someone would actually carry out the door.",
+        "/studio/media/carry-3.webp"
+      ]
+    ]
+  },
+  {
+    "id": "last-delivery",
+    "title": "Last delivery",
+    "category": "Cinematic trailer",
+    "format": "vertical",
+    "seconds": 18,
+    "accent": "#edba58",
+    "tempo": 78,
+    "voice": "bm_george",
+    "poster": "/showcase/cinema-hero.webp",
+    "shots": [
+      [
+        "After the rain",
+        "The rain finally stopped. The city was still holding its breath.",
+        "/showcase/cinema-hero.mp4"
+      ],
+      [
+        "One yellow bag",
+        "One last delivery waited at the end of the alley.",
+        "/showcase/cinema-hero.webp"
+      ],
+      [
+        "Before daybreak",
+        "By daybreak, someone would know who sent it.",
+        "/showcase/cinema-hero.mp4"
+      ]
+    ]
+  },
+  {
+    "id": "slow-pour",
+    "title": "Slow pour",
+    "category": "Coffee spot",
+    "format": "square",
+    "seconds": 18,
+    "accent": "#ffac79",
+    "tempo": 90,
+    "voice": "af_heart",
+    "poster": "/studio/media/coffee-3.webp",
+    "shots": [
+      [
+        "Fresh grounds",
+        "It starts with fresh grounds and a warm ceramic cone.",
+        "/studio/media/coffee-1.webp"
+      ],
+      [
+        "One slow pour",
+        "Pour in slow circles. Give the water time to find its way.",
+        "/studio/media/coffee-2.webp"
+      ],
+      [
+        "The first sip",
+        "Then sit in the sunlight for the first sip.",
+        "/studio/media/coffee-3.webp"
+      ]
+    ]
+  },
+  {
+    "id": "crumb-case",
+    "title": "The crumb case",
+    "category": "Animated comedy",
+    "format": "wide",
+    "seconds": 15,
+    "accent": "#ffce63",
+    "tempo": 122,
+    "voice": "am_michael",
+    "poster": "/showcase/comedy-hero.webp",
+    "shots": [
+      [
+        "Exhibit A",
+        "One pastry went missing from the bakery.",
+        "/showcase/comedy-hero.mp4"
+      ],
+      [
+        "The alibi",
+        "Our witness claims he was counting pigeons.",
+        "/showcase/comedy-hero.webp"
+      ],
+      [
+        "Case closed",
+        "Then somebody noticed the crumbs on his beak.",
+        "/showcase/comedy-hero.mp4"
+      ]
+    ]
+  },
+  {
+    "id": "first-light",
+    "title": "The early train",
+    "category": "Travel editorial",
+    "format": "wide",
+    "seconds": 21,
+    "accent": "#ffd6a3",
+    "tempo": 84,
+    "voice": "bf_emma",
+    "poster": "/studio/media/train-1.webp",
+    "shots": [
+      [
+        "The early train",
+        "Before the valley wakes up, a red train crosses the viaduct.",
+        "/studio/media/train-1.webp"
+      ],
+      [
+        "A window seat",
+        "From a window seat, the mountains seem to move at walking speed.",
+        "/studio/media/train-2.webp"
+      ],
+      [
+        "One stop further",
+        "At the station, there is time for one more look.",
+        "/studio/media/train-3.webp"
+      ]
+    ]
+  },
+  {
+    "id": "clay-days",
+    "title": "The shape of a day",
+    "category": "Workshop documentary",
+    "format": "vertical",
+    "seconds": 18,
+    "accent": "#f4c59e",
+    "tempo": 75,
+    "voice": "am_adam",
+    "poster": "/studio/media/clay-1.webp",
+    "shots": [
+      [
+        "Centre the clay",
+        "Before a bowl can take shape, the clay has to find its centre.",
+        "/studio/media/clay-1.webp"
+      ],
+      [
+        "Trim the foot",
+        "When the wall holds, the potter turns it over and trims the foot.",
+        "/studio/media/clay-2.webp"
+      ],
+      [
+        "West light",
+        "By evening, the shelf has a new silhouette.",
+        "/studio/media/clay-3.webp"
+      ]
+    ]
+  },
+  {
+    "id": "soft-signal",
+    "title": "Soft signal",
+    "category": "Music visualizer",
+    "format": "square",
+    "seconds": 16,
+    "accent": "#a9f5dd",
+    "tempo": 120,
+    "voice": "",
+    "poster": "/studio/media/soft-signal.webp",
+    "shots": [
+      [
+        "Pulse",
+        "",
+        "rings"
+      ],
+      [
+        "Interference",
+        "",
+        "wave"
+      ],
+      [
+        "Resonance",
+        "",
+        "orbit"
+      ]
+    ]
+  },
+  {
+    "id": "in-between",
+    "title": "In between",
+    "category": "Motion explainer",
+    "format": "wide",
+    "seconds": 15,
+    "accent": "#ffcb6a",
+    "tempo": 96,
+    "voice": "af_heart",
+    "poster": "/studio/media/in-between.webp",
+    "shots": [
+      [
+        "One position",
+        "An animation starts with a position on the screen.",
+        "dots"
+      ],
+      [
+        "A second position",
+        "Add a second position. The distance sets the path.",
+        "path"
+      ],
+      [
+        "Give it time",
+        "Change the spacing between frames and a dot begins to feel alive.",
+        "ease"
+      ]
+    ]
+  },
+  {
+    "id": "pocket-day",
+    "title": "Pocket Day",
+    "category": "App launch",
+    "format": "vertical",
+    "seconds": 15,
+    "accent": "#b6d5ff",
+    "tempo": 114,
+    "voice": "am_michael",
+    "poster": "/studio/media/pocket-day.webp",
+    "shots": [
+      [
+        "A crowded morning",
+        "Meet Pocket Day. A scattered morning starts here.",
+        "tasks"
+      ],
+      [
+        "Room to focus",
+        "Pull one thing into focus. The rest can wait its turn.",
+        "focus"
+      ],
+      [
+        "A little more room",
+        "Leave a little more room for the work you meant to do.",
+        "done"
+      ]
+    ]
+  },
+  {
+    "id": "folio-form",
+    "title": "Folio in focus",
+    "category": "3D product film",
+    "format": "wide",
+    "seconds": 18,
+    "accent": "#d0dba6",
+    "tempo": 94,
+    "voice": "bf_emma",
+    "poster": "/studio/media/folio.webp",
+    "shots": [
+      [
+        "Form",
+        "A desk tray starts with a simple outline.",
+        "/studio/media/folio-atlas.jpg"
+      ],
+      [
+        "Turn",
+        "Turn the form and the shallow lip catches the light.",
+        "/studio/media/folio-atlas.jpg"
+      ],
+      [
+        "Finish",
+        "One small place for the things that usually disappear.",
+        "/studio/media/folio-atlas.jpg"
+      ]
+    ]
+  }
+]

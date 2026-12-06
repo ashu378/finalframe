@@ -7,6 +7,7 @@ import { useEffect, useRef, useState } from 'react';
 const links = [
   { href: '/methodology', label: 'How it works' },
   { href: '/case-studies', label: 'What you can make' },
+  { href: '/studio', label: 'Short film studio' },
   { href: '/pricing', label: 'Credits' },
   { href: '/about', label: 'About' },
 ];

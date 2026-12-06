@@ -11,6 +11,7 @@ const PUBLIC_ROUTES = [
     '/contact',
     '/legal',
     '/review',
+    '/studio',
 ];
 
 const AUTH_ROUTES = ['/login', '/signup', '/forgot-password', '/reset-password', '/verify-email'];

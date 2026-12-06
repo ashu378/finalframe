@@ -50,6 +50,7 @@
     "framer-motion": "^12.23.26",
     "ipaddr.js": "2.3.0",
     "lucide-react": "^0.562.0",
+    "mediabunny": "1.66.5",
     "next": "^16.1.1",
     "openai": "^6.15.0",
     "playwright-core": "1.62.1",

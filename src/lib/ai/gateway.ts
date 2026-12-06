@@ -1,3 +1,4 @@
+import { photographyDirectorSkill } from '../production/photography-direction';
 import type OpenAI from 'openai';
 import {
     executeAITask,
@@ -114,6 +115,7 @@ export async function generateDirectorPlan(input: CreateIntent, options: OpenRou
                 'Create an executable plan for a creator-friendly video production studio.',
                 'A user may provide only an idea, a script, an optional performance recording transcript, or mixed media.',
                 'Never require a voice recording when the input mode is idea-first or script-first.',
+                photographyDirectorSkill,
                 'Use distinct characters, locations, timing, references, and shot purposes.',
                 'Return only JSON matching the supplied strict schema.',
             ].join('\n'),
