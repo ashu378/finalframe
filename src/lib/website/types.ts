@@ -1,5 +1,6 @@
 export interface WebsiteScene {
     source: string;
+    captureMode?: 'brand-layout';
     headline: string;
     description: string;
     callToAction: string;

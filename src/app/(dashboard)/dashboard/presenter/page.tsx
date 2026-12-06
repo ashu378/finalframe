@@ -2,6 +2,8 @@ import { requireAuth } from '@/lib/guards';
 import { getProjectsForUser, getStudioContext } from '@/lib/project/actions';
 import { PresenterSetup } from '@/components/production/presenter-setup';
 
+export const maxDuration = 300;
+
 export default async function PresenterPage() {
     await requireAuth();
     const [{ studioId }, projects] = await Promise.all([

@@ -1,7 +1,8 @@
+import { mediaTool } from '../media/native-tool';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import { join, resolve } from 'node:path';
-import { writeFile } from 'node:fs/promises';
+import { writeFile, copyFile } from 'node:fs/promises';
 import {
     captionsForCut,
     checkRecut,
@@ -10,9 +11,9 @@ import {
     type Speech,
 } from './contract';
 const exec = promisify(execFile);
-function ffmpeg(args: string[], cwd: string) {
+async function ffmpeg(args: string[], cwd: string) {
     return exec(
-        process.env.FFMPEG_PATH || 'ffmpeg',
+        await mediaTool('ffmpeg'),
         [
             '-nostdin',
             '-y',
@@ -26,7 +27,7 @@ function ffmpeg(args: string[], cwd: string) {
 }
 export async function inspectFootage(dir: string) {
     const { stdout } = await exec(
-        process.env.FFPROBE_PATH || 'ffprobe',
+        await mediaTool('ffprobe'),
         [
             '-v',
             'error',
@@ -215,8 +216,9 @@ export async function renderRecut(
             )
             .join('\n');
         await writeFile(join(dir, 'captions.srt'), subtitle);
+        await copyFile(join(process.cwd(), 'public/fonts/manrope.ttf'), join(dir, 'Manrope.ttf'));
         filter.push(
-            "[picture]subtitles=captions.srt:force_style='FontName=Arial,FontSize=16,Outline=2,MarginV=28'[outv]",
+            "[picture]subtitles=captions.srt:fontsdir=.:force_style='FontName=Manrope,FontSize=16,Outline=2,MarginV=28'[outv]",
         );
     } else filter.push('[picture]null[outv]');
     if (edit.music > 0) {
