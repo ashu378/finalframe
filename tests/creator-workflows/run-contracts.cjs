@@ -187,3 +187,44 @@ assert.throws(() =>
 console.log(
     'PASS source selections and explicit revision timing preserve original dialogue.',
 );
+const { applyTrials } = require('../../scripts/release/apply-model-trials.cjs');
+const candidateTrial = {
+    ...trial,
+    capability: 'planner',
+    baseline: { ...trial.baseline, model: 'vendor/old' },
+    candidate: {
+        ...trial.candidate,
+        model: 'vendor/new',
+        contractPassed: true,
+        exportPassed: true,
+        cases: cases.map((c) => ({ ...c, scores: { quality: 5 } })),
+    },
+};
+const catalog = {
+    checkedAt: new Date().toISOString(),
+    routes: [
+        {
+            capability: 'planner',
+            model: 'vendor/old',
+            listed: true,
+            alternatives: ['vendor/new'],
+        },
+    ],
+};
+assert.deepEqual(applyTrials([candidateTrial], catalog, {}), {
+    OPENROUTER_PLANNER_MODEL: { previous: 'vendor/old', model: 'vendor/new' },
+});
+assert.deepEqual(
+    applyTrials(
+        [candidateTrial],
+        {
+            ...catalog,
+            routes: [{ ...catalog.routes[0], model: 'vendor/next' }],
+        },
+        {},
+    ),
+    {},
+);
+console.log(
+    'PASS scheduled promotion applies a qualified winner only against its tested baseline.',
+);

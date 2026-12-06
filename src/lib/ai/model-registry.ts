@@ -5,6 +5,9 @@
  * currently fulfils it. Deployments can pin a model with the environment
  * variables below without changing application code.
  */
+// Maintained by the measured-model release workflow.
+const releasedPins: Record<string, { previous: string; model: string }> = {};
+
 
 import type { AIProvider, CapabilityId } from './types';
 
@@ -115,12 +118,13 @@ const RETIRED_MODEL_IDS = new Set([
 function configuredModel(name: string, fallback: string): string {
     // A release can supply the pin manifest emitted by the benchmark comparison.
     // A stale comparison cannot supersede a newly configured baseline.
-    let evaluated: string | undefined;
+    const shipped = releasedPins[name];
+    let evaluated = shipped?.previous === fallback ? shipped.model : undefined;
     const evidence = process.env.FINALFRAME_QUALIFIED_MODEL_PINS;
     if (evidence) {
         try {
             const pin = JSON.parse(evidence)?.[name];
-            if (pin?.previous === fallback && typeof pin.model === 'string') evaluated = pin.model;
+            if (pin?.previous === (evaluated || fallback) && typeof pin.model === 'string') evaluated = pin.model;
         } catch { /* Keep the existing baseline if release metadata is incomplete. */ }
     }
     const value = process.env[name]?.trim() || evaluated;

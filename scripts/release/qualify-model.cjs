@@ -55,10 +55,26 @@ if (require.main === module) {
             'Supply the benchmark, catalog review and output JSON manifest.',
         );
     const read = (p) => JSON.parse(fs.readFileSync(p, 'utf8'));
-    const result = qualify(read(trialPath), read(catalogPath));
+    const trial = read(trialPath),
+        catalog = read(catalogPath);
+    const current = catalog.routes.find(
+        (route) => route.capability === trial.capability,
+    );
+    if (current && current.model !== trial.baseline.model) {
+        console.log('Comparison applies to an earlier baseline.');
+        process.exit(0);
+    }
+    const result = qualify(trial, catalog);
     if (result) {
         const manifest = fs.existsSync(manifestPath) ? read(manifestPath) : {};
-        manifest[result.key] = result.pin;
+        const prior = manifest[result.key];
+        manifest[result.key] = {
+            ...result.pin,
+            previous:
+                prior?.model === result.pin.previous
+                    ? prior.previous
+                    : result.pin.previous,
+        };
         const tmp = path.resolve(manifestPath) + '.' + process.pid + '.tmp';
         fs.writeFileSync(tmp, JSON.stringify(manifest));
         fs.renameSync(tmp, manifestPath);
