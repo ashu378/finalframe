@@ -1,19 +1,161 @@
 <!doctype html>
-<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Speaking studio · Final Frame</title><link rel="stylesheet" href="./studio.css"></head>
-<body><main><nav><a href="/studio">← Final Frame films</a></nav><h1>Speaking studio</h1>
-<p class="intro">Turn a portrait and a spoken recording into a performance. The face moves with the recording, including your timing and pauses.</p>
-<form id="studio"><fieldset id="inputs">
-<label for="face">1. Choose a performer</label>
-<select id="face"><option value="field">Documentary presenter</option><option value="maker">Product designer</option><option value="barista">Café owner</option><option value="editor">Film editor</option><option value="musician">Musician</option><option value="courier">Dramatic actor</option><option value="founder">App founder</option><option value="potter">Potter</option><option value="custom">Use my own portrait</option></select>
-<div id="photo-row" hidden><p>Use a clear, front-facing photograph with one face.</p><input type="file" id="photo" aria-label="Your portrait" accept="image/jpeg,image/png,image/webp"></div>
-<img id="portrait" src="/performances/cast/field.jpg" width="112" height="112" alt="Selected performer">
-<label for="sound">2. Choose the spoken words</label>
-<select id="sound"><option value="sample">Use the 20-second sample recording</option><option value="upload">Upload my voice recording</option></select>
-<div id="audio-row" hidden><p>Record yourself reading your script. Choose a recording between 1 and 30 seconds.</p><input id="audio" type="file" aria-label="Your voice recording" accept="audio/*,video/mp4"></div>
-<p id="sample-text">“Listen for a second. That little hum behind my voice is the room…”</p>
-<label id="consent-row" hidden><input type="checkbox" id="consent"> I have permission to use the likeness and voice I’m supplying.</label>
-<label for="render">3. Generate your video</label>
-<p>Your files are processed on this device. First use downloads roughly 170 MB of models plus the runtime. Use desktop Chrome or Edge with hardware acceleration.</p>
-<button id="render" type="submit">Generate speaking video</button>
-</fieldset></form><div class="status" role="status" id="status"></div><button id="cancel" type="button" hidden>Cancel render</button><div id="result" hidden><video id="player" controls playsinline></video><a class="action" id="download" download="final-frame-performance.mp4">Download your MP4</a></div></main>
-<script type="module" src="./studio.js"></script></body></html>
+<html lang="en">
+    <head>
+        <meta charset="utf-8" />
+        <meta name="viewport" content="width=device-width, initial-scale=1" />
+        <title>Speaking studio · Final Frame</title>
+        <link rel="stylesheet" href="./studio.css" />
+    </head>
+    <body>
+        <main>
+            <nav><a href="/studio">← Final Frame films</a></nav>
+            <h1>Speaking studio</h1>
+            <p class="intro">
+                Turn a portrait and a spoken recording into a performance. The
+                face moves with the recording, including your timing and pauses.
+            </p>
+            <form id="studio">
+                <fieldset id="inputs">
+                    <label for="face">1. Choose a performer</label>
+                    <select id="face">
+                        <option value="field">Documentary presenter</option>
+                        <option value="maker">Product designer</option>
+                        <option value="barista">Café owner</option>
+                        <option value="editor">Film editor</option>
+                        <option value="musician">Musician</option>
+                        <option value="courier">Dramatic actor</option>
+                        <option value="founder">App founder</option>
+                        <option value="potter">Potter</option>
+                        <option value="custom">Use my own portrait</option>
+                    </select>
+                    <div id="photo-row" hidden>
+                        <p>
+                            Use a clear, front-facing photograph with one face.
+                        </p>
+                        <input
+                            type="file"
+                            id="photo"
+                            aria-label="Your portrait"
+                            accept="image/jpeg,image/png,image/webp"
+                        />
+                    </div>
+                    <img
+                        id="portrait"
+                        src="/performances/cast/field.jpg"
+                        width="112"
+                        height="112"
+                        alt="Selected performer"
+                    />
+                    <label for="sound">2. Choose the spoken words</label>
+                    <select id="sound">
+                        <option value="sample">
+                            Use the 20-second sample recording
+                        </option>
+                        <option value="script">
+                            Type a script for a stock voice
+                        </option>
+                        <option value="record">Record my voice here</option>
+                        <option value="upload">
+                            Upload my voice recording
+                        </option>
+                    </select>
+                    <div id="audio-row" hidden>
+                        <p>
+                            Record yourself reading your script. Choose a
+                            recording between 1 and 30 seconds.
+                        </p>
+                        <input
+                            id="audio"
+                            type="file"
+                            aria-label="Your voice recording"
+                            accept="audio/*,video/mp4"
+                        />
+                    </div>
+                    <div id="script-row" hidden>
+                        <label for="script">Script</label
+                        ><textarea
+                            id="script"
+                            rows="4"
+                            maxlength="550"
+                            placeholder="Write a short line for your performer."
+                        ></textarea
+                        ><label for="stock-voice">Stock voice</label
+                        ><select id="stock-voice">
+                            <option value="af_heart">Heart · American</option>
+                            <option value="am_michael">
+                                Michael · American
+                            </option>
+                            <option value="bf_emma">Emma · British</option>
+                            <option value="bm_george">George · British</option>
+                        </select>
+                        <p>
+                            English scripts up to 30 seconds. First use
+                            downloads a separate speech model of about 90 MB.
+                        </p>
+                    </div>
+                    <div id="record-row" hidden>
+                        <p>
+                            Read your script aloud. Recording stops
+                            automatically at 30 seconds.
+                        </p>
+                        <button type="button" id="mic">Start recording</button
+                        ><audio id="take-player" controls hidden></audio>
+                    </div>
+                    <p id="sample-text">
+                        “Listen for a second. That little hum behind my voice is
+                        the room…”
+                    </p>
+                    <label id="consent-row" hidden
+                        ><input type="checkbox" id="consent" /> I have
+                        permission to use the likeness and voice I’m
+                        supplying.</label
+                    >
+                    <label for="render">3. Generate your video</label>
+                    <p>
+                        Your files are processed on this device. First use
+                        downloads roughly 170 MB of models plus the runtime. Use
+                        desktop Chrome or Edge with hardware acceleration.
+                    </p>
+                    <button id="render" type="submit">
+                        Generate speaking video
+                    </button>
+                </fieldset>
+            </form>
+            <div class="status" role="status" id="status"></div>
+            <button id="cancel" type="button" hidden>Cancel render</button>
+            <div id="result" hidden>
+                <button id="save-project" type="button" hidden>
+                    Save to my presenter project
+                </button>
+                <video id="player" controls playsinline></video
+                ><a
+                    class="action"
+                    id="download"
+                    download="final-frame-performance.mp4"
+                    >Download your MP4</a
+                >
+                <button id="share-film" type="button" hidden>
+                    Share to an app
+                </button>
+                <details>
+                    <summary>Export for a platform</summary>
+                    <label for="frame-format">Frame format</label>
+                    <select id="frame-format">
+                        <option value="720x1280">
+                            TikTok, Reels and Shorts · 9:16
+                        </option>
+                        <option value="960x960">Square feed · 1:1</option>
+                        <option value="1280x720">YouTube and web · 16:9</option>
+                    </select>
+                    <button id="format-film" type="button">
+                        Create formatted copy
+                    </button>
+                    <a id="format-download" class="action" hidden
+                        >Save formatted video</a
+                    >
+                </details>
+            </div>
+        </main>
+        <script type="module" src="./studio.js"></script>
+    </body>
+</html>

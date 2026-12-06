@@ -1,0 +1,327 @@
+<!doctype html><meta charset="utf-8" /><style>
+    * {
+        margin: 0;
+    }
+    body {
+        background: #d5cfc0;
+    }
+    canvas {
+        display: block;
+    }
+</style>
+<script type="importmap">
+    {
+        "imports": {
+            "three": "/three/build/three.module.js",
+            "three/addons/": "/three/examples/jsm/"
+        }
+    }
+</script>
+<script type="module">
+    import * as T from 'three';
+    import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+    import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+    const shot = new URLSearchParams(location.search).get('shot');
+    const renderer = new T.WebGLRenderer({
+        antialias: true,
+        preserveDrawingBuffer: true,
+    });
+    renderer.setSize(640, 640);
+    renderer.shadowMap.enabled = true;
+    renderer.shadowMap.type = T.PCFSoftShadowMap;
+    renderer.toneMapping = T.ACESFilmicToneMapping;
+    renderer.toneMappingExposure = 0.82;
+    document.body.append(renderer.domElement);
+    const scene = new T.Scene(),
+        root = new T.Group(),
+        camera = new T.PerspectiveCamera(33, 1, 0.1, 60);
+    scene.add(root);
+    const env = new T.PMREMGenerator(renderer).fromScene(new RoomEnvironment());
+    scene.environment = env.texture;
+    const mat = (color, roughness = 0.52, metalness = 0) =>
+        new T.MeshStandardMaterial({ color, roughness, metalness });
+    function mesh(shape, material, parent = root) {
+        const m = new T.Mesh(shape, material);
+        m.castShadow = true;
+        m.receiveShadow = true;
+        parent.add(m);
+        return m;
+    }
+    function lathe(profile, material, parent = root) {
+        return mesh(
+            new T.LatheGeometry(
+                profile.map(([r, y]) => new T.Vector2(r, y)),
+                100,
+            ),
+            material,
+            parent,
+        );
+    }
+    const linen = mat('#d1bb9e'),
+        stone = mat('#9eab9b'),
+        glaze = mat('#426b62', 0.2),
+        clay = mat('#ad6747', 0.85),
+        brass = mat('#aa8651', 0.3, 0.75),
+        ivory = mat('#f5e9cb', 0.4);
+    const grain = document.createElement('canvas');
+    grain.width = grain.height = 256;
+    const ctx = grain.getContext('2d'),
+        pixels = ctx.createImageData(256, 256);
+    let seed = 421;
+    for (let k = 0; k < pixels.data.length; k += 4) {
+        seed = (1664525 * seed + 1013904223) >>> 0;
+        const v = 211 + (seed % 38);
+        pixels.data.set([v, v, v, 255], k);
+    }
+    ctx.putImageData(pixels, 0, 0);
+    const texture = new T.CanvasTexture(grain);
+    texture.wrapS = texture.wrapT = T.RepeatWrapping;
+    texture.repeat.set(135, 135);
+    texture.colorSpace = T.SRGBColorSpace;
+    linen.map = texture;
+    stone.map = texture;
+    const floor = mesh(new T.PlaneGeometry(200, 200), linen, scene);
+    floor.rotation.x = -Math.PI / 2;
+    scene.background = new T.Color('#d8c8b2');
+    scene.fog = new T.FogExp2('#d8c8b2', 0.046);
+    scene.environmentIntensity = 0.6;
+    scene.add(new T.HemisphereLight(0xfff3da, 0x59544f, 0.62));
+    const key = new T.DirectionalLight(0xfff2d8, 2.1);
+    key.position.set(-3, 6, 4);
+    key.castShadow = true;
+    key.shadow.mapSize.set(2048, 2048);
+    key.shadow.normalBias = 0.025;
+    key.shadow.camera.left = -4;
+    key.shadow.camera.right = 4;
+    key.shadow.camera.top = 4;
+    key.shadow.camera.bottom = -4;
+    scene.add(key);
+    let topPart,
+        hinge,
+        baseY = 0.64;
+    const mix = (a, b, x) => a + (b - a) * x;
+    const clamp = (x) => Math.max(0, Math.min(1, x));
+    const ease = (x) => (1 - Math.cos(Math.PI * clamp(x))) / 2;
+    function mug(position, material) {
+        let g = new T.Group();
+        root.add(g);
+        g.position.x = position;
+        lathe(
+            [
+                [0, 0.07],
+                [0.42, 0.07],
+                [0.52, 0.13],
+                [0.61, 1.16],
+                [0.59, 1.2],
+                [0.54, 1.19],
+                [0.49, 0.23],
+                [0, 0.23],
+            ],
+            material,
+            g,
+        );
+        const coffee = mesh(
+            new T.CylinderGeometry(0.547, 0.547, 0.015, 80),
+            mat('#322016', 0.18),
+            g,
+        );
+        coffee.position.y = 1.11;
+        let handle = mesh(new T.TorusGeometry(0.3, 0.065, 18, 50), material, g);
+        handle.position.set(0.55, 0.72, 0);
+        return g;
+    }
+    if (shot === 'turntable') {
+        const model = (await new GLTFLoader().loadAsync('/folio.glb')).scene;
+        const box = new T.Box3().setFromObject(model),
+            size = box.getSize(new T.Vector3()),
+            center = box.getCenter(new T.Vector3());
+        const s = 2.9 / Math.max(size.x, size.y, size.z);
+        model.scale.setScalar(s);
+        model.position.set(-center.x * s, -box.min.y * s + 0.07, -center.z * s);
+        model.traverse((n) => {
+            if (n.isMesh) {
+                n.castShadow = true;
+                n.receiveShadow = true;
+            }
+        });
+        root.add(model);
+        baseY = 0.25;
+    } else if (shot === 'one-hand') {
+        lathe(
+            [
+                [0, 0.04],
+                [0.47, 0.04],
+                [0.54, 0.13],
+                [0.63, 1.47],
+                [0.67, 1.5],
+                [0.67, 1.57],
+                [0.59, 1.57],
+                [0.5, 0.17],
+                [0, 0.17],
+            ],
+            glaze,
+        );
+        topPart = new T.Group();
+        root.add(topPart);
+        lathe(
+            [
+                [0, 0],
+                [0.65, 0],
+                [0.68, 0.045],
+                [0.68, 0.12],
+                [0.55, 0.17],
+                [0.49, 0.21],
+                [0, 0.21],
+            ],
+            mat('#393d34', 0.5),
+            topPart,
+        );
+        const mark = mesh(new T.BoxGeometry(0.13, 0.023, 0.2), ivory, topPart);
+        mark.position.set(0, 0.185, 0.51);
+        const line = mesh(new T.BoxGeometry(0.055, 0.15, 0.015), ivory);
+        line.position.set(0, 1.4, 0.626);
+        baseY = 0.95;
+    } else if (shot === 'clay-foot' || shot === 'offcut') {
+        const g = new T.Group();
+        root.add(g);
+        topPart = g;
+        lathe(
+            [
+                [0.01, 0.02],
+                [0.34, 0.02],
+                [0.34, 0.095],
+                [0.43, 0.12],
+                [0.7, 0.23],
+                [0.96, 0.48],
+                [1.06, 0.68],
+                [1.05, 0.73],
+                [1.01, 0.74],
+                [0.94, 0.58],
+                [0.74, 0.37],
+                [0.43, 0.21],
+                [0.01, 0.17],
+            ],
+            shot === 'clay-foot' ? clay : glaze,
+            g,
+        );
+        if (shot === 'offcut') {
+            g.scale.set(1.15, 0.5, 0.6);
+            const stick = mesh(
+                new T.CylinderGeometry(0.042, 0.055, 2.1, 20),
+                brass,
+            );
+            stick.rotation.z = 1.4;
+            stick.position.set(0, 0.46, 0);
+        }
+        baseY = 0.42;
+    } else if (
+        shot === 'taste-test' ||
+        shot === 'colour-pass' ||
+        shot === 'night-shift'
+    ) {
+        floor.material = stone;
+        scene.background = new T.Color('#bac4b7');
+        mug(shot === 'taste-test' ? -0.64 : 0, ivory);
+        if (shot === 'taste-test') {
+            const second = mug(0.71, glaze);
+            second.rotation.y = 2.8;
+        }
+        baseY = 0.61;
+    } else if (shot === 'small-print') {
+        const ink = mat('#334840', 0.24, 0.18);
+        lathe(
+            [
+                [0, 0],
+                [0.52, 0],
+                [0.58, 0.08],
+                [0.58, 1.32],
+                [0.51, 1.43],
+                [0.26, 1.49],
+                [0.26, 1.68],
+                [0, 1.68],
+            ],
+            ink,
+        );
+        lathe(
+            [
+                [0, 1.6],
+                [0.3, 1.6],
+                [0.31, 1.82],
+                [0.28, 1.86],
+                [0, 1.86],
+            ],
+            brass,
+        );
+        const label = document.createElement('canvas');
+        label.width = 1024;
+        label.height = 512;
+        let c = label.getContext('2d');
+        c.fillStyle = '#e2d8b8';
+        c.fillRect(0, 0, 1024, 512);
+        c.fillStyle = '#26392f';
+        c.textAlign = 'center';
+        c.font = '28px sans-serif';
+        c.fillText('FIELD   /   SERIES 01', 512, 110);
+        c.font = 'bold 96px Georgia';
+        c.fillText('Juniper', 512, 260);
+        c.font = '28px sans-serif';
+        c.fillText('BOTANICAL WASH   ·   100 ML', 512, 370);
+        const tex = new T.CanvasTexture(label);
+        tex.colorSpace = T.SRGBColorSpace;
+        let wrap = mesh(
+            new T.CylinderGeometry(0.585, 0.585, 0.83, 96, 1, true, -1.5, 3),
+            new T.MeshStandardMaterial({
+                map: tex,
+                roughness: 0.85,
+                side: T.DoubleSide,
+            }),
+        );
+        wrap.position.y = 0.76;
+        baseY = 0.9;
+    } else if (shot === 'prototype') {
+        floor.material = stone;
+        const paper = new T.MeshStandardMaterial({
+            color: '#f6e8c3',
+            side: T.DoubleSide,
+            roughness: 1,
+        });
+        const board = mesh(new T.BoxGeometry(1.55, 0.04, 1.8), paper);
+        board.position.set(-0.775, 0.06, 0);
+        hinge = new T.Group();
+        root.add(hinge);
+        hinge.position.y = 0.08;
+        const flap = mesh(new T.BoxGeometry(1.32, 0.038, 1.8), paper, hinge);
+        flap.position.x = 0.66;
+        const seam = mesh(new T.BoxGeometry(0.024, 0.05, 1.8), brass);
+        seam.position.y = 0.086;
+        baseY = 0.55;
+    }
+    window.drawFrame = (i, total) => {
+        let t = i / (total - 1);
+        root.rotation.y = mix(-0.5, 0.9, ease(t));
+        if (shot === 'turntable')
+            root.rotation.y = 0.15 + t * 4.3 - Math.sin(t * 2 * Math.PI) * 0.28;
+        if (shot === 'one-hand') {
+            topPart.position.y = 1.52 + 0.64 * (1 - ease((t - 0.12) / 0.65));
+            topPart.rotation.y = 1.9 * (1 - ease(t / 0.72));
+        }
+        if (shot === 'clay-foot') {
+            topPart.rotation.x = Math.PI * ease((t - 0.12) / 0.56);
+            topPart.position.y =
+                0.04 +
+                1.09 * Math.abs(Math.sin(topPart.rotation.x)) +
+                0.76 * Math.max(0, -Math.cos(topPart.rotation.x));
+        }
+        if (hinge)
+            hinge.rotation.z = 2.3 * ease(t < 0.62 ? t / 0.62 : (1 - t) / 0.38);
+        const rad = shot === 'small-print' ? mix(5.05, 3.05, ease(t)) : 4.75;
+        camera.position.set(
+            Math.sin(0.52) * rad,
+            mix(2.45, 1.7, ease(t)),
+            Math.cos(0.52) * rad,
+        );
+        camera.lookAt(0, baseY, 0);
+        renderer.render(scene, camera);
+        return renderer.domElement.toDataURL('image/jpeg', 0.94).split(',')[1];
+    };
+</script>

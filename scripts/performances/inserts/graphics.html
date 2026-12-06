@@ -1,0 +1,297 @@
+<!doctype html><meta charset="utf-8" /><style>
+    * {
+        margin: 0;
+    }
+    body {
+        background: #121b1c;
+    }</style
+><canvas width="640" height="640"></canvas>
+<script>
+    const name = new URLSearchParams(location.search).get('shot'),
+        canvas = document.querySelector('canvas'),
+        c = canvas.getContext('2d');
+    const paper = '#f4eddd',
+        ink = '#202b29',
+        pale = '#b4c3b1',
+        lime = '#c2ec82',
+        orange = '#ed8155',
+        cream = '#e9e0c9';
+    const ease = (x) =>
+        (1 - Math.cos(Math.PI * Math.max(0, Math.min(1, x)))) / 2;
+    function text(value, x, y, size, color = ink, bold = false) {
+        c.fillStyle = color;
+        c.font = (bold ? '600 ' : '400 ') + size + 'px system-ui';
+        c.fillText(value, x, y);
+    }
+    function box(x, y, w, h, r, color) {
+        c.beginPath();
+        c.roundRect(x, y, w, h, r);
+        c.fillStyle = color;
+        c.fill();
+    }
+    function line(x1, y1, x2, y2, color, width = 2) {
+        c.beginPath();
+        c.moveTo(x1, y1);
+        c.lineTo(x2, y2);
+        c.strokeStyle = color;
+        c.lineWidth = width;
+        c.stroke();
+    }
+    function circle(x, y, r, color) {
+        c.beginPath();
+        c.arc(x, y, r, 0, Math.PI * 2);
+        c.fillStyle = color;
+        c.fill();
+    }
+    function pointer(x, y) {
+        c.save();
+        c.translate(x, y);
+        c.beginPath();
+        c.moveTo(0, 0);
+        c.lineTo(2, 26);
+        c.lineTo(9, 19);
+        c.lineTo(16, 30);
+        c.lineTo(21, 27);
+        c.lineTo(14, 16);
+        c.lineTo(24, 14);
+        c.closePath();
+        c.fillStyle = '#fff';
+        c.fill();
+        c.lineWidth = 2;
+        c.strokeStyle = ink;
+        c.stroke();
+        c.restore();
+    }
+    function header(category, title) {
+        text(category, 42, 66, 18, pale);
+        text(title, 42, 123, 43, '#f2f3de', true);
+    }
+    function wave(u) {
+        return (
+            (0.14 +
+                0.8 *
+                    Math.abs(
+                        Math.sin(u * 10.4) * Math.cos(u * 6.8) +
+                            0.23 * Math.sin(u * 32),
+                    )) *
+            (0.4 + 0.6 * (1 + Math.sin(u * 22.3)) * 0.5)
+        );
+    }
+    function calendar(t) {
+        c.fillStyle = paper;
+        c.fillRect(0, 0, 640, 640);
+        text('DAYBOOK', 40, 55, 18, '#536049', true);
+        text('Tuesday, 14 April', 40, 121, 41, ink, true);
+        text('Morning schedule', 40, 166, 22, '#566157');
+        const k = ease((t - 0.25) / 0.34);
+        box(39, 193, 562, 120, 15, '#d5e4ce');
+        text('Focus now', 60, 229, 19, '#3d5843', true);
+        text(
+            k > 0.96 ? 'Edit the opening scene' : 'Choose one task',
+            60,
+            275,
+            k > 0.96 ? 28 : 25,
+            ink,
+            true,
+        );
+        for (let i = 0; i < 3; i++) {
+            const y = 349 + i * 76;
+            box(39, y, 562, 58, 9, '#e6e2d5');
+            text(['09:30', '10:00', '10:30'][i], 54, y + 37, 17, '#575c54');
+            if (i > 0 || k < 0.04)
+                text(
+                    [
+                        'Edit the opening scene',
+                        'Check the location',
+                        'Send the cut',
+                    ][i],
+                    134,
+                    y + 37,
+                    20,
+                    ink,
+                );
+        }
+        if (k > 0 && k < 0.97) {
+            let y = 349 - 106 * k;
+            box(120, y, 420, 57, 8, '#aac599');
+            text('Edit the opening scene', 134, y + 36, 21, ink, true);
+        }
+        pointer(390 + 14 * Math.sin(t * 4), 380 - 118 * k);
+    }
+    function review(t) {
+        header('CUT ROOM   /   REVIEW', 'Version 04');
+        box(37, 162, 566, 218, 16, '#283936');
+        for (let i = 0; i < 60; i++) {
+            const v = wave(i / 17) * 56;
+            line(59 + i * 8.8, 271 - v, 59 + i * 8.8, 271 + v, '#b0d498', 4);
+        }
+        const k = ease(t / 0.37),
+            x = 91 + 242 * k;
+        line(x, 198, x, 350, orange, 3);
+        circle(x, 196, 6, orange);
+        box(39, 407, 562, 133, 15, '#36413c');
+        text('Frame note', 61, 445, 20, cream, true);
+        let words = 'Does this cut arrive too early?';
+        text(
+            words.slice(0, Math.round(words.length * ease((t - 0.36) / 0.49))),
+            61,
+            491,
+            24,
+            '#e5efdc',
+        );
+        text('00:00:08:14', 42, 593, 19, pale);
+        pointer(x + 9, 211);
+    }
+    function bouncing(t) {
+        c.fillStyle = '#f2dfbf';
+        c.fillRect(0, 0, 640, 640);
+        text('STUDY IN TIMING', 40, 63, 17, '#644331', true);
+        text('Weight', 37, 134, 59, '#2b2520', true);
+        const dur = 1.64,
+            s = t * 7;
+        function state(sec) {
+            let k = (sec % dur) / dur;
+            if (k < 0.51) return (k / 0.51) ** 2;
+            if (k < 0.56) return 1;
+            return 1 - Math.sin((((k - 0.56) / 0.44) * Math.PI) / 2) * 0.82;
+        }
+        const x = 331,
+            floor = 514;
+        for (let i = 7; i >= 1; i--) {
+            let y = 191 + state(Math.max(0, s - i * 0.052)) * 278;
+            c.globalAlpha = 0.055 + (8 - i) * 0.016;
+            circle(x, y, 31, '#923e2b');
+        }
+        c.globalAlpha = 1;
+        const pos = state(s);
+        const h = pos > 0.975 ? 0.73 : 1;
+        const y = 191 + pos * 278;
+        line(45, floor, 590, floor, '#705441', 3);
+        c.save();
+        c.translate(x, y + 31 * (1 - h));
+        c.scale(1 / h, h);
+        circle(0, 0, 35, '#a63e28');
+        c.restore();
+        text('25 frames per second', 43, 585, 19, '#644331');
+    }
+    function sound(t) {
+        const titles = {
+            'loud-soft': 'Remove the bass',
+            'drum-pocket': 'Behind the beat',
+            'loop-point': 'Across the loop',
+            'dirty-audio': 'Keep the breath',
+            'sound-map': 'The stereo field',
+        };
+        header('SOUND DESK', titles[name]);
+        const sec = t * 7,
+            bpm = 100,
+            beat = ((sec * bpm) / 60) % 1;
+        if (name === 'sound-map') {
+            const cx = 320,
+                cy = 360;
+            for (let i = 1; i < 5; i++) {
+                c.beginPath();
+                c.arc(cx, cy, 40 * i, 0, 2 * Math.PI);
+                c.strokeStyle = '#384b46';
+                c.lineWidth = 2;
+                c.stroke();
+            }
+            for (const [label, x, y, k] of [
+                ['Street', 192, 289, 1],
+                ['Kettle', 435, 335, 2],
+                ['Voice', 320, 415, 3],
+            ]) {
+                circle(
+                    x,
+                    y,
+                    8 + 8 * (1 - ((sec * k) % 1)),
+                    k === 3 ? orange : lime,
+                );
+                text(label, x - 25, y + 46, 18, cream);
+            }
+            return;
+        }
+        if (name === 'drum-pocket') {
+            for (let j = 0; j < 3; j++) {
+                const y = 246 + j * 92;
+                text(['Kick', 'Tap', 'Hat'][j], 45, y + 10, 20, cream);
+                for (let i = 0; i < 8; i++) {
+                    const isOn =
+                        j === 0
+                            ? i % 4 === 0
+                            : j === 1
+                              ? i % 4 === 2
+                              : i % 2 === 0;
+                    box(
+                        122 + i * 60 + (j === 1 ? 8 : 0),
+                        y - 14,
+                        38,
+                        25,
+                        5,
+                        isOn ? (j === 1 ? orange : lime) : '#394a42',
+                    );
+                }
+            }
+            const x = 121 + (((sec / 0.6) % 4) / 4) * 481;
+            line(x, 195, x, 490, '#f7f3dd', 3);
+            text('100 BPM', 44, 573, 18, pale);
+            return;
+        }
+        if (name === 'loop-point') {
+            const cx = 316,
+                cy = 357,
+                rad = 151;
+            for (let i = 0; i < 90; i++) {
+                const a = (i / 90) * 2 * Math.PI - 1.57,
+                    active = i / 90 < (sec / 2.4) % 1;
+                line(
+                    cx + Math.cos(a) * (rad - 14),
+                    cy + Math.sin(a) * (rad - 14),
+                    cx + Math.cos(a) * (rad + 5 + 15 * Math.sin(i * 0.62) ** 2),
+                    cy + Math.sin(a) * (rad + 5 + 15 * Math.sin(i * 0.62) ** 2),
+                    active ? lime : '#495c50',
+                    5,
+                );
+            }
+            text('4 / 4', 266, 376, 44, cream, true);
+            return;
+        }
+        const quiet = name === 'loud-soft' && sec > 1.7 && sec < 4.2;
+        let labels =
+            name === 'dirty-audio'
+                ? ['Room', 'Breath', 'Voice']
+                : ['Bass', 'Keys', 'Drums'];
+        for (let j = 0; j < 3; j++) {
+            const y = 243 + j * 98;
+            text(labels[j], 40, y + 5, 18, pale);
+            for (let i = 0; i < 93; i++) {
+                const v =
+                    (j === 0 && quiet
+                        ? 0.02
+                        : 0.12 + wave(i / 22 + sec * 0.24 + j * 2) * 0.88) * 26;
+                line(
+                    128 + i * 4.95,
+                    y - v,
+                    128 + i * 4.95,
+                    y + v,
+                    j === 0 ? orange : lime,
+                    2.5,
+                );
+            }
+        }
+        if (name === 'dirty-audio') {
+            const x = 121 + ease(t) * 410;
+            line(x, 190, x, 483, '#fff8db', 2);
+        } else text(quiet ? 'Bass muted' : 'Bass in', 41, 575, 19, cream, true);
+    }
+    window.drawFrame = (i, n) => {
+        let t = i / (n - 1);
+        c.fillStyle = '#172520';
+        c.fillRect(0, 0, 640, 640);
+        if (name === 'launch-day') calendar(t);
+        else if (name === 'handoff' || name === 'pitch-clock') review(t);
+        else if (name === 'shape-motion') bouncing(t);
+        else sound(t);
+        return canvas.toDataURL('image/jpeg', 0.94).split(',')[1];
+    };
+</script>

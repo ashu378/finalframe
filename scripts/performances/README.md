@@ -1,0 +1,15 @@
+# Speaking film production
+
+The public studio runs its facial-performance model on the viewer's device. It accepts an original voice recording, a microphone take, or an English script read by a stock Kokoro voice. Generated portraits are starting frames for a sequence of synchronized facial expressions. A creator can download a finished MP4 directly. The public gallery uses fictional identities and excludes customer uploads.
+
+The browser engine comes from [Ampixa TalkingHead](https://github.com/Ampixa/talkinghead/tree/973b8d41c6bdc8f464608cd76da53d8da4c2dbbe). Its pinned model URL, license and notices ship with the runtime. The speech conversion uses [Kokoro](https://huggingface.co/onnx-community/Kokoro-82M-v1.0-ONNX). The studio's photo and graphics editor remains available at `/studio/photo-editor`.
+
+## Reproducing the release
+
+The batch renderer uses the same speech-driven model family with native Core ML acceleration. Use Python with Ampixa TalkingHead at the revision above, NumPy, SoundFile, Pillow, OpenCV and kokoro-onnx. Put FFmpeg and FFprobe on the path or set the FFMPEG and FFPROBE environment variables. The workspace argument is a scratch directory outside the public media tree.
+
+1. Run `speech.py WORK KOKORO_ONNX STOCK_VOICES_BIN` to synthesize the scripts and save the turns for the two-person scenes. Run `render.py WORK` to generate a continuous performance for each speaker. Only the appropriate speaker appears in the edit for each line.
+2. Render the seven-second cutaways with `node scripts/performances/inserts/render.cjs WORK/inserts SHOT_ID ...` from the project root. Set CHROME_PATH to a Chromium executable. The Three.js films render original geometry and the Folio GLB. The timing and software examples render individual moving frames. Films with archival or externally sourced footage have their sources in `credits.json`. The campaign closer uses a screen recording of the speaking studio. The eyeline and alley cutaways use four-second footage from the original Final Frame showcase.
+3. Run `mix.py WORK` for the original music, rhythms and spatial effects. Review the actual recordings and facial tracks. The release used facial landmark tracking plus an independent SyncNet audio/video offset test on each generated performance. Write each accepted native take's measured `bestShiftFrames` and `confidence` to `WORK/quality/ID.json`. The finishing script requires a confidence of at least three and an offset within one frame.
+4. Run `finish.py WORK public/performances` to cut, mix, compress and inspect the masters. Use `ink.py INPUT OUTPUT` for the illustrated café film and `titles.py WORK REPO` for the moving-title example. The per-film credit, caption and poster stay with the delivered master. Re-run the finishing check after any postproduction changes so hashes describe the final bytes.
+5. Run `publish.py WORK` once all thirty masters and captions are ready. Verify the deployed player, duration, caption response and downloaded SHA-256 for every film. Test the live generation form and platform export separately.

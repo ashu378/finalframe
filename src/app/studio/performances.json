@@ -1,1 +1,200 @@
-[{"id":"room-tone","title":"Listen to the room","category":"Documentary","script":"Listen for a second. That little hum behind my voice is the room. If I cut between two takes without it, the silence jumps. So before I move this microphone, I record twenty quiet seconds. Tomorrow, that small sound will hold the whole interview together."}]
+[
+  {
+    "id": "late-order",
+    "title": "Table seven",
+    "category": "Comedy dialogue",
+    "script": "Table seven asked for a flat white with no coffee. I checked the ticket twice. That's me. Before you ask, I know exactly how strange that sounds. So what am I actually making? Warm milk. But I didn't want to order from the children's menu. Fair enough. Tomorrow it's getting its own chalkboard."
+  },
+  {
+    "id": "turntable",
+    "title": "Read the profile",
+    "category": "3D product film",
+    "script": "Look at the rim as this tray turns. From above it is a rectangle. From the side you can see why a coin stays inside. I slow the rotation right here, where the edge catches the light. That is the angle that explains the design better than a paragraph ever could."
+  },
+  {
+    "id": "shape-motion",
+    "title": "A dot learns weight",
+    "category": "Motion graphics",
+    "script": "A dot can look heavy without changing size. Watch it fall. The gaps between positions get wider as it comes down. At the floor, we hold it for two frames. Now it has weight. Same circle, same distance, different timing. Your eye does the rest of the work."
+  },
+  {
+    "id": "last-ferry",
+    "title": "The last crossing",
+    "category": "Cinematic monologue",
+    "script": "The ferry leaves at six. Every night I hear the chain come off the gate. Tonight it stayed quiet. Then a light came on across the water, twice, like we agreed. I put the envelope back inside my coat. For the first time all week, I had somewhere to go.",
+    "credit": {
+      "text": "East River footage by Edwin S. Porter for Thomas A. Edison, Inc., 1903. Public-domain excerpt, cropped and edited with a new soundtrack.",
+      "source": "https://commons.wikimedia.org/wiki/File:Eastriverandbrooklynbridge1903-snd.ogv"
+    }
+  },
+  {
+    "id": "one-hand",
+    "title": "The one-hand test",
+    "category": "UGC product demonstration",
+    "script": "Here is my test for a lid. One hand is holding the cup. The other one should be free. Watch the little notch. Turn it until it meets the mark, press once, and listen for the click. That is the detail I would show before I ever mention the colour."
+  },
+  {
+    "id": "launch-day",
+    "title": "A calmer calendar",
+    "category": "App launch",
+    "script": "My calendar used to show me everything except what I needed next. So we built this view around one question. What deserves the next half hour? I move the edit into focus, leave the errands in the list, and close the laptop. That is a useful start to a morning."
+  },
+  {
+    "id": "soup-ticket",
+    "title": "Soup of the yesterday",
+    "category": "Illustrated comedy",
+    "script": "Your board says soup of the day. Yesterday it said the same thing. That's because it's still a day. What would you like? Did the soup change, or just the date? The carrots are fresh. I can personally vouch for the carrots. Then I'll have the bread. You drive a hard bargain."
+  },
+  {
+    "id": "loud-soft",
+    "title": "The loudest quiet note",
+    "category": "Music lesson",
+    "script": "You can play a chorus louder without turning anything up. Listen to what happens when the bass drops out. The space gets wider. Now bring it back on the first beat. Same level, completely different arrival. In this arrangement, the most important note is the one I left out."
+  },
+  {
+    "id": "room-tone",
+    "title": "Listen to the room",
+    "category": "Documentary",
+    "script": "Listen for a second. That little hum behind my voice is the room. If I cut between two takes without it, the silence jumps. So before I move this microphone, I record twenty quiet seconds. Tomorrow, that small sound will hold the whole interview together."
+  },
+  {
+    "id": "first-cut",
+    "title": "Cut on the look",
+    "category": "Editing tutorial",
+    "script": "Watch my eyes. I look left, and now you want to see what is over there. That is where I put the cut. Start a second earlier and the next shot feels random. Wait too long and the audience gets there first. The glance does the editing for you."
+  },
+  {
+    "id": "clay-foot",
+    "title": "The hidden foot",
+    "category": "Craft instruction",
+    "script": "Turn a bowl over and you can tell how it sits before you touch it. This little ring is the foot. Too narrow, and the bowl rocks. Too wide, and it looks heavy. I trim one pass, set it on the bench, and let the table give me the answer."
+  },
+  {
+    "id": "two-lights",
+    "title": "Move the window",
+    "category": "Lighting class",
+    "script": "Look at the shadow under my nose. It tells you where the window is. If I face straight into the light, the cheek flattens. Turn the chair a little and one side falls into shade. Before you buy a second lamp, try moving the first thing in the scene. You."
+  },
+  {
+    "id": "pitch-clock",
+    "title": "Twenty seconds to pitch",
+    "category": "Founder pitch",
+    "script": "Here is the problem. A customer likes the sample but wants a square version with a different opening line. We used to start a second project. Now we keep the approved take, change the first shot, and export the new frame. One decision changes. The rest of the work survives."
+  },
+  {
+    "id": "negative-space",
+    "title": "Make room for the title",
+    "category": "Design explainer",
+    "script": "The title needs somewhere to live. If I put it across the face, you read the words and lose the expression. Shift the frame. Give the letters the empty wall. Now the face and the title can share a shot without fighting over the same twelve inches of screen."
+  },
+  {
+    "id": "drum-pocket",
+    "title": "Behind the beat",
+    "category": "Music performance",
+    "script": "Count this with me. One, two, three, four. The kick lands straight on the grid. The little tap comes just after it. That tiny delay is the pocket. Pull it back onto the line and the rhythm marches. Let it lean again and suddenly the whole thing starts to walk."
+  },
+  {
+    "id": "witness",
+    "title": "Window seat",
+    "category": "Short drama",
+    "script": "I told them I had a window seat. I never said I was on the train. I was in the café opposite the platform, watching my own suitcase leave without me. Then the woman at the counter handed me a second ticket. Someone had planned this part as well.",
+    "credit": {
+      "text": "New Brooklyn to New York via Brooklyn Bridge, no. 2, Thomas A. Edison, Inc. Public-domain excerpt, cropped and edited with a new soundtrack.",
+      "source": "https://commons.wikimedia.org/wiki/File:New_Brooklyn_to_New_York_via_Brooklyn_Bridge,_no._2,_by_Thomas_A._Edison,_Inc.ogv"
+    }
+  },
+  {
+    "id": "taste-test",
+    "title": "Two cups, one change",
+    "category": "Creator product review",
+    "script": "Both cups use the same beans and the same water. I changed one thing. The grind on the second cup is a little finer. Take a sip before I tell you which is which. That is how I like to test a recipe. One change, two cups, and an honest answer."
+  },
+  {
+    "id": "dirty-audio",
+    "title": "Keep the first breath",
+    "category": "Postproduction lesson",
+    "script": "When I trim a voice track, I start with the breath. Cut right up to the word and the speaker sounds switched on. Leave the little intake of air and you hear a person getting ready to speak. A clean edit can still have a human edge. Listen to the beginning again."
+  },
+  {
+    "id": "night-shift",
+    "title": "The first table",
+    "category": "Brand story",
+    "script": "People think opening time is when the sign flips over. For me it is earlier. It is the first clean cup on the first dry table. The street is still quiet. The grinder has not started. For about ten seconds, this whole noisy little place belongs to the morning.",
+    "credit": {
+      "text": "Macro Espresso Process by Scott Schiller. Seven-second excerpt, cropped, retimed to 25 fps and mixed with new dialogue.",
+      "source": "https://commons.wikimedia.org/wiki/File:Macro_Espresso_Process.webm",
+      "license": "https://creativecommons.org/licenses/by/2.0/"
+    }
+  },
+  {
+    "id": "studio-tour",
+    "title": "Where the light goes",
+    "category": "Workspace tour",
+    "script": "This bench faces east for a reason. In the morning I can see the wet edge on the clay. By afternoon the light moves to the shelf where the finished bowls dry. I used to chase a good angle around the studio. Then I let the room set the schedule.",
+    "credit": {
+      "text": "PotteryShaping by Raysonho @ Open Grid Scheduler / Scalable Grid Engine. CC0 excerpt, cropped and mixed with new dialogue.",
+      "source": "https://commons.wikimedia.org/wiki/File:PotteryShaping.ogv",
+      "license": "https://creativecommons.org/publicdomain/zero/1.0/"
+    }
+  },
+  {
+    "id": "second-take",
+    "title": "Keep rolling",
+    "category": "Screen acting",
+    "script": "The line was, I am fine. I said it the first time like I meant it. The director kept rolling. The second time I looked at the empty chair before I spoke. Same three words. Different story. Sometimes the most useful direction on a set is just another second of silence."
+  },
+  {
+    "id": "small-print",
+    "title": "Read the label",
+    "category": "Product education",
+    "script": "A good product shot has one job at a time. First, let me see the shape. Next, bring the label close enough to read. Last, show me how it fits in a hand. If you try all three in the opening frame, none of them gets a proper look."
+  },
+  {
+    "id": "sound-map",
+    "title": "Draw a sound map",
+    "category": "Field report",
+    "script": "Close your eyes for a moment. The traffic is behind us. The kettle is just to the right. My voice is in the middle. Open your eyes and the picture suddenly feels wider. That is a sound map. I draw one before I decide where the microphone should go."
+  },
+  {
+    "id": "handoff",
+    "title": "The clean handoff",
+    "category": "Software walkthrough",
+    "script": "The fastest review starts with a precise question. I mark the first cut, type, does this arrive too early, and send that version. When the answer comes back, I know which frame we are talking about. No hunting through messages. No guessing which export was called final this time."
+  },
+  {
+    "id": "offcut",
+    "title": "The useful offcut",
+    "category": "Sustainability story",
+    "script": "This piece was too small for the handle. Last year I would have swept it away. Today I press my thumb into it, round the edges, and leave it by the sink. Tomorrow it will hold a brush. The best part of a small workshop is finding a second job for everything."
+  },
+  {
+    "id": "open-door",
+    "title": "Door number three",
+    "category": "Mystery teaser",
+    "script": "There are three doors on this landing. The first two have numbers. The third has a small brass bell. My instructions said to knock, whatever happened. So when the bell rang from inside, I put my hand back in my pocket. Someone on the other side had read a different script."
+  },
+  {
+    "id": "loop-point",
+    "title": "Hide the loop",
+    "category": "Music visualizer",
+    "script": "A loop should feel like a circle, not a track hitting the wall. I leave the last note ringing while the first beat comes back. Listen to the handoff. The tail belongs to the old bar, the pulse belongs to the new one, and your ear hears one continuous motion."
+  },
+  {
+    "id": "prototype",
+    "title": "Paper before pixels",
+    "category": "Product design",
+    "script": "Before I model the hinge, I fold a piece of paper. Right there, it catches on the corner. That little snag just saved me an afternoon of drawing. I shorten the flap and try again. A rough prototype only has to answer one question. Does the idea actually move?"
+  },
+  {
+    "id": "colour-pass",
+    "title": "Choose the white",
+    "category": "Colour grading",
+    "script": "Before I touch saturation, I find something in the scene that should look neutral. Here it is the rim of a cup. I start there, then check the face. If the cup looks perfect but the person looks cold, the grade needs another pass. The person gets the final vote."
+  },
+  {
+    "id": "closing-time",
+    "title": "One more take",
+    "category": "Campaign ad",
+    "script": "We have the wide shot, the close shot, and the clean recording. Before we pack up, I ask for one more take in your own words. No slogan. Just tell me why you made it. Nine times out of ten, that is the moment I want to open the film with."
+  }
+]
