@@ -113,6 +113,10 @@ export async function captureWebsite(input: string): Promise<WebsiteScene[]> {
     const first = await readWebsiteResource(websiteUrl(input), signal);
     if (first.status !== 200 || !/text\/html/i.test(first.type))
         throw new Error('This address did not return a public web page.');
+    if (process.env.VERCEL === '1' && !process.env.WEBSITE_CHROME_PATH) {
+        const { brandLayout } = await import('./brand-layout');
+        return [await brandLayout(first.url, first.body, signal)];
+    }
     const browser = await chromium.launch({
         executablePath: process.env.WEBSITE_CHROME_PATH || undefined,
         chromiumSandbox: process.platform === 'linux',

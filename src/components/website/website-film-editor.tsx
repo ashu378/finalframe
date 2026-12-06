@@ -354,6 +354,7 @@ export function WebsiteFilmEditor({
                             Product geometry · {draft.scenes[0].modelName}
                         </p>
                     )}
+                    {draft.scenes[0].captureMode === 'brand-layout' && <p className="text-sm">The device mockups use a new layout built from your website’s own text, colours and available imagery.</p>}
                     <p className="break-words text-sm">
                         Source pages ·{' '}
                         {draft.scenes.map((s) => s.source).join(' · ')}

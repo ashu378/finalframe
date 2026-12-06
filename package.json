@@ -5,7 +5,7 @@
   "packageManager": "pnpm@11.19.0",
   "scripts": {
     "dev": "next dev",
-    "build": "next build",
+    "build": "node scripts/release/package-media.cjs && next build",
     "start": "next start",
     "lint": "eslint .",
     "typecheck": "tsc --noEmit",
@@ -45,6 +45,7 @@
     "@designcodeio/threeui": "1.2.0",
     "@oslojs/crypto": "1.0.1",
     "@swc/helpers": "^0.5.18",
+    "cheerio": "1.1.2",
     "convex": "^1.31.3",
     "date-fns": "^4.1.0",
     "framer-motion": "^12.23.26",
@@ -56,6 +57,7 @@
     "playwright-core": "1.62.1",
     "react": "^19.2.3",
     "react-dom": "^19.2.3",
+    "sharp": "0.34.5",
     "sonner": "^2.0.7",
     "three": "0.165.0"
   },
@@ -77,5 +79,11 @@
     "tailwindcss": "^3.4.17",
     "tailwindcss-animate": "^1.0.7",
     "typescript": "^5"
+  },
+  "optionalDependencies": {
+    "@seankit/ffmpeg-linux-arm64": "9.0.2",
+    "@seankit/ffmpeg-linux-x64": "9.0.2",
+    "@seankit/ffprobe-linux-arm64": "9.0.2",
+    "@seankit/ffprobe-linux-x64": "9.0.2"
   }
 }

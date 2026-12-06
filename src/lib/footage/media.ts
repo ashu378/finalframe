@@ -1,3 +1,4 @@
+import { mediaTool } from '../media/native-tool';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import { join, resolve } from 'node:path';
@@ -10,9 +11,9 @@ import {
     type Speech,
 } from './contract';
 const exec = promisify(execFile);
-function ffmpeg(args: string[], cwd: string) {
+async function ffmpeg(args: string[], cwd: string) {
     return exec(
-        process.env.FFMPEG_PATH || 'ffmpeg',
+        await mediaTool('ffmpeg'),
         [
             '-nostdin',
             '-y',
@@ -26,7 +27,7 @@ function ffmpeg(args: string[], cwd: string) {
 }
 export async function inspectFootage(dir: string) {
     const { stdout } = await exec(
-        process.env.FFPROBE_PATH || 'ffprobe',
+        await mediaTool('ffprobe'),
         [
             '-v',
             'error',

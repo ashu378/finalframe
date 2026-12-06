@@ -1,5 +1,6 @@
 'use server';
 
+import { mediaTool } from '../media/native-tool';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
@@ -59,7 +60,7 @@ export async function renderRecordedPortrait() {
             readSample(profile.portraitUrl, 15 * 1024 * 1024),
             readSample(profile.recordingUrl, 15 * 1024 * 1024),
         ]);
-        const ffprobe = process.env.FFPROBE_PATH || 'ffprobe';
+        const ffprobe = await mediaTool('ffprobe');
         const audioFormats = 'wav,mp3,aac,ogg,flac,mov,matroska,webm,aiff';
         const codec = image
             .subarray(0, 8)
@@ -128,7 +129,7 @@ export async function renderRecordedPortrait() {
         const filter =
             '[0:v]split=2[back][front];[back]scale=720:1280:force_original_aspect_ratio=increase,crop=720:1280,gblur=sigma=28,eq=brightness=-0.28[bg];[front]scale=720:1280:force_original_aspect_ratio=decrease[fg];[bg][fg]overlay=(W-w)/2:(H-h)/2,setsar=1,fps=24[v]';
         await run(
-            process.env.FFMPEG_PATH || 'ffmpeg',
+            await mediaTool('ffmpeg'),
             [
                 '-nostdin',
                 '-v',
