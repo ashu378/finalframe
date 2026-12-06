@@ -101,7 +101,7 @@ export async function uploadAsset(
         if (!uploadPayload.storageId) return { success: false, error: 'Storage did not return an asset ID.' };
 
         const family = file.type.toLowerCase().split('/')[0];
-        const roles = family === 'video' ? ['SOURCE_VIDEO'] : family === 'audio' ? ['SOURCE_AUDIO'] : ['IMAGE_REFERENCE', 'SOURCE_IMAGE'];
+        const roles = family === 'video' ? ['SOURCE_VIDEO'] : family === 'audio' ? ['SOURCE_AUDIO'] : family === 'image' ? ['IMAGE_REFERENCE', 'SOURCE_IMAGE'] : ['EDITABLE_PROJECT'];
         const timestamp = Date.now();
         const ingested = await client.mutation(api.assetStorage.ingestAsset, {
             studioExternalId: current.studio.externalId,

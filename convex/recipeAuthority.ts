@@ -7,7 +7,7 @@ import { recipeHash, stableRecipeJson } from '../src/lib/production/recipes/comp
 import { canonicalShotDescriptor, logicalShotKey, snapshotLogicalShots } from '../src/lib/production/recipes/proposal';
 import type { CanonicalRecipeAsset, RecipeBinding, RecipeContext, RecipeDocument } from '../src/lib/production/recipes/contract';
 import { resolveGenerationContinuity } from './generationContinuity';
-import { resolveVoiceSynthesisInput } from './voices';
+import { checkOriginPermission, resolveVoiceSynthesisInput } from './voices';
 export type RecipeReadCtx = MutationCtx | QueryCtx;
 export const recipeEnabled = () => process.env.FINALFRAME_RECIPE_ENABLED === 'true';
 export const recipeWorkerEnabled = () => process.env.FINALFRAME_RECIPE_WORKER_ENABLED === 'true';
@@ -54,6 +54,20 @@ export async function canonicalRecipeAsset(ctx: RecipeReadCtx, projectId: Id<'pr
   const canonical: CanonicalRecipeAsset = { id: asset._id, projectId, storageId: asset.storageId, checksum: normalizeSha256(storage.sha256)!, byteSize: storage.size, mimeType: asset.mimeType!, state: state.state as 'APPROVED'|'LOCKED', rightsApproved: true, ...(Number.isFinite(durationSeconds) && durationSeconds! > 0 ? { durationSeconds } : {}) };
   return { asset, storage, canonical, rawProof: { assetId, storageId: asset.storageId, assetChecksum: asset.checksum, storageChecksum: storage.sha256, byteSize: storage.size } };
 }
+async function checkPresenterRecipe(ctx: RecipeReadCtx, projectId: Id<'projects'>, input: unknown, steps: RecipeDocument['steps']) {
+  const binding = recipeObject(input).presenter;
+  if (!binding) return;
+  const voiceId = ctx.db.normalizeId('voices', binding.voice);
+  const voice = voiceId ? await ctx.db.get(voiceId) : null;
+  if (!voice || voice.projectId !== projectId || voice.status !== 'READY' || voice.revokedAt || voice.deletedAt || !voice.sampleAssetIds.some(id => id === binding.recording))
+    throw new Error('PRESENTER_PERMISSION_CHANGED');
+  await checkOriginPermission(ctx, voice);
+  for (const step of steps) {
+    if (step.operation !== 'NARRATION') continue;
+    if (step.mode === 'RECORDING' ? step.sourceAssetId !== binding.recording : voice.kind !== 'CLONED' || step.voiceId !== voice._id || (step.primaryVoiceSampleAssetId && step.primaryVoiceSampleAssetId !== binding.recording))
+      throw new Error('PRESENTER_VOICE_CHANGED');
+  }
+}
 export async function canonicalRecipeContext(ctx: RecipeReadCtx, recipe: RecipeDocument, version: Doc<'productionVersions'>): Promise<RecipeContext & { rawSourceBindings: unknown[] }> {
   const production = await ctx.db.get(version.productionId);
   if (!production?.projectId || recipe.binding.projectId !== production.projectId || recipe.binding.productionId !== production._id || recipe.binding.productionVersionId !== version._id || recipe.binding.snapshotHash !== await recipeHash(version.snapshot) || version.status !== 'APPROVED') throw new Error('RECIPE_BINDING_INVALID');
@@ -86,11 +100,16 @@ export async function canonicalRecipeContext(ctx: RecipeReadCtx, recipe: RecipeD
   }
   const sourcePlan = await ctx.db.get(version.sourcePlanId);
   if (!sourcePlan || sourcePlan.productionId !== production._id) throw new Error('RECIPE_BINDING_INVALID');
+  await checkPresenterRecipe(ctx, production.projectId, sourcePlan.input, recipe.steps);
   const speechMode = parseUgcBrief(recipeObject(sourcePlan.input).ugcBrief)?.speechMode;
   const context = { ...(speechMode ? { speechMode } : {}), binding: recipe.binding, fps: recipe.fps, productionVersionState: 'APPROVED' as const, continuityApproved: true, assets: [...assets.values()], shots, voices, quotes: {}, rawSourceBindings: [...raw.values()] };
   return boundedRecipeJson(context, 512 * 1024);
 }
 export async function assertRecipeSourcesCurrent(ctx: RecipeReadCtx, run: Doc<'recipeRuns'>) {
+  const version = await ctx.db.get(run.productionVersionId);
+  const plan = version && await ctx.db.get(version.sourcePlanId);
+  if (!plan) throw new Error('RECIPE_BINDING_INVALID');
+  await checkPresenterRecipe(ctx, run.projectId, plan.input, recipeObject(run.boundRecipe).steps);
   const context = recipeObject(run.canonicalContext); const proofs = context.rawSourceBindings;
   if (!Array.isArray(proofs) || proofs.length > 200) throw new Error('RECIPE_SOURCE_PROOF_MISSING');
   let metadataBytes=0;for (const value of proofs) { const proof = recipeObject(value); const found = await canonicalRecipeAsset(ctx, run.projectId, proof.assetId); metadataBytes+=new TextEncoder().encode(JSON.stringify(found.asset)).length;if(metadataBytes>4*1024*1024)throw new Error('RECIPE_ASSET_METADATA_LIMIT');if (found.asset.storageId !== proof.storageId || found.asset.checksum !== proof.assetChecksum || !sha256Equal(found.storage.sha256, proof.storageChecksum) || found.storage.size !== proof.byteSize) throw new Error('RECIPE_SOURCE_CHANGED'); }

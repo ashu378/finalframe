@@ -112,6 +112,8 @@ export interface MessageBlocksSnapshot {
 }
 
 export interface FullProject {
+    website_film?: boolean;
+    footage_recut?: boolean;
     id: string;
     studio_id: string;
     name: string;
@@ -346,6 +348,7 @@ export type ProductionStatus = 'DRAFT' | 'PLANNED' | 'APPROVED' | 'GENERATING' |
 export type GenerationJobStatus = 'QUEUED' | 'PROCESSING' | 'COMPLETED' | 'FAILED' | 'CANCELLED';
 
 export interface CreateIntent {
+    presenter?: { voice: string; portrait: string; recording: string; clone: boolean };
     ugcBrief?: import('../production/ugc-brief').UgcBrief;
     creatorIntent?: import('../production/creator-intent').CreatorIntent;
     projectId?: string;

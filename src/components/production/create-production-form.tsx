@@ -1,7 +1,7 @@
 'use client';
 
 import { UgcBriefControls } from './ugc-brief-controls';
-import { parseUgcBrief, type UgcBrief } from '@/lib/production/ugc-brief';
+import { EMPTY_UGC_BRIEF, parseUgcBrief, type UgcBrief } from '@/lib/production/ugc-brief';
 import { useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
@@ -40,27 +40,27 @@ Use the same product reference throughout. Keep the product name and call to act
 
 type SuccessfulPlan = Extract<CreateDirectorPlanResult, { success: true }> & { projectId: string; inputAssetIds: string[] };
 
-export function CreateProductionForm({ studioId, existingProjectId, productionId, continuityOptions, initialMode, templateDefaults, productionDefaults, initialCreatorIntent }: { initialCreatorIntent?: CreatorIntent; studioId?: string; existingProjectId?: string; productionId?: string; initialMode?: ProductionInputMode; templateDefaults?: TemplateDefaults; productionDefaults?: SelectedProductionDefaults; continuityOptions?: PlanningContinuityOptions }) {
+export function CreateProductionForm({ sourceVideo, website, presenter, studioId, existingProjectId, productionId, continuityOptions, initialMode, templateDefaults, productionDefaults, initialCreatorIntent }: { sourceVideo?:string; website?:{brief:string; assets:string[]}; presenter?: {name:string;portrait:string;recording:string;voice:string;clone:boolean}; initialCreatorIntent?: CreatorIntent; studioId?: string; existingProjectId?: string; productionId?: string; initialMode?: ProductionInputMode; templateDefaults?: TemplateDefaults; productionDefaults?: SelectedProductionDefaults; continuityOptions?: PlanningContinuityOptions }) {
     const router = useRouter();
     const pendingProjectId = useRef<string | undefined>(existingProjectId);
     const uploadedFiles = useRef(new Map<File, string>());
     const planningPending = useRef(false);
     const briefField = useRef<HTMLTextAreaElement>(null);
     const startsWithProductAd = !existingProjectId && initialMode === 'AD' && !initialCreatorIntent;
-    const [ugcBrief, setUgcBrief] = useState<UgcBrief | undefined>(productionDefaults?.ugcBrief);
-    const [creatorIntent,setCreatorIntent]=useState<CreatorIntent>(initialCreatorIntent??productionDefaults?.creatorIntent??{version:1,path:'CREATE_VIDEO',involvement:'KEY_STAGE_REVIEW',videoKind:startsWithProductAd?'ADVERTISEMENT':'CINEMATIC',visualStyle:{id:'REALISTIC'}});
+    const [ugcBrief, setUgcBrief] = useState<UgcBrief | undefined>(productionDefaults?.ugcBrief ?? (presenter ? {...EMPTY_UGC_BRIEF,speechMode:presenter.clone?'ON_CAMERA':'KEEP_ORIGINAL',delivery:'Use the enrolled presenter '+presenter.name+' and the supplied portrait and voice.'} : undefined));
+    const [creatorIntent,setCreatorIntent]=useState<CreatorIntent>(initialCreatorIntent??productionDefaults?.creatorIntent??{version:1,path:'CREATE_VIDEO',involvement:'KEY_STAGE_REVIEW',videoKind:startsWithProductAd||presenter||website?'ADVERTISEMENT':'CINEMATIC',visualStyle:{id:'REALISTIC'}});
     const [useCreatorIntent,setUseCreatorIntent]=useState(Boolean(initialCreatorIntent||productionDefaults?.creatorIntent||!productionDefaults&&!templateDefaults));
     function changeCreatorIntent(value:CreatorIntent){setCreatorIntent(value);setUseCreatorIntent(true);setVideoType(legacyVideoTypeForCreatorIntent(value));if(value.path==='IMPROVE_FOOTAGE')setMode('FOOTAGE');}
 
     const [mode, setMode] = useState<ProductionInputMode>(initialCreatorIntent?.path==='IMPROVE_FOOTAGE'?'FOOTAGE':productionDefaults?.mode ?? initialMode ?? templateDefaults?.mode ?? 'IDEA');
     const [name, setName] = useState(productionDefaults ? '' : templateDefaults?.name ?? '');
-    const [prompt, setPrompt] = useState(productionDefaults?.brief ?? templateDefaults?.brief ?? '');
+    const [prompt, setPrompt] = useState(website?.brief ?? productionDefaults?.brief ?? templateDefaults?.brief ?? '');
     const [videoType, setVideoType] = useState<VideoType>(initialCreatorIntent?legacyVideoTypeForCreatorIntent(initialCreatorIntent):productionDefaults?.videoType ?? templateDefaults?.videoType ?? legacyVideoTypeForCreatorIntent(creatorIntent));
     const [duration, setDuration] = useState(productionDefaults?.durationSeconds ?? templateDefaults?.durationSeconds ?? (startsWithProductAd ? 15 : 30));
     const [outputPreset, setOutputPreset] = useState<OutputPreset>(productionDefaults?.outputPreset ?? templateDefaults?.outputPreset ?? (startsWithProductAd ? 'VERTICAL' : 'SOCIAL_VERTICAL'));
     const [qualityTier, setQualityTier] = useState<QualityTier>('STANDARD');
     const [files, setFiles] = useState<File[]>([]);
-    const [retainedInputIds,setRetainedInputIds]=useState<string[]>(productionDefaults?.inputAssets?.map(asset=>asset.id)??[]);
+    const [retainedInputIds,setRetainedInputIds]=useState<string[]>(Array.from(new Set([...(productionDefaults?.inputAssets?.map(asset=>asset.id)??[]),...(presenter?[presenter.portrait,presenter.recording]:[]),...(website?.assets??[]),...(sourceVideo?[sourceVideo]:[])])));
     const [isSubmitting, setIsSubmitting] = useState(false);
     const [planError, setPlanError] = useState('');
     const [plan, setPlan] = useState<SuccessfulPlan | null>(null);
@@ -74,9 +74,9 @@ export function CreateProductionForm({ studioId, existingProjectId, productionId
         if (continuityOptions?.requiresBible && !continuityChoice && !plan?.continuityBibleId) { reportPlanError('Choose an approved continuity bible or explicitly start blank for this episode.'); return; }
         if(useCreatorIntent&&creatorIntent.path==='FOCUSED_TOOL'&&!creatorIntent.tool){reportPlanError('Choose a focused operation before preparing its plan.');return;}
         if(productionDefaults?.inputSourcesError){reportPlanError(productionDefaults.inputSourcesError);return;}
-        if(useCreatorIntent&&creatorIntent.path==='IMPROVE_FOOTAGE'&&!files.some(file=>file.type.startsWith('video/'))&&!productionDefaults?.inputAssets?.some(asset=>retainedInputIds.includes(asset.id)&&asset.mimeType.startsWith('video/'))){reportPlanError('Add the footage you want to improve. Your original clips remain retained.');return;}
+        if(useCreatorIntent&&creatorIntent.path==='IMPROVE_FOOTAGE'&&!sourceVideo&&!files.some(file=>file.type.startsWith('video/'))&&!productionDefaults?.inputAssets?.some(asset=>retainedInputIds.includes(asset.id)&&asset.mimeType.startsWith('video/'))){reportPlanError('Add the footage you want to improve. Your original clips remain retained.');return;}
         const brief = prompt.trim();
-        const hasMediaInput = files.length > 0;
+        const hasMediaInput = files.length > 0 || retainedInputIds.length > 0;
         if (!options?.existingProjectId && brief.length < 10 && !hasMediaInput) {
             reportPlanError(mode === 'VOICE' ? 'Add a voice recording or tell us a little about the video first.' : 'Add some detail or bring a piece of media to start the plan.');
             return;
@@ -115,6 +115,7 @@ export function CreateProductionForm({ studioId, existingProjectId, productionId
 
             if(useCreatorIntent){const preference=await saveProjectCreatorPreference(projectId,parseCreatorIntent(creatorIntent)!);if(!preference.success){safeFailure=preference.error;throw new Error('Preference save failed');}}
             const intent: CreateIntent = {
+                presenter: presenter ?? productionDefaults?.presenter,
                 ...(ugcBrief ? { ugcBrief: parseUgcBrief(ugcBrief) } : {}),
                 ...(useCreatorIntent?{creatorIntent:parseCreatorIntent(creatorIntent)}:{}),
                 projectId,
@@ -173,6 +174,8 @@ export function CreateProductionForm({ studioId, existingProjectId, productionId
 
     return (
         <div className="space-y-8">
+            {website && <p className="ff-card p-4">{website.assets.length} captured website references are included in this brief.</p>}
+            {presenter && <p className="ff-card p-4">Presenter: {presenter.name}. Your portrait and {presenter.clone ? 'voice reference' : 'original recording'} are included in this plan.</p>}
             {startsWithProductAd ? (
                 <details className="rounded-xl border border-border px-4">
                     <summary className="flex min-h-11 cursor-pointer items-center text-sm font-semibold">Customize the ad setup</summary>

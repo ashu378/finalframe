@@ -359,7 +359,7 @@ export default defineSchema({
     ...studioOwned, projectId: v.id("projects"), productionId: v.optional(v.id("productions")),
     characterId: v.optional(v.id("characters")), kind: voiceKind, name: v.string(), description: v.optional(v.string()),
     language: v.optional(v.string()), status: voiceStatus, provider: v.optional(v.string()), providerVoiceId: v.optional(v.string()),
-    sampleAssetIds: v.array(v.id("assets")), previewAssetId: v.optional(v.id("assets")), currentConsentId: v.optional(v.id("voiceConsents")),
+    sampleAssetIds: v.array(v.id("assets")), personalPortraitAssetId: v.optional(v.id("assets")), previewAssetId: v.optional(v.id("assets")), currentConsentId: v.optional(v.id("voiceConsents")),
     originVoiceId: v.optional(v.id("voices")), importedByUserId: v.optional(v.id("users")), importedAt: v.optional(timestamp),
     settingsSnapshot: v.optional(json), providerMetadata: v.optional(json), retentionPolicy: v.optional(json),
     currentVersionId: v.optional(v.id('voiceVersions')),
@@ -368,6 +368,12 @@ export default defineSchema({
   }).index("by_project", ["projectId"]).index("by_project_status", ["projectId", "status"])
     .index("by_character", ["characterId"]).index("by_production", ["productionId"])
     .index("by_idempotency", ["idempotencyKey"]).index("by_provider_voice", ["provider", "providerVoiceId"]),
+
+  personalPresenters: defineTable({
+    ownerId: v.id('users'), studioId: v.id('studios'), projectId: v.id('projects'),
+    name: v.optional(v.string()), portrait: v.optional(v.id('assets')), recording: v.optional(v.id('assets')),
+    voice: v.optional(v.id('voices')), revokedAt: v.optional(timestamp),
+  }).index('by_owner_studio', ['ownerId','studioId']),
 
   voiceVersions: defineTable({
     projectId: v.id('projects'), voiceId: v.id('voices'), versionNumber: v.number(), snapshot: json, configHash: v.string(),
