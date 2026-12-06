@@ -158,6 +158,7 @@ export function PresenterSetup({
         return (
             <section className="ff-card space-y-4 p-6">
                 <h2 className="text-xl font-semibold">{profile.name}</h2>
+                <Link className="ff-button-primary" href="/performance-engine/studio.html?enrolled=1">Animate my face with my recording</Link>
                 <p>
                     {profile.clone
                         ? 'New scripts and original recordings'
@@ -202,7 +203,7 @@ export function PresenterSetup({
                         }
                     }}
                 >
-                    Export portrait with my original voice
+                    Export a still portrait with narration
                 </button>
                 {portraitFilm && (
                     <div>

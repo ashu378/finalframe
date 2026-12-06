@@ -1,0 +1,152 @@
+'use client';
+
+import { useEffect, useRef, useState } from 'react';
+import { formats, type FilmFormat } from '@/lib/short-films/catalog';
+
+export function FormatExport({ slug }: { slug: string }) {
+    const [format, setFormat] = useState<FilmFormat>('vertical');
+    const [status, setStatus] = useState(''),
+        [busy, setBusy] = useState(false);
+    const [ready, setReady] = useState<{ file: File; url: string } | null>(
+        null,
+    );
+    const active = useRef<AbortController | null>(null);
+    useEffect(() => () => active.current?.abort(), []);
+    useEffect(
+        () => () => {
+            if (ready) URL.revokeObjectURL(ready.url);
+        },
+        [ready],
+    );
+
+    async function convert() {
+        if (active.current) return;
+        const controller = new AbortController();
+        active.current = controller;
+        setBusy(true);
+        setReady(null);
+        setStatus('Preparing your export…');
+        let input: import('mediabunny').Input | undefined;
+        try {
+            const {
+                Input,
+                BlobSource,
+                MP4,
+                Output,
+                Mp4OutputFormat,
+                BufferTarget,
+                Conversion,
+            } = await import('mediabunny');
+            const response = await fetch(
+                '/performances/films/' + slug + '.mp4',
+                { signal: controller.signal },
+            );
+            if (!response.ok)
+                throw Error('The source film could not be loaded.');
+            input = new Input({
+                formats: [MP4],
+                source: new BlobSource(await response.blob()),
+            });
+            const target = new BufferTarget();
+            const output = new Output({
+                format: new Mp4OutputFormat({ fastStart: 'in-memory' }),
+                target,
+            });
+            const { width, height } = formats[format];
+            const conversion = await Conversion.init({
+                input,
+                output,
+                video: { width, height, fit: 'contain', codec: 'avc' },
+                audio: { codec: 'aac' },
+            });
+            if (!conversion.isValid || conversion.discardedTracks.length)
+                throw Error(
+                    'This browser cannot export both picture and sound in this format. You can download the original film.',
+                );
+            controller.signal.throwIfAborted();
+            controller.signal.addEventListener(
+                'abort',
+                () => {
+                    void conversion.cancel();
+                },
+                { once: true },
+            );
+            conversion.onProgress = (value) => {
+                if (!controller.signal.aborted)
+                    setStatus('Exporting · ' + Math.round(value * 100) + '%');
+            };
+            await conversion.execute();
+            controller.signal.throwIfAborted();
+            if (!target.buffer)
+                throw Error('The video encoder returned an empty file.');
+            const file = new File(
+                [target.buffer],
+                slug + '-' + format + '.mp4',
+                { type: 'video/mp4' },
+            );
+            setReady({ file, url: URL.createObjectURL(file) });
+            setStatus('Your export is ready.');
+        } catch (error) {
+            if (!controller.signal.aborted)
+                setStatus(
+                    error instanceof Error
+                        ? error.message
+                        : 'The export failed.',
+                );
+        } finally {
+            input?.dispose();
+            active.current = null;
+            if (!controller.signal.aborted) setBusy(false);
+        }
+    }
+    return (
+        <details>
+            <summary>Export for a platform</summary>
+            <label>
+                Frame format{' '}
+                <select
+                    value={format}
+                    disabled={busy}
+                    onChange={(e) => {
+                        setFormat(e.target.value as FilmFormat);
+                        setReady(null);
+                        setStatus('');
+                    }}
+                >
+                    {Object.entries(formats).map(([id, f]) => (
+                        <option key={id} value={id}>
+                            {f.name}
+                        </option>
+                    ))}
+                </select>
+            </label>
+            <button
+                type="button"
+                disabled={busy}
+                onClick={() => void convert()}
+            >
+                Export formatted MP4
+            </button>
+            <p role="status">{status}</p>
+            {ready && (
+                <>
+                    <a href={ready.url} download={ready.file.name}>
+                        Save formatted video
+                    </a>
+                    {navigator.canShare?.({ files: [ready.file] }) && (
+                        <button
+                            type="button"
+                            onClick={() =>
+                                void navigator
+                                    .share({ files: [ready.file] })
+                                    .catch(() => {})
+                            }
+                        >
+                            Share to an app
+                        </button>
+                    )}
+                </>
+            )}
+        </details>
+    );
+}

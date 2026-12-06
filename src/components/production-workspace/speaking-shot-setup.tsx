@@ -40,6 +40,7 @@ export function SpeakingShotSetup({ data, shot, disabled, onSelect }: { data: Wo
     {shot.operationControls.operation === 'LIP_SYNC' ? <Button type="button" variant="secondary" disabled={!data.canEdit || measuring} onClick={() => void verifySavedInputs()}>{measuring?'Checking saved inputs…':'Verify saved portrait and recording · no AI cost'}</Button> : null}
     {verifiedAudioId && !disabled ? <Button type="button" variant="secondary" disabled={measuring} onClick={async () => { setMeasuring(true); try { const result = await fitRecording({productionId:data.productionId as Id<'productions'>,shotId:shot.id as Id<'shots'>,expectedAudioAssetId:verifiedAudioId as Id<'assets'>}); setMeasurement(`Draft updated: talking shot ${result.shotSeconds.toFixed(3)} seconds; whole video ${result.productionSeconds.toFixed(3)} seconds. Review the new timing before approval.`); router.refresh(); } catch { setMeasurement('The draft could not be retimed. Review any dialogue windows or locks, and verify the saved recording again. Approved plans stay unchanged.'); } finally { setMeasuring(false); } }}>Match draft length to this complete recording</Button> : null}
     {measurement ? <p role="status" className="text-sm">{measurement}</p> : null}
+    <a className="ff-link" href="/studio/create-performance">Render a portrait and recording on this device</a>
     <p className="text-xs text-muted-foreground">This saves draft settings only. Approve the plan and review the generation estimate separately.</p>
   </details>;
 }

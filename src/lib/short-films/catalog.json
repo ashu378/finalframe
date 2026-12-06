@@ -2,7 +2,7 @@
   {
     "id": "morning-carry",
     "title": "Morning carry",
-    "category": "Creator product short",
+    "category": "Product photo sequence",
     "format": "vertical",
     "seconds": 15,
     "accent": "#aff4d8",
@@ -30,7 +30,7 @@
   {
     "id": "last-delivery",
     "title": "Last delivery",
-    "category": "Cinematic trailer",
+    "category": "Footage and poster edit",
     "format": "vertical",
     "seconds": 18,
     "accent": "#edba58",
@@ -58,7 +58,7 @@
   {
     "id": "slow-pour",
     "title": "Slow pour",
-    "category": "Coffee spot",
+    "category": "Coffee photo sequence",
     "format": "square",
     "seconds": 18,
     "accent": "#ffac79",
@@ -86,7 +86,7 @@
   {
     "id": "crumb-case",
     "title": "The crumb case",
-    "category": "Animated comedy",
+    "category": "Comedy footage and poster edit",
     "format": "wide",
     "seconds": 15,
     "accent": "#ffce63",
@@ -114,7 +114,7 @@
   {
     "id": "first-light",
     "title": "The early train",
-    "category": "Travel editorial",
+    "category": "Travel photo sequence",
     "format": "wide",
     "seconds": 21,
     "accent": "#ffd6a3",
@@ -142,7 +142,7 @@
   {
     "id": "clay-days",
     "title": "The shape of a day",
-    "category": "Workshop documentary",
+    "category": "Workshop photo sequence",
     "format": "vertical",
     "seconds": 18,
     "accent": "#f4c59e",
@@ -170,7 +170,7 @@
   {
     "id": "soft-signal",
     "title": "Soft signal",
-    "category": "Music visualizer",
+    "category": "Animated music graphics",
     "format": "square",
     "seconds": 16,
     "accent": "#a9f5dd",
@@ -198,7 +198,7 @@
   {
     "id": "in-between",
     "title": "In between",
-    "category": "Motion explainer",
+    "category": "Animated motion graphics",
     "format": "wide",
     "seconds": 15,
     "accent": "#ffcb6a",
@@ -226,7 +226,7 @@
   {
     "id": "pocket-day",
     "title": "Pocket Day",
-    "category": "App launch",
+    "category": "Animated interface mockup",
     "format": "vertical",
     "seconds": 15,
     "accent": "#b6d5ff",
@@ -254,7 +254,7 @@
   {
     "id": "folio-form",
     "title": "Folio in focus",
-    "category": "3D product film",
+    "category": "Rendered product turntable",
     "format": "wide",
     "seconds": 18,
     "accent": "#d0dba6",

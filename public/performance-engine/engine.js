@@ -191,12 +191,23 @@ export class Engine {
   async decodePhoto(file) {
     // raw decoded pixels, EXIF orientation applied (cv2.imread does the same), no colour conversion
     const bmp = await createImageBitmap(file, {colorSpaceConversion: "none", premultiplyAlpha: "none", imageOrientation: "from-image"});
-    const canvas = new OffscreenCanvas(bmp.width, bmp.height), ctx = canvas.getContext("2d");
-    ctx.drawImage(bmp, 0, 0);
-    const {data} = ctx.getImageData(0, 0, bmp.width, bmp.height);
-    const rgb = new Uint8Array(bmp.width * bmp.height * 3);
-    for (let i = 0, j = 0; i < data.length; i += 4, j += 3) { rgb[j] = data[i]; rgb[j + 1] = data[i + 1]; rgb[j + 2] = data[i + 2]; }
-    return {rgb, width: bmp.width, height: bmp.height};
+    // Final Frame: bound phone-sized inputs before allocating RGB arrays and align
+    // both sides for H.264 chroma subsampling. Keep the source aspect ratio.
+    try {
+      const scale = Math.min(1, 1280 / Math.max(bmp.width, bmp.height));
+      const width = Math.max(2, Math.round(bmp.width * scale / 2) * 2);
+      const height = Math.max(2, Math.round(bmp.height * scale / 2) * 2);
+      const canvas = new OffscreenCanvas(width, height), ctx = canvas.getContext("2d");
+      ctx.drawImage(bmp, 0, 0, width, height);
+      const {data} = ctx.getImageData(0, 0, width, height);
+      const rgb = new Uint8Array(width * height * 3);
+      for (let i = 0, j = 0; i < data.length; i += 4, j += 3) {
+        rgb[j] = data[i]; rgb[j + 1] = data[i + 1]; rgb[j + 2] = data[i + 2];
+      }
+      return {rgb, width, height};
+    } finally {
+      bmp.close();
+    }
   }
 
   async decodeAudio(file) {
@@ -256,7 +267,6 @@ export class Engine {
     } catch (e) {
       throw new Error(pyError(e));
     }
-    this.debug = {mono16k, plan};  // for test.html diagnostics
     const t1 = performance.now();
     const blob = await this.#render(plan, original, onFrame);
     const t2 = performance.now();

@@ -13,6 +13,7 @@ export default async function PresenterPage() {
     return (
         <main className="mx-auto max-w-2xl space-y-6 py-6">
             <h1 className="ff-display text-4xl font-semibold">My presenter</h1>
+            <a className="ff-link" href="/studio/create-performance">Try the speaking studio with a portrait and a voice recording</a>
             <PresenterSetup
                 studioId={studioId}
                 projects={(projects.projects || [])

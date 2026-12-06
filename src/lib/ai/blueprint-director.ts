@@ -161,6 +161,8 @@ export async function generateBlueprint(projectId: string): Promise<{
 
 ${photographyDirectorSkill}
 
+For dialogue visible on camera, assign the exact line to a single visible speaker for each shot. Use a speech-driven performance or synchronized recorded footage. Direct the turn to the next speaker at the recorded change of voice. Keep the approved voice timing through cutaways. For a product, application or music demonstration, describe the actual movement or audible change the viewer will see or hear.
+
 Your job is to produce a **production-ready video blueprint** that a professional video team or AI video engine can execute without guessing.
 
 You are NOT writing marketing copy.
