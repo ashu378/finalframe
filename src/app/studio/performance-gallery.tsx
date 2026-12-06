@@ -1,0 +1,34 @@
+'use client';
+import Link from 'next/link';
+import { useState } from 'react';
+import styles from './performances.module.css';
+
+type Film = {id: string; title: string; category: string; script: string};
+
+export function PerformanceGallery({films, initialId}: {films: Film[]; initialId?: string}) {
+    const [active, setActive] = useState(films.find(film => film.id === initialId) ?? films[0]);
+    const [query, setQuery] = useState('');
+    const matches = films.filter(film => (film.title + ' ' + film.category).toLowerCase().includes(query.trim().toLowerCase()));
+    function select(film: Film) {
+        setActive(film);
+        const address = new URL(window.location.href);
+        address.searchParams.set('film', film.id);
+        history.replaceState(history.state, '', address);
+        document.getElementById('screen')?.scrollIntoView({block: 'start'});
+    }
+    return <main className={styles.gallery}>
+        <nav><Link href="/">Final Frame</Link><Link href="/studio/create-performance">Create a speaking video ↗</Link></nav>
+        <header><h1>Speaking films</h1><p>{films.length} {films.length === 1 ? 'film' : 'films'} · Fictional cast · Sound on</p></header>
+        <section id="screen" aria-label="Selected film" className={styles.screen}>
+            <video key={active.id} controls playsInline preload="metadata" poster={'/performances/posters/' + active.id + '.jpg'} src={'/performances/films/' + active.id + '.mp4'} aria-label={active.title} />
+            <div className={styles.notes}><p>{active.category} · 20 seconds</p><h2>{active.title}</h2>
+                <a download href={'/performances/films/' + active.id + '.mp4'} className={styles.download}>Download film ↓</a>
+                <details key={active.id}><summary>Read the dialogue</summary><p>{active.script}</p></details>
+            </div>
+        </section>
+        <section aria-label="Film library"><div className={styles.controls}><h2>Film library</h2><input type="search" aria-label="Search titles or genres" placeholder="Search titles or genres" value={query} onChange={e => setQuery(e.target.value)} /></div>
+        <div className={styles.grid}>{matches.map(film => <button type="button" key={film.id} aria-pressed={active.id === film.id} data-film={film.id} onClick={() => select(film)}><img src={'/performances/posters/' + film.id + '.jpg'} alt="" loading="lazy" width="180" height="135" /><span><strong>{film.title}</strong><small>{film.category}</small></span></button>)}</div>
+        {matches.length === 0 && <p>No films match this search.</p>}</section>
+        <footer><Link href="/studio/photo-editor">Open the photo and graphics editor</Link><Link href="/dashboard">My workspace ↗</Link></footer>
+    </main>;
+}
