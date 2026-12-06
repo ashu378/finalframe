@@ -10,6 +10,8 @@ import { quotePreparation } from '../src/lib/ai/preparation';
 import { normalizeShotDirecting, stableStoryboardValue, storyboardObject as object } from '../src/lib/production/storyboard-contract';
 import { recipeHash } from '../src/lib/production/recipes/compiler';
 
+import { photographyShotSkill } from '../src/lib/production/photography-direction';
+
 const refs:Record<string,FunctionReference<any,'internal',any,any>> = (internal as unknown as {storyboardImages:Record<string,FunctionReference<any,'internal',any,any>>}).storyboardImages;
 const operations = v.union(v.literal('FRAME'),v.literal('FOUR_ANGLES'),v.literal('ANGLE'),v.literal('RELIGHT'),v.literal('BACKGROUND_REPLACE'),v.literal('OBJECT_REPLACE'),v.literal('CHARACTER_REPLACE'));
 const compositions = v.union(v.literal('WIDE'),v.literal('MEDIUM'),v.literal('CLOSE_UP'),v.literal('LOW_ANGLE'));
@@ -51,7 +53,9 @@ export const context = internalQuery({args:input,returns:v.any(),handler:async(c
     const applied=normalizeShotDirecting({...direction,...composition});
     const base=source?`Use [Image 1] as the approved scene and identity reference. Preserve character identity, garment cut and sleeve length, exposed-skin regions, outfit colors, props, product markings, location and treatment except the creator's explicit requested change.`:'Create one still storyboard frame for the approved project brief and its explicit reference images.';
     const change=isAngle?`Explore a ${label}. ${compositionInstruction} This framing requirement overrides the source image's crop and any full-body framing in the shot description. Preserve identity, outfit and setting within the new crop; showing less of the body is intentional. Keep the scene and action.`:args.operation==='FRAME'?'Create the planned shot image.':`Edit only ${args.operation==='RELIGHT'?'lighting and atmosphere':args.operation==='BACKGROUND_REPLACE'?'the background':args.operation==='OBJECT_REPLACE'?'the identified object or product':'the identified character'} as instructed. Preserve all other specified elements.`;
-    const prompt=`${base} ${isAngle?'':change}\nShot: ${shot.prompt}\nDirecting: ${JSON.stringify(applied)}\nCreator instruction: ${text||'Follow the saved shot direction.'}\nOne composition, no grid, contact sheet, captions or invented logos.${isAngle?`\nFinal camera and framing requirements: ${change}`:''}`;
+    const finish=photographyShotSkill(production.preset,text,shot.prompt,sourceAssetIds.length>0);
+    const required=`${base} ${isAngle?'':change}\nShot: ${shot.prompt}\nDirecting: ${JSON.stringify(applied)}\nCreator instruction: ${text||'Follow the saved shot direction.'}\nOne composition, no grid, contact sheet, captions or invented logos.${isAngle?`\nFinal camera and framing requirements: ${change}`:''}`;
+    const prompt=finish && required.length+finish.length+1<=4000 ? required+'\n'+finish : required;
     if(prompt.length>4000)throw new Error('Shorten the shot description or image instructions before quoting.');
     return{index,label,text:prompt,imageRequest:{...checked.request,direction:applied}};
   });

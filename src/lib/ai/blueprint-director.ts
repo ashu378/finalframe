@@ -10,6 +10,7 @@
  * 
  */
 
+import { photographyDirectorSkill } from '../production/photography-direction';
 import { createScenesFromBlueprint } from '@/lib/scene/actions';
 import { getAuthenticatedConvexClient } from '@/lib/convex/server';
 import { api } from '../../../convex/_generated/api';
@@ -157,6 +158,8 @@ export async function generateBlueprint(projectId: string): Promise<{
     const blocks = (metadata.messageBlocksSnapshot || {}) as MessageBlocksSnapshot;
 
     const systemPrompt = `You are the **FinalFrame AI Director**.
+
+${photographyDirectorSkill}
 
 Your job is to produce a **production-ready video blueprint** that a professional video team or AI video engine can execute without guessing.
 

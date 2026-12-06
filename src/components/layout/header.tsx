@@ -20,6 +20,7 @@ export async function Header() {
         <nav className="hidden min-w-0 items-center justify-center xl:flex" aria-label="Main navigation">
           <Link href="/methodology" className="ff-button-quiet min-h-10 whitespace-nowrap px-3">How it works</Link>
           <Link href="/case-studies" className="ff-button-quiet min-h-10 whitespace-nowrap px-3">What you can make</Link>
+          <Link href="/studio" className="ff-button-quiet min-h-10 whitespace-nowrap px-3">Short film studio</Link>
           <Link href="/pricing" className="ff-button-quiet min-h-10 whitespace-nowrap px-3">Credits</Link>
           <Link href="/about" className="ff-button-quiet min-h-10 whitespace-nowrap px-3">About</Link>
         </nav>
