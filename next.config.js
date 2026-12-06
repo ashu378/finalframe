@@ -5,7 +5,7 @@ process.env.BROWSERSLIST_IGNORE_OLD_DATA ??= 'true';
 
 /** @type {import('next').NextConfig} */
 const nextConfig = {
-    outputFileTracingIncludes: { '/api/website-capture': ['./scripts/website/*.py'], '/dashboard/recut': ['./scripts/footage/*.py', './.media-tools/*.gz'], '/dashboard/presenter': ['./.media-tools/*.gz'] },
+    outputFileTracingIncludes: { '/api/website-capture': ['./scripts/website/*.py'], '/dashboard/recut': ['./scripts/footage/*.py', './.media-tools/*.gz', './public/fonts/manrope.ttf'], '/dashboard/presenter': ['./.media-tools/*.gz'], '/api/health/media': ['./.media-tools/*.gz'] },
     serverExternalPackages: ['playwright-core'],
     // Preserve loopback origins during local auth redirects. Next 16.1's
     // normalizer otherwise rewrites 127.0.0.1 to localhost during logout.

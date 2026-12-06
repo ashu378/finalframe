@@ -9,11 +9,13 @@ import {
 } from '@/lib/short-films/catalog';
 import styles from './studio.module.css';
 import published from './published.json';
+import { PhotoPicker, type StockPhoto } from './photo-picker';
 
 export function FilmStudio() {
     const [film, setFilm] = useState(films[0]),
         [title, setTitle] = useState(film.title),
         [format, setFormat] = useState<FilmFormat>(film.format);
+    const [photos, setPhotos] = useState<Record<number, StockPhoto>>({});
     const [captions, setCaptions] = useState<string[]>([]);
     const [music, setMusic] = useState(false),
         [voice, setVoice] = useState<File | null>(null),
@@ -53,6 +55,7 @@ export function FilmStudio() {
         address.searchParams.set('film', f.id);
         history.replaceState(null, '', address);
         setCaptions([]);
+        setPhotos({});
         setFilm(f);
         setTitle(f.title);
         setFormat(f.format);
@@ -85,7 +88,10 @@ export function FilmStudio() {
                 ...film,
                 shots: film.shots.map((shot, i) => [
                     captions[i]?.trim() || shot[0],
-                    ...shot.slice(1),
+                    shot[1],
+                    photos[i]
+                        ? '/api/studio-photos?id=' + photos[i].id
+                        : shot[2],
                 ]),
             };
             const file = await exportShort(
@@ -191,6 +197,16 @@ export function FilmStudio() {
                                 </select>
                             </label>
                         )}
+                        <PhotoPicker
+                            selected={photos}
+                            onSelect={(scene, photo) => {
+                                const next = { ...photos };
+                                if (photo) next[scene] = photo;
+                                else delete next[scene];
+                                setPhotos(next);
+                                setResult(null);
+                            }}
+                        />
                         <details>
                             <summary>Edit on-screen words</summary>
                             {film.shots.slice(1).map((shot, index) => (
@@ -257,7 +273,9 @@ export function FilmStudio() {
                             </button>
                         </>
                     )}
-                    <p aria-live="polite">{status}</p>
+                    <p role="status" aria-live="polite">
+                        {status}
+                    </p>
                     {(url || finished) && (
                         <div className={styles.actions}>
                             <a

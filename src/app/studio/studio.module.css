@@ -208,3 +208,23 @@
     padding-top: 0.35rem;
     font-size: 0.9rem;
 }
+.photoGrid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 0.5rem;
+}
+.photoGrid img {
+    width: 100%;
+    height: 75px;
+    object-fit: cover;
+    border-radius: 4px;
+}
+.photoGrid a,
+.photoGrid button {
+    font-size: 0.78rem;
+}
+.photoAction {
+    border: 1px solid #5d6c63;
+    padding: 0.3rem 0.7rem;
+    border-radius: 4px;
+}
