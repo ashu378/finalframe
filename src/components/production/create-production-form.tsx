@@ -1,7 +1,7 @@
 'use client';
 
 import { UgcBriefControls } from './ugc-brief-controls';
-import { parseUgcBrief, type UgcBrief } from '@/lib/production/ugc-brief';
+import { EMPTY_UGC_BRIEF, parseUgcBrief, type UgcBrief } from '@/lib/production/ugc-brief';
 import { useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
@@ -30,27 +30,37 @@ const MODES: Array<{ id: ProductionInputMode; label: string; description: string
     { id: 'AD', label: 'Make an ad', description: 'Create a short promotion for a product or service.', icon: Sparkles },
 ];
 
+const EXAMPLE_PRODUCT_AD = `Make a 15-second vertical ad for Pocket Day, a fictional app for planning three priorities. The audience is freelancers who start the day with a long to-do list.
+
+0–4s: Open with “Pick your three.”
+4–11s: Show the same Pocket Day screen as the first task is marked complete. Use my screenshot if I supply one. If I don't, plan an illustrated placeholder for my review.
+11–15s: Finish with the exact product name “Pocket Day” and the call to action “Plan your day.”
+
+Use the same product reference throughout. Keep the product name and call to action as editable text. Suggest one short draft take to check the action before finishing the ad.`;
+
 type SuccessfulPlan = Extract<CreateDirectorPlanResult, { success: true }> & { projectId: string; inputAssetIds: string[] };
 
-export function CreateProductionForm({ studioId, existingProjectId, productionId, continuityOptions, initialMode, templateDefaults, productionDefaults, initialCreatorIntent }: { initialCreatorIntent?: CreatorIntent; studioId?: string; existingProjectId?: string; productionId?: string; initialMode?: ProductionInputMode; templateDefaults?: TemplateDefaults; productionDefaults?: SelectedProductionDefaults; continuityOptions?: PlanningContinuityOptions }) {
+export function CreateProductionForm({ sourceVideo, website, presenter, studioId, existingProjectId, productionId, continuityOptions, initialMode, templateDefaults, productionDefaults, initialCreatorIntent }: { sourceVideo?:string; website?:{brief:string; assets:string[]}; presenter?: {name:string;portrait:string;recording:string;voice:string;clone:boolean}; initialCreatorIntent?: CreatorIntent; studioId?: string; existingProjectId?: string; productionId?: string; initialMode?: ProductionInputMode; templateDefaults?: TemplateDefaults; productionDefaults?: SelectedProductionDefaults; continuityOptions?: PlanningContinuityOptions }) {
     const router = useRouter();
     const pendingProjectId = useRef<string | undefined>(existingProjectId);
     const uploadedFiles = useRef(new Map<File, string>());
     const planningPending = useRef(false);
-    const [ugcBrief, setUgcBrief] = useState<UgcBrief | undefined>(productionDefaults?.ugcBrief);
-    const [creatorIntent,setCreatorIntent]=useState<CreatorIntent>(initialCreatorIntent??productionDefaults?.creatorIntent??{version:1,path:'CREATE_VIDEO',involvement:'KEY_STAGE_REVIEW',videoKind:'CINEMATIC',visualStyle:{id:'REALISTIC'}});
+    const briefField = useRef<HTMLTextAreaElement>(null);
+    const startsWithProductAd = !existingProjectId && initialMode === 'AD' && !initialCreatorIntent;
+    const [ugcBrief, setUgcBrief] = useState<UgcBrief | undefined>(productionDefaults?.ugcBrief ?? (presenter ? {...EMPTY_UGC_BRIEF,speechMode:presenter.clone?'ON_CAMERA':'KEEP_ORIGINAL',delivery:'Use the enrolled presenter '+presenter.name+' and the supplied portrait and voice.'} : undefined));
+    const [creatorIntent,setCreatorIntent]=useState<CreatorIntent>(initialCreatorIntent??productionDefaults?.creatorIntent??{version:1,path:'CREATE_VIDEO',involvement:'KEY_STAGE_REVIEW',videoKind:startsWithProductAd||presenter||website?'ADVERTISEMENT':'CINEMATIC',visualStyle:{id:'REALISTIC'}});
     const [useCreatorIntent,setUseCreatorIntent]=useState(Boolean(initialCreatorIntent||productionDefaults?.creatorIntent||!productionDefaults&&!templateDefaults));
     function changeCreatorIntent(value:CreatorIntent){setCreatorIntent(value);setUseCreatorIntent(true);setVideoType(legacyVideoTypeForCreatorIntent(value));if(value.path==='IMPROVE_FOOTAGE')setMode('FOOTAGE');}
 
     const [mode, setMode] = useState<ProductionInputMode>(initialCreatorIntent?.path==='IMPROVE_FOOTAGE'?'FOOTAGE':productionDefaults?.mode ?? initialMode ?? templateDefaults?.mode ?? 'IDEA');
     const [name, setName] = useState(productionDefaults ? '' : templateDefaults?.name ?? '');
-    const [prompt, setPrompt] = useState(productionDefaults?.brief ?? templateDefaults?.brief ?? '');
-    const [videoType, setVideoType] = useState<VideoType>(initialCreatorIntent?legacyVideoTypeForCreatorIntent(initialCreatorIntent):productionDefaults?.videoType ?? templateDefaults?.videoType ?? 'CINEMATIC_FILM');
-    const [duration, setDuration] = useState(productionDefaults?.durationSeconds ?? templateDefaults?.durationSeconds ?? 30);
-    const [outputPreset, setOutputPreset] = useState<OutputPreset>(productionDefaults?.outputPreset ?? templateDefaults?.outputPreset ?? 'SOCIAL_VERTICAL');
+    const [prompt, setPrompt] = useState(website?.brief ?? productionDefaults?.brief ?? templateDefaults?.brief ?? '');
+    const [videoType, setVideoType] = useState<VideoType>(initialCreatorIntent?legacyVideoTypeForCreatorIntent(initialCreatorIntent):productionDefaults?.videoType ?? templateDefaults?.videoType ?? legacyVideoTypeForCreatorIntent(creatorIntent));
+    const [duration, setDuration] = useState(productionDefaults?.durationSeconds ?? templateDefaults?.durationSeconds ?? (startsWithProductAd ? 15 : 30));
+    const [outputPreset, setOutputPreset] = useState<OutputPreset>(productionDefaults?.outputPreset ?? templateDefaults?.outputPreset ?? (startsWithProductAd ? 'VERTICAL' : 'SOCIAL_VERTICAL'));
     const [qualityTier, setQualityTier] = useState<QualityTier>('STANDARD');
     const [files, setFiles] = useState<File[]>([]);
-    const [retainedInputIds,setRetainedInputIds]=useState<string[]>(productionDefaults?.inputAssets?.map(asset=>asset.id)??[]);
+    const [retainedInputIds,setRetainedInputIds]=useState<string[]>(Array.from(new Set([...(productionDefaults?.inputAssets?.map(asset=>asset.id)??[]),...(presenter?[presenter.portrait,presenter.recording]:[]),...(website?.assets??[]),...(sourceVideo?[sourceVideo]:[])])));
     const [isSubmitting, setIsSubmitting] = useState(false);
     const [planError, setPlanError] = useState('');
     const [plan, setPlan] = useState<SuccessfulPlan | null>(null);
@@ -64,9 +74,9 @@ export function CreateProductionForm({ studioId, existingProjectId, productionId
         if (continuityOptions?.requiresBible && !continuityChoice && !plan?.continuityBibleId) { reportPlanError('Choose an approved continuity bible or explicitly start blank for this episode.'); return; }
         if(useCreatorIntent&&creatorIntent.path==='FOCUSED_TOOL'&&!creatorIntent.tool){reportPlanError('Choose a focused operation before preparing its plan.');return;}
         if(productionDefaults?.inputSourcesError){reportPlanError(productionDefaults.inputSourcesError);return;}
-        if(useCreatorIntent&&creatorIntent.path==='IMPROVE_FOOTAGE'&&!files.some(file=>file.type.startsWith('video/'))&&!productionDefaults?.inputAssets?.some(asset=>retainedInputIds.includes(asset.id)&&asset.mimeType.startsWith('video/'))){reportPlanError('Add the footage you want to improve. Your original clips remain retained.');return;}
+        if(useCreatorIntent&&creatorIntent.path==='IMPROVE_FOOTAGE'&&!sourceVideo&&!files.some(file=>file.type.startsWith('video/'))&&!productionDefaults?.inputAssets?.some(asset=>retainedInputIds.includes(asset.id)&&asset.mimeType.startsWith('video/'))){reportPlanError('Add the footage you want to improve. Your original clips remain retained.');return;}
         const brief = prompt.trim();
-        const hasMediaInput = files.length > 0;
+        const hasMediaInput = files.length > 0 || retainedInputIds.length > 0;
         if (!options?.existingProjectId && brief.length < 10 && !hasMediaInput) {
             reportPlanError(mode === 'VOICE' ? 'Add a voice recording or tell us a little about the video first.' : 'Add some detail or bring a piece of media to start the plan.');
             return;
@@ -105,6 +115,7 @@ export function CreateProductionForm({ studioId, existingProjectId, productionId
 
             if(useCreatorIntent){const preference=await saveProjectCreatorPreference(projectId,parseCreatorIntent(creatorIntent)!);if(!preference.success){safeFailure=preference.error;throw new Error('Preference save failed');}}
             const intent: CreateIntent = {
+                presenter: presenter ?? productionDefaults?.presenter,
                 ...(ugcBrief ? { ugcBrief: parseUgcBrief(ugcBrief) } : {}),
                 ...(useCreatorIntent?{creatorIntent:parseCreatorIntent(creatorIntent)}:{}),
                 projectId,
@@ -153,11 +164,29 @@ export function CreateProductionForm({ studioId, existingProjectId, productionId
         return <div className="space-y-4">{planError ? <p role="alert" className="rounded-xl border border-destructive/40 p-4 text-sm text-destructive">{planError}</p> : null}<PlanPreview projectId={plan.projectId} productionId={plan.productionId} creatorIntent={useCreatorIntent?creatorIntent:undefined} castReferencesRequired={Boolean(plan.plan.bible.characters?.length)} referenceSetupHref={`/dashboard/projects/${encodeURIComponent(plan.projectId)}/workspace/media?production=${encodeURIComponent(plan.productionId)}#guided-character-setup`} referenceBindingHref={`/dashboard/projects/${encodeURIComponent(plan.projectId)}/workspace/storyboard?production=${encodeURIComponent(plan.productionId)}#draft-cast-bindings`} preview={plan.planningPreview} balance={plan.balance} outputPreset={outputPreset} qualityTier={qualityTier} isSubmitting={isSubmitting} onBack={() => setPlan(null)} onRevise={(revision) => requestPlan({ existingProjectId: plan.projectId, inputAssetIds: plan.inputAssetIds, revision })} onApprove={handleApprove} /></div>;
     }
 
+    const creationOptions = (
+        <>
+            <CreationIntentControls value={creatorIntent} onChange={changeCreatorIntent} disabled={isSubmitting} />
+            {!useCreatorIntent ? <p className="text-sm text-muted-foreground">This saved production keeps its existing workflow until you deliberately change the creation choices above.</p> : null}
+            <UgcBriefControls value={ugcBrief} onChange={setUgcBrief} disabled={isSubmitting} />
+        </>
+    );
+
     return (
         <div className="space-y-8">
-            <div className="rounded-2xl border border-border/70 bg-secondary/35 px-4 py-3 text-sm leading-6 text-muted-foreground"><span className="font-semibold text-foreground">Start your way.</span> An idea or script is enough. Voice, images, footage, and other media are optional ways to give the plan more to work with.</div>
-            <CreationIntentControls value={creatorIntent} onChange={changeCreatorIntent} disabled={isSubmitting}/>{!useCreatorIntent?<p className="text-sm text-muted-foreground">This saved production keeps its existing workflow until you deliberately change the creation choices above.</p>:null}
-            <UgcBriefControls value={ugcBrief} onChange={setUgcBrief} disabled={isSubmitting}/>
+            {website && <p className="ff-card p-4">{website.assets.length} captured website references are included in this brief.</p>}
+            {presenter && <p className="ff-card p-4">Presenter: {presenter.name}. Your portrait and {presenter.clone ? 'voice reference' : 'original recording'} are included in this plan.</p>}
+            {startsWithProductAd ? (
+                <details className="rounded-xl border border-border px-4">
+                    <summary className="flex min-h-11 cursor-pointer items-center text-sm font-semibold">Customize the ad setup</summary>
+                    <div className="space-y-5 pb-4">{creationOptions}</div>
+                </details>
+            ) : (
+                <>
+                    <div className="rounded-2xl border border-border/70 bg-secondary/35 px-4 py-3 text-sm leading-6 text-muted-foreground"><span className="font-semibold text-foreground">Start your way.</span> An idea or script is enough. Voice, images, footage, and other media are optional ways to give the plan more to work with.</div>
+                    {creationOptions}
+                </>
+            )}
             <details open={!useCreatorIntent}><summary className="min-h-11 cursor-pointer text-sm font-semibold">Starting material · {MODES.find(item=>item.id===mode)?.label}</summary><p className="mb-3 text-sm text-muted-foreground">Ideas, scripts and supplied media are inputs to the same project, rather than separate products.</p><div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">{MODES.map((item) => { const Icon = item.icon; return <button type="button" key={item.id} onClick={() => setMode(item.id)} aria-pressed={mode === item.id} className={`rounded-[1.15rem] border p-5 text-left transition hover:-translate-y-0.5 ${mode === item.id ? 'border-primary bg-card shadow-[0_15px_35px_-25px_hsl(38_86%_48%_/_0.9)]' : 'border-border bg-card hover:bg-secondary/45'}`}><span className={`grid size-10 place-items-center rounded-xl ${mode === item.id ? 'bg-primary' : 'bg-secondary'}`}><Icon className="size-5" aria-hidden="true" /></span><span className="mt-8 block font-semibold">{item.label}</span><span className="mt-2 block text-sm leading-6 text-muted-foreground">{item.description}</span></button>; })}</div></details>
             <div className="ff-card space-y-7 p-6 sm:p-8">
                 {productionDefaults?.inputAssets?.length?<fieldset className="space-y-3 rounded-xl border border-border p-4"><legend className="px-1 text-sm font-semibold">Retained production inputs</legend><p className="text-xs leading-5 text-muted-foreground">These exact inputs were saved on this production. Keep them or deliberately remove them from the new draft. Originals and approved versions remain retained; availability and approval are checked before generation.</p>{productionDefaults.inputAssets.map(asset=><label key={asset.id} className="flex min-h-11 items-center gap-3 text-sm"><input type="checkbox" aria-label={`Retain ${asset.name}`} checked={retainedInputIds.includes(asset.id)} onChange={event=>setRetainedInputIds(current=>event.target.checked?[...current,asset.id]:current.filter(id=>id!==asset.id))}/><span>{asset.name} · {asset.mimeType}</span></label>)}</fieldset>:null}
@@ -178,8 +207,22 @@ export function CreateProductionForm({ studioId, existingProjectId, productionId
                     {selectedBible.ruleCount > selectedBible.rulePreview.length ? <p className="text-xs text-muted-foreground">Showing the first {selectedBible.rulePreview.length} rules. The planner receives the complete selected guide.</p> : null}
                 </section> : continuityChoice === 'NEW_BLANK_BIBLE' ? <p role="status" className="text-sm text-muted-foreground">This guide starts without saved character, voice, or brand references. Accepted story history can still inform the episode.</p> : null}
                 <div><label htmlFor="production-name" className="text-sm font-semibold">Name your video <span className="font-normal text-muted-foreground">(optional)</span></label><input id="production-name" value={name} onChange={(event) => setName(event.target.value)} placeholder="e.g. A funny launch video for my bakery" className="mt-2 h-12 w-full rounded-xl border border-border bg-background px-4 text-sm outline-none focus:border-primary" /></div>
-                {!useCreatorIntent?<div><label htmlFor="production-video-type" className="text-sm font-semibold">What kind of video are you making?</label><p className="mt-1 text-sm text-muted-foreground">FinalFrame uses this to choose the right video or graphics workflow.</p><select id="production-video-type" value={videoType} onChange={(event) => setVideoType(event.target.value as VideoType)} className="mt-3 h-11 w-full rounded-xl border border-border bg-background px-3 text-sm">{VIDEO_TYPES.map((type) => <option key={type} value={type}>{VIDEO_TYPE_LABELS[type]}</option>)}</select></div>:<p className="text-sm text-muted-foreground">Your video type and visual style are saved separately. FinalFrame resolves a compatible production recipe and shows its cost before work starts. No global identity is selected.</p>}
-                <div><label htmlFor="production-brief" className="text-sm font-semibold">{mode === 'SCRIPT' ? 'Paste your script' : 'Tell us what you want to make'}</label><p className="mt-1 text-sm text-muted-foreground">{mode === 'VOICE' ? 'Optional when you upload a recording. Add context if you have it.' : 'Write it like you would explain it to a creative friend.'}</p><textarea id="production-brief" value={prompt} onChange={(event) => setPrompt(event.target.value)} placeholder={mode === 'SCRIPT' ? 'Paste your script here…' : mode === 'VOICE' ? 'Optional context: what is happening in this performance?' : 'Make a warm 30-second video about…'} className="mt-3 min-h-44 w-full resize-y rounded-xl border border-border bg-background p-4 text-sm leading-7 outline-none focus:border-primary" /></div>
+                {!useCreatorIntent?<div><label htmlFor="production-video-type" className="text-sm font-semibold">What kind of video are you making?</label><p className="mt-1 text-sm text-muted-foreground">FinalFrame uses this to choose the right video or graphics workflow.</p><select id="production-video-type" value={videoType} onChange={(event) => setVideoType(event.target.value as VideoType)} className="mt-3 h-11 w-full rounded-xl border border-border bg-background px-3 text-sm">{VIDEO_TYPES.map((type) => <option key={type} value={type}>{VIDEO_TYPE_LABELS[type]}</option>)}</select></div>:!startsWithProductAd ? <p className="text-sm text-muted-foreground">Your video type and visual style are saved separately. FinalFrame resolves a compatible production recipe and shows its cost before work starts. No global identity is selected.</p> : null}
+                <div>
+                    <label htmlFor="production-brief" className="text-sm font-semibold">{mode === 'AD' ? 'Describe your product ad' : mode === 'SCRIPT' ? 'Paste your script' : 'Tell us what you want to make'}</label>
+                    <p id="production-brief-help" className="mt-1 text-sm leading-6 text-muted-foreground">{mode === 'AD'
+                        ? 'Tell us who the ad is for, what the product does, and what viewers should do next. Add any product photos, screenshots, or logos below. Include the words that should appear exactly as written.'
+                        : mode === 'VOICE' ? 'Optional when you upload a recording. Add context if you have it.' : 'Write it like you would explain it to a creative friend.'}</p>
+                    <textarea ref={briefField} id="production-brief" aria-describedby="production-brief-help" value={prompt} onChange={(event) => setPrompt(event.target.value)} placeholder={mode === 'AD' ? 'Show how my product helps…' : mode === 'SCRIPT' ? 'Paste your script here…' : mode === 'VOICE' ? 'Optional context: what is happening in this performance?' : 'Make a warm 30-second video about…'} className="mt-3 min-h-44 w-full resize-y rounded-xl border border-border bg-background p-4 text-sm leading-7 outline-none focus:border-primary" />
+                    {mode === 'AD' && !existingProjectId && !prompt.trim() ? (
+                        <button type="button" className="ff-link inline-flex min-h-11 items-center text-sm" disabled={isSubmitting} onClick={() => {
+                            setPrompt(EXAMPLE_PRODUCT_AD);
+                            briefField.current?.focus();
+                        }}>
+                            Use an example brief
+                        </button>
+                    ) : null}
+                </div>
                 <div className="grid gap-4 sm:grid-cols-3"><div><label htmlFor="production-duration" className="text-sm font-semibold">Length</label><select id="production-duration" value={duration} onChange={(event) => setDuration(Number(event.target.value))} className="mt-2 h-11 w-full rounded-xl border border-border bg-background px-3 text-sm">{![4, 8, 15, 30, 60].includes(duration) ? <option value={duration}>{duration} seconds</option> : null}<option value={4}>4 seconds · quick test</option><option value={8}>8 seconds · short clip</option><option value={15}>15 seconds</option><option value={30}>30 seconds</option><option value={60}>60 seconds</option></select></div><div><label htmlFor="production-output" className="text-sm font-semibold">Where it will go</label><select id="production-output" value={outputPreset} onChange={(event) => setOutputPreset(event.target.value as OutputPreset)} className="mt-2 h-11 w-full rounded-xl border border-border bg-background px-3 text-sm">{outputPreset === 'SOCIAL_VERTICAL' ? <option value="SOCIAL_VERTICAL">Vertical · 9:16 (saved format)</option> : null}{OUTPUT_PRESETS.map((preset) => <option key={preset.id} value={preset.id}>{preset.label} · {preset.aspectRatio}</option>)}</select></div><div><label htmlFor="production-quality" className="text-sm font-semibold">Finish level</label><select id="production-quality" value={qualityTier} onChange={(event) => setQualityTier(event.target.value as QualityTier)} className="mt-2 h-11 w-full rounded-xl border border-border bg-background px-3 text-sm"><option value="ECONOMY">Quick draft</option><option value="STANDARD">Standard</option><option value="PREMIUM">Polished</option></select></div></div>
                 <label className="flex min-h-16 cursor-pointer items-center gap-3 rounded-xl border border-dashed border-border bg-secondary/30 px-4 text-sm text-muted-foreground transition hover:border-primary hover:bg-secondary/60"><Upload className="size-5 shrink-0" aria-hidden="true" /><span>{files.length ? `${files.length} file${files.length === 1 ? '' : 's'} ready to use` : 'Add a logo, photo, clip, voice note, or reference (optional)'}</span><input type="file" multiple accept="image/*,video/*,audio/*" className="hidden" onChange={(event) => setFiles(Array.from(event.target.files || []))} /></label>
                 <button type="button" onClick={() => requestPlan()} disabled={isSubmitting} className="min-w-11 ff-button-primary min-h-12 w-full">{isSubmitting ? <Loader2 className="size-5 animate-spin" aria-hidden="true" /> : <ArrowRight className="size-5" aria-hidden="true" />} Show me the plan</button>

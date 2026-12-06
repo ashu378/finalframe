@@ -235,6 +235,13 @@ export async function createDirectorPlan(intent: CreateIntent): Promise<CreateDi
         const project = projects.find((project) => project.externalId === normalized.projectId || project._id === normalized.projectId);
         if (!project) return { success: false, error: 'Project not found' };
         normalized.projectId = project.externalId;
+        if (intent.presenter) {
+            const selected = await context.convex.query(api.personalPresenters.get, { target: project.externalId });
+            if (!selected || selected.voice !== intent.presenter.voice || selected.recording !== intent.presenter.recording || selected.portrait !== intent.presenter.portrait)
+                return { success: false, error: 'Reopen your current presenter and grant this project access before planning.' };
+            normalized.presenter = { voice: selected.voice, portrait: selected.portrait, recording: selected.recording, clone: selected.clone };
+            normalized.inputAssetIds = Array.from(new Set([...(normalized.inputAssetIds || []), selected.portrait, selected.recording]));
+        }
         let continuityContext: unknown = null;
         try {
             const requirements = await context.convex.query(api.continuity.planningRequirements, { projectId: project._id, productionId: normalized.productionId as Id<'productions'> | undefined });

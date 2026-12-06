@@ -314,8 +314,19 @@ export const attachSample = mutation({
  * execution time, so consent revocation also blocks already-queued work. */
 /** Approval cannot make a missing recording, expired consent or unconfigured
  * provider ready. Rechecked independently of the approval state itself. */
+export async function checkOriginPermission(ctx: QueryCtx | MutationCtx, voice: Doc<'voices'> | null) {
+  if (!voice?.originVoiceId || !voice.personalPortraitAssetId) return;
+  const origin = await ctx.db.get(voice.originVoiceId);
+  if (!origin || origin.createdByUserId !== voice.createdByUserId || origin.revokedAt || origin.deletedAt || origin.status !== 'READY') throw new Error('VOICE_CONSENT_REVOKED');
+  if (origin.kind === 'CLONED') {
+    const consent = origin.currentConsentId ? await ctx.db.get(origin.currentConsentId) : null;
+    if (!consent || consent.expiresAt !== undefined && consent.expiresAt <= Date.now()) throw new Error('VOICE_CONSENT_REQUIRED');
+  }
+}
+
 export async function validateVoiceForApproval(ctx: QueryCtx | MutationCtx, projectId: Id<"projects">, voiceId: Id<"voices">) {
   const voice = await ctx.db.get(voiceId);
+  await checkOriginPermission(ctx, voice);
   if (!voice || voice.projectId !== projectId || voice.deletedAt || voice.revokedAt || voice.status !== "READY") throw new Error("Voice must have ready recordings and current consent before approval.");
   if (voice.kind === "STOCK") {
     if (voice.provider !== "openrouter" || !voice.providerVoiceId || (voice.settingsSnapshot as { modelId?: string } | undefined)?.modelId !== PREPARATION_MODELS.narration.id) throw new Error("Select a verified stock voice for the configured narration model before approval.");
@@ -338,6 +349,7 @@ async function resolveMutableVoiceSynthesisInput(ctx: QueryCtx | MutationCtx, ar
   projectId: Id<"projects">; voiceId: Id<"voices">; use: "SYNTHESIZE" | "AVATAR_LIPSYNC"; primaryVoiceSampleAssetId?: Id<'assets'>;
 }) {
   const [project, voice] = await Promise.all([ctx.db.get(args.projectId), ctx.db.get(args.voiceId)]);
+  await checkOriginPermission(ctx, voice);
   if (!project || project.deletedAt || !voice || voice.projectId !== project._id || voice.deletedAt || voice.revokedAt || voice.status !== "READY") throw new Error("VOICE_NOT_READY");
   const state = await ctx.db.query("resourceStates").withIndex("by_project_resource", (q) => q.eq("projectId", project._id).eq("resourceType", "voice").eq("resourceId", voice._id.toString())).unique();
   if (!state || (state.state !== "APPROVED" && state.state !== "LOCKED")) throw new Error("VOICE_APPROVAL_REQUIRED");
@@ -427,6 +439,7 @@ export async function resolveFrozenVoiceSynthesisInput(ctx: QueryCtx | MutationC
   voiceVersionId: Id<'voiceVersions'>; voiceConfigHash?: string; voiceConfigSnapshot?: unknown;
 }) {
   const [version, voice, project] = await Promise.all([ctx.db.get(args.voiceVersionId), ctx.db.get(args.voiceId), ctx.db.get(args.projectId)]);
+  await checkOriginPermission(ctx, voice);
   if (!project || project.deletedAt || !voice || voice.projectId !== project._id || voice.deletedAt || voice.revokedAt || ['REVOKED', 'REVOKING', 'DELETED'].includes(voice.status)
     || !version || version.projectId !== project._id || version.voiceId !== voice._id) throw new Error('VOICE_NOT_READY');
   const snapshot = version.snapshot as VoiceConfigSnapshot;

@@ -5,6 +5,9 @@
  * currently fulfils it. Deployments can pin a model with the environment
  * variables below without changing application code.
  */
+// Maintained by the measured-model release workflow.
+const releasedPins: Record<string, { previous: string; model: string }> = {};
+
 
 import type { AIProvider, CapabilityId } from './types';
 
@@ -113,7 +116,18 @@ const RETIRED_MODEL_IDS = new Set([
 ]);
 
 function configuredModel(name: string, fallback: string): string {
-    const value = process.env[name]?.trim();
+    // A release can supply the pin manifest emitted by the benchmark comparison.
+    // A stale comparison cannot supersede a newly configured baseline.
+    const shipped = releasedPins[name];
+    let evaluated = shipped?.previous === fallback ? shipped.model : undefined;
+    const evidence = process.env.FINALFRAME_QUALIFIED_MODEL_PINS;
+    if (evidence) {
+        try {
+            const pin = JSON.parse(evidence)?.[name];
+            if (pin?.previous === (evaluated || fallback) && typeof pin.model === 'string') evaluated = pin.model;
+        } catch { /* Keep the existing baseline if release metadata is incomplete. */ }
+    }
+    const value = process.env[name]?.trim() || evaluated;
     // OpenRouter's auto router cannot guarantee strict structured output and
     // must never be used for a capability that declares a schema.
     return value && !isUnsafeAutoModel(value) && !RETIRED_MODEL_IDS.has(value) ? value : fallback;

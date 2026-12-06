@@ -62,6 +62,8 @@ export default async function ProjectPage({ params, searchParams }: ProjectPageP
     }
 
     const project = result.project;
+    if (project.footage_recut) redirect('/dashboard/recut?project=' + encodeURIComponent(id));
+    if (project.website_film) redirect('/dashboard/website?project=' + encodeURIComponent(id));
     // Production approval and generated takes live in the canonical workspace.
     // Project lifecycle state deliberately does not mirror blueprint approval.
     if (workspace.success && workspace.production) {

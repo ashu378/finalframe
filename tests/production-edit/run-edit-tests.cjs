@@ -23,7 +23,7 @@ const timelineSource = read('convex/timeline.ts');
 const renderContractsSource = read('src/lib/render/contracts.ts');
 const promptEditSource = read('src/components/editor/production-edit/prompt-edit-panel.tsx');
 const impactSummarySource = read('src/components/editor/production-edit/edit-impact-summary.tsx');
-const workspaceSource = read('src/app/(dashboard)/dashboard/projects/[id]/workspace/[section]/page.tsx');
+const renderJobsSource = read('convex/renderJobs.ts');
 
 check('supported editing operation names remain explicit and provider-neutral', () => {
   const match = operationsSource.match(/const operationKinds = new Set\(\[([\s\S]*?)\]\);/);
@@ -86,7 +86,8 @@ check('timeline and workspace contracts preserve locked/read-only expectations',
     assert.match(renderContractsSource, new RegExp(`'${status}'`), `${status} timeline status must remain supported`);
   }
   assert.match(timelineSource, /status:\s*"DRAFT"/);
-  assert.match(workspaceSource, /Exports will be built from a locked timeline/);
+  assert.match(renderJobsSource, /await approvedState\(ctx, project\._id, "timeline", timeline\._id\)/);
+  assert.match(renderJobsSource, /state\.state !== "APPROVED" && state\.state !== "LOCKED"/);
 });
 
 check('editing foundation does not silently execute provider work', () => {

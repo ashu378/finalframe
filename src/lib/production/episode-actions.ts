@@ -38,6 +38,7 @@ export interface SelectedProductionDefaults {
     outputPreset: OutputPreset;
     videoType: VideoType;
     brief: string;
+    presenter?: import('../types/database').CreateIntent['presenter'];
     ugcBrief?: UgcBrief;
     creatorIntent?: CreatorIntent;
     inputAssets?: Array<{id:string;name:string;mimeType:string}>;
@@ -92,7 +93,7 @@ export async function getSelectedProductionDefaults(projectExternalId: string, p
         projectExternalId: project.externalId, productionId, studioExternalId: production.studioExternalId,
         durationSeconds: settings.requestedDurationSeconds, mode, workflow, language: settings.language,
         outputPreset, videoType: draftVideoType ?? normalizeVideoType(production.projectType ?? project.projectType), brief: typeof brief === 'string' ? brief : '',
-        ugcBrief: parseUgcBrief(savedInput.ugcBrief), creatorIntent: parseCreatorIntent(savedInput.creatorIntent), inputAssets, ...(inputSourcesError?{inputSourcesError}:{}),
+        presenter: savedInput.presenter as SelectedProductionDefaults['presenter'], ugcBrief: parseUgcBrief(savedInput.ugcBrief), creatorIntent: parseCreatorIntent(savedInput.creatorIntent), inputAssets, ...(inputSourcesError?{inputSourcesError}:{}),
     };
 }
 

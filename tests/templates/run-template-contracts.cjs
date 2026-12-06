@@ -102,8 +102,11 @@ const ctx = { db: {
 
   const creatorIntent = load('src/lib/production/creator-intent.ts');
   const creationControls = load('src/components/production/creation-intent-controls.tsx', { '@/lib/production/creator-intent': creatorIntent });
+  const ugcBrief = load('src/lib/production/ugc-brief.ts');
+  const ugcBriefControls = load('src/components/production/ugc-brief-controls.tsx', { '@/lib/production/ugc-brief': ugcBrief });
   const { CreateProductionForm } = load('src/components/production/create-production-form.tsx', {
     '../../../renderer/src/output-presets': load('renderer/src/output-presets.ts'),
+    './ugc-brief-controls': ugcBriefControls, '@/lib/production/ugc-brief': ugcBrief,
     './creation-intent-controls': creationControls, '@/lib/production/creator-intent': creatorIntent, '@/lib/production/episode-actions': { saveProjectCreatorPreference() { throw Error('No preference write on render'); } },
     'next/navigation': { useRouter: () => ({}) }, '@/lib/project/actions': {}, '@/lib/production/actions': {}, '@/lib/assets/actions': {}, '@/components/production/planning': {},
     '@/lib/ai/video-routing': { VIDEO_TYPES: catalog.STARTER_TEMPLATES.map((entry) => entry.videoType), VIDEO_TYPE_LABELS: {} },
@@ -118,6 +121,17 @@ const ctx = { db: {
   assert.match(defaults, /value="Product launch"/);
   assert.match(defaults, /Plan a product launch video/);
   assert.match(defaults, /value="LANDSCAPE" selected/);
+
+  const adStarter = renderToStaticMarkup(React.createElement(CreateProductionForm, { initialMode: catalog.parseStartingMode('AD') }));
+  assert.match(adStarter, /<option value="ADVERTISEMENT" selected/);
+  assert.match(adStarter, /<option value="15" selected/);
+  assert.match(adStarter, /<option value="VERTICAL" selected/);
+  assert.match(adStarter, /Describe your product ad/);
+  assert.match(adStarter, /Use an example brief/);
+  assert.match(adStarter, /<details class="[^"]*"><summary[^>]*>Customize the ad setup/);
+  assert.doesNotMatch(defaults, /Use an example brief/);
+  const existingAd = renderToStaticMarkup(React.createElement(CreateProductionForm, { existingProjectId: 'my-project', initialMode: 'AD' }));
+  assert.doesNotMatch(existingAd, /Customize the ad setup|Use an example brief/);
 
   function FormStub() { return null; }
   const CreatePage = load('src/app/(dashboard)/dashboard/create/page.tsx', {

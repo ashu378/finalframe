@@ -5,6 +5,8 @@ process.env.BROWSERSLIST_IGNORE_OLD_DATA ??= 'true';
 
 /** @type {import('next').NextConfig} */
 const nextConfig = {
+    outputFileTracingIncludes: { '/api/website-capture': ['./scripts/website/*.py'], '/dashboard/recut': ['./scripts/footage/*.py'] },
+    serverExternalPackages: ['playwright-core'],
     // Preserve loopback origins during local auth redirects. Next 16.1's
     // normalizer otherwise rewrites 127.0.0.1 to localhost during logout.
     skipProxyUrlNormalize: process.env.NODE_ENV === 'development',
@@ -17,6 +19,7 @@ const nextConfig = {
             'https://knowing-snail-785.convex.cloud',
     },
     experimental: {
+        proxyClientMaxBodySize: '50mb',
         serverActions: {
             bodySizeLimit: '50mb',
         },

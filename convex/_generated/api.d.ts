@@ -67,6 +67,7 @@ import type * as paymentWebhook from "../paymentWebhook.js";
 import type * as payments from "../payments.js";
 import type * as performanceCutaways from "../performanceCutaways.js";
 import type * as performanceRetakeSupport from "../performanceRetakeSupport.js";
+import type * as personalPresenters from "../personalPresenters.js";
 import type * as planning from "../planning.js";
 import type * as planningVideo from "../planningVideo.js";
 import type * as platformAdministration from "../platformAdministration.js";
@@ -206,6 +207,7 @@ declare const fullApi: ApiFromModules<{
   payments: typeof payments;
   performanceCutaways: typeof performanceCutaways;
   performanceRetakeSupport: typeof performanceRetakeSupport;
+  personalPresenters: typeof personalPresenters;
   planning: typeof planning;
   planningVideo: typeof planningVideo;
   platformAdministration: typeof platformAdministration;

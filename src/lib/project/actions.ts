@@ -33,6 +33,8 @@ function projectFromConvex(project: ConvexProject): FullProject {
     const metadata = project.metadata || {};
     return {
         id: project.externalId,
+        website_film: project.projectType === 'WEBSITE_FILM',
+        footage_recut: project.projectType === 'FOOTAGE_RECUT',
         studio_id: project.studioExternalId,
         name: project.name,
         state: stateFor(project.status),
