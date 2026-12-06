@@ -133,7 +133,7 @@ export function PerformanceGallery({
                         >
                             <img
                                 src={
-                                    '/performances/posters/' + film.id + '.jpg'
+                                    '/performances/thumbnails/' + film.id + '.jpg'
                                 }
                                 alt=""
                                 loading="lazy"
