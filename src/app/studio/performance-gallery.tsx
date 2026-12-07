@@ -155,6 +155,7 @@ export function PerformanceGallery({
                         Download all 30 films
                     </a>
                 )}
+                <Link href="/studio/coffee-tasting">Watch the coffee tasting scene</Link>
                 <Link href="/studio/review-take">Review your own video</Link>
                 <Link href="/studio/photo-editor">
                     Open the photo and graphics editor
