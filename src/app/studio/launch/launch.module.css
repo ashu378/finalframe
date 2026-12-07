@@ -1,0 +1,32 @@
+.cut {
+    margin: 38px 0 56px;
+}
+.cut video {
+    display: block;
+    border-radius: 12px;
+    background: #080a09;
+}
+.wide {
+    width: 100%;
+    height: auto;
+}
+.vertical {
+    width: min(100%, 360px);
+    height: auto;
+}
+.description {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 16px;
+    margin-top: 18px;
+}
+.description h2 {
+    margin: 0 0 4px;
+    font-size: 28px;
+}
+.description p {
+    margin: 0;
+    color: #c0ccc1;
+}
