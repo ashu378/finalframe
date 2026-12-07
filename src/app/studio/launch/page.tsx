@@ -37,7 +37,7 @@ export default function LaunchFilmPage() {
             <header>
                 <h1>The Rim Study</h1>
                 <p>
-                    A launch film for Final Frame, told by a fictional potter.
+                    A potter introduces her work, then a narrator shows how to make the film in Final Frame.
                 </p>
             </header>
             {cuts.map(({ id, name, format, width, height }) => (
@@ -77,8 +77,8 @@ export default function LaunchFilmPage() {
             ))}
             <footer>
                 <p>
-                    AI presenter made in Final Frame. Pottery filmed by AP
-                    Vibes.{' '}
+                    The potter and her dialogue were generated together with LTX-2.3.
+                    Kokoro voices the walkthrough. Pottery filmed by AP Vibes.{' '}
                     <a href="https://www.pexels.com/video/a-person-is-making-a-pottery-wheel-27927244/">
                         Footage credit
                     </a>
