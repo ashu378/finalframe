@@ -18,6 +18,21 @@ function input(){
   assert(ugcPlanningInstructions({...EMPTY_UGC_BRIEF,speechMode:'KEEP_ORIGINAL'}).includes('Do not synthesize replacement speech'));
   assert(ugcPlanningInstructions({...EMPTY_UGC_BRIEF,speechMode:'VOICEOVER'}).includes('Do not purchase lip sync'));
  });
+ await check('director plans address, inserts, and audio based on the selected format',()=>{
+  const idea={mode:'IDEA',creatorIntent:{path:'CREATE_VIDEO',videoKind:'TALKING_HEAD'},presenter:{portrait:'face',recording:'sample',voice:'speaker'}};
+  const address=ugcPlanningInstructions(undefined,idea);
+  assert.match(address,/viewer at the lens/);assert.match(address,/Draft short, speakable lines/);assert.match(address,/voice enrollment sample/);
+  const scripted=ugcPlanningInstructions(EMPTY_UGC_BRIEF,{...idea,mode:'SCRIPT',script:'Hello, Jasper.'});
+  assert.match(scripted,/Preserve the supplied script/);assert.doesNotMatch(scripted,/Draft short/);
+  const demo=ugcPlanningInstructions(undefined,{mode:'AD',creatorIntent:{path:'CREATE_VIDEO',videoKind:'PRODUCT_DEMO'}});
+  assert.match(demo,/base touching the surface before the fingers release/);assert.match(demo,/first visible contact/);
+  for(const mode of ['VOICEOVER','NONE','KEEP_ORIGINAL']){
+   const directions=ugcPlanningInstructions({...EMPTY_UGC_BRIEF,speechMode:mode},idea);
+   assert.doesNotMatch(directions,/viewer at the lens|Use the exact line recording|selected personal presenter/);
+  }
+  assert.equal(ugcPlanningInstructions(undefined,{...idea,videoType:'MOTION_GRAPHICS'}),'');
+  assert.equal(ugcPlanningInstructions(undefined,{...idea,creatorIntent:{path:'IMPROVE_FOOTAGE',videoKind:'TALKING_HEAD'}}),'');
+ });
  await check('speech preflight flags rushed lines and counts non-whitespace scripts without changing words',()=>{
   assert(assessSpeechFit('Hello there.',4).fits);assert(!assessSpeechFit('one '.repeat(60),4).fits);
   assert(!assessSpeechFit('这是一个很长的句子'.repeat(10),4).fits);assert(!assessSpeechFit('Hello',NaN).fits);

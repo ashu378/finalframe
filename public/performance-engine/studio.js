@@ -133,7 +133,7 @@ byId('studio').onsubmit = async (event) => {
         });
         const engine = await enginePromise;
         await engine.register(photo);
-        const blob = await engine.speak(voice, { seed: 187, headMotion: 0.85 });
+        const blob = await engine.speak(voice, { seed: 187, headMotion: 0.65 });
         if (downloadUrl) URL.revokeObjectURL(downloadUrl);
         downloadUrl = URL.createObjectURL(blob);
         byId('player').src = downloadUrl;
