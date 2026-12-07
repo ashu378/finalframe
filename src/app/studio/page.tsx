@@ -4,9 +4,9 @@ import legacyFilms from './published.json';
 import performances from './performances.json';
 
 export const metadata = {
-    title: 'Speaking films · Final Frame',
+    title: 'Animated portraits · Final Frame',
     description:
-        'Watch and download original short films with synchronized performances, or make one with your own portrait and voice.',
+        'Explore short films made with animated portraits, or animate a portrait with your own voice.',
 };
 
 export default async function Page({

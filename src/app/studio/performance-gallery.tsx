@@ -40,11 +40,11 @@ export function PerformanceGallery({
             <nav>
                 <Link href="/">Final Frame</Link>
                 <Link href="/studio/create-performance">
-                    Create a speaking video ↗
+                    Animate a portrait ↗
                 </Link>
             </nav>
             <header>
-                <h1>Speaking films</h1>
+                <h1>Animated portraits</h1>
                 <p>
                     {films.length} {films.length === 1 ? 'film' : 'films'} ·
                     Fictional cast · Sound on
