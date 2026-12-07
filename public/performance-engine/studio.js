@@ -78,6 +78,7 @@ async function sample(path) {
 
 byId('studio').onsubmit = async (event) => {
     event.preventDefault();
+    scriptPlayer.pause();
     const ownFace = face.value === 'custom',
         ownAudio = ['upload', 'record'].includes(sound.value);
     const portrait = byId('photo').files[0],
@@ -202,7 +203,47 @@ byId('mic').onclick = async () => {
     }
 };
 
+let voicePreview;
+const scriptPlayer = byId('script-player');
+
+function clearVoicePreview() {
+    if (!voicePreview) return;
+    scriptPlayer.pause();
+    scriptPlayer.removeAttribute('src');
+    scriptPlayer.load();
+    scriptPlayer.hidden = true;
+    URL.revokeObjectURL(voicePreview.url);
+    voicePreview = undefined;
+}
+function currentVoiceKey() {
+    return JSON.stringify([byId('stock-voice').value, byId('script').value.trim()]);
+}
+byId('script').addEventListener('input', clearVoicePreview);
+byId('stock-voice').addEventListener('change', clearVoicePreview);
+sound.addEventListener('change', clearVoicePreview);
+
+byId('preview-voice').onclick = async () => {
+    byId('inputs').disabled = true;
+    try {
+        const key = currentVoiceKey();
+        if (voicePreview?.key !== key) {
+            clearVoicePreview();
+            const blob = await synthesize();
+            voicePreview = { key, blob, url: URL.createObjectURL(blob) };
+        }
+        scriptPlayer.src = voicePreview.url;
+        scriptPlayer.hidden = false;
+        byId('status').textContent = 'Voice preview ready.';
+        await scriptPlayer.play().catch(() => {});
+    } catch (error) {
+        byId('status').textContent = error.message || 'Could not preview this voice.';
+    } finally {
+        byId('inputs').disabled = false;
+    }
+};
+
 async function synthesize() {
+    if (voicePreview?.key === currentVoiceKey()) return voicePreview.blob;
     const script = byId('script').value.trim();
     if (!script)
         throw Error('Enter the words you want the performer to speak.');

@@ -82,6 +82,7 @@ export function ugcPlanningInstructions(brief: UgcBrief | undefined, intent?: Pi
       direction.push('Use off-camera narration. Do not purchase lip sync or make a visible character mouth the narration.');
     } else if (mode === 'ON_CAMERA' || talkingHead || personal) {
       direction.push(addressDirection);
+      direction.push('Write one playable intention for each on-camera line: who the speaker is addressing, what they want that person to understand, and the word where their thought changes. Carry that intention into the voice direction and the face. Allow a breath, a change of focus or a quiet finish when it belongs to the line. Match a stock voice to the character and scene by auditioning the actual words. Respect the creator’s chosen voice and natural delivery.');
       direction.push('For visible speech, assign each line to one visible speaker. Keep the same approved voice and portrait across that speaker’s cuts. Use the exact line recording to drive mouth timing through pauses and consonants. Keep audioPolicy SILENT in the director plan for separately prepared speech and bind the recording in lip-sync setup. Give a long line more time or split between phrases.');
       if (personal) direction.push('Use the selected personal presenter for their own lines. A voice enrollment sample establishes identity; use it as dialogue only when the user wants those exact recorded words.');
     }
