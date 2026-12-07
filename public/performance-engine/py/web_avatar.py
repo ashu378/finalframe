@@ -21,6 +21,18 @@ import types
 import numpy as np
 
 
+def smooth_head_pose(motion):
+    """Reduce one-frame pose reversals at 25 fps while retaining speech and blink timing."""
+    if len(motion) < 3:
+        return
+    for axis in ("pitch", "yaw", "roll", "t"):
+        values = np.stack([frame[axis] for frame in motion])
+        # The centered filter keeps a deliberate linear turn in its original phase.
+        middle = (values[:-2] + 2 * values[1:-1] + values[2:]) * 0.25
+        for frame, value in zip(motion[1:-1], middle):
+            frame[axis] = value
+
+
 def _install_shims():
     """Modules the package imports but the browser path never uses (or replaces)."""
     def softmax(x, axis=None):  # scipy.special.softmax, same arithmetic (only this function is used by ops/)
@@ -239,6 +251,7 @@ class WebAvatar:
         random.seed(seed)  # as avatar._seed: MotionStitch draws blink timing from `random` (identical to the package)
         np.random.seed(seed)
         motion = self._motion_seq(feat, _emotion(emotion, self.kw["emo"]), rng, noise)
+        smooth_head_pose(motion)
         kw, info = self.kw, self.info
         ctrl = dict(kw["overall_ctrl_info"])
         if head_motion != 1.0:
