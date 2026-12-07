@@ -14,6 +14,7 @@ function setup(){const c=fixture();c.put('productionVersions',{_id:'version',pro
    assert.equal(result.result,expected);assert.equal(result.performance,performance);
  }
  assert.throws(()=>validateActionCheck([action],{observations:[pass]},8,ACTION_CHECK_VERSION),/INVALID_RESULT/);
+ assert.throws(()=>validateActionCheck([action],{observations:[pass]},8,'performance-check-v2'),/INVALID_RESULT/);
  assert.equal(validateActionCheck([action],{observations:[pass]},8)[0].result,'PASS');
  console.log('PASS a moving face patch, camera-only shot or unclear performance cannot earn an AI pass; completed legacy receipts remain readable');
  const late={...fail,observedStartSeconds:6.4,observedEndSeconds:7.2,evidence:'Chewing starts at 6.4 seconds, after the question and required window.'};
