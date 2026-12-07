@@ -43,6 +43,37 @@ export default function CoffeeTastingPage() {
                     <FormatExport slug="coffee-tasting" />
                 </div>
             </section>
+            <section
+                className={styles.screen}
+                aria-label="Direct-to-camera review cut"
+            >
+                <video
+                    controls
+                    playsInline
+                    preload="metadata"
+                    src="/performances/films/coffee-direct-address.mp4"
+                    aria-label="A presenter tastes coffee and addresses the camera"
+                >
+                    <track
+                        kind="captions"
+                        srcLang="en"
+                        label="English"
+                        src="/performances/captions/coffee-direct-address.vtt"
+                    />
+                </video>
+                <div className={styles.notes}>
+                    <h2>Direct-to-camera review cut</h2>
+                    <p>20 seconds · LTX-2.3 · Original scene audio</p>
+                    <a
+                        download="Final-Frame-Coffee-Review.mp4"
+                        className={styles.download}
+                        href="/performances/films/coffee-direct-address.mp4"
+                    >
+                        Download review cut
+                    </a>
+                    <FormatExport slug="coffee-direct-address" />
+                </div>
+            </section>
         </main>
     );
 }
