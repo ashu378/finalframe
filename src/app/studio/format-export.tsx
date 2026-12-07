@@ -3,7 +3,13 @@
 import { useEffect, useRef, useState } from 'react';
 import { formats, type FilmFormat } from '@/lib/short-films/catalog';
 
-export function FormatExport({ slug }: { slug: string }) {
+export function FormatExport({
+    slug,
+    sourceFile,
+}: {
+    slug: string;
+    sourceFile?: File;
+}) {
     const [format, setFormat] = useState<FilmFormat>('vertical');
     const [status, setStatus] = useState(''),
         [busy, setBusy] = useState(false);
@@ -37,15 +43,23 @@ export function FormatExport({ slug }: { slug: string }) {
                 BufferTarget,
                 Conversion,
             } = await import('mediabunny');
-            const response = await fetch(
-                '/performances/films/' + slug + '.mp4',
-                { signal: controller.signal },
-            );
-            if (!response.ok)
-                throw Error('The source film could not be loaded.');
+            let source: Blob;
+            if (sourceFile) {
+                source = sourceFile;
+            } else {
+                const response = await fetch(
+                    '/performances/films/' + slug + '.mp4',
+                    {
+                        signal: controller.signal,
+                    },
+                );
+                if (!response.ok)
+                    throw Error('The source film could not be loaded.');
+                source = await response.blob();
+            }
             input = new Input({
                 formats: [MP4],
-                source: new BlobSource(await response.blob()),
+                source: new BlobSource(source),
             });
             const target = new BufferTarget();
             const output = new Output({

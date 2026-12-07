@@ -199,3 +199,17 @@
 .notes details a {
     text-decoration: underline;
 }
+
+.picker {
+    display: grid;
+    gap: 8px;
+    margin-top: 24px;
+    width: fit-content;
+    max-width: 100%;
+}
+.picker input {
+    max-width: 100%;
+}
+.takeName {
+    overflow-wrap: anywhere;
+}
