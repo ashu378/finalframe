@@ -109,6 +109,13 @@ export function TakePicker() {
                         {playable && (
                             <details open>
                                 <summary>Inspect a shot</summary>
+                                <p>
+                                    For dialogue, replay a phrase with sound.
+                                    Watch the lips meet on “m” or “p,” then open
+                                    on the vowel. At normal speed, listen for
+                                    the word the speaker emphasizes and watch
+                                    how their expression responds.
+                                </p>
                                 <button
                                     type="button"
                                     aria-pressed={slow}
