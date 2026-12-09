@@ -1,0 +1,27 @@
+{
+  "audiovisualReview": {
+    "slug": "one-hand",
+    "sha256": "f81077c2f2f7f296738a69944a41fc08581f30c4b24fee174f9a1c6190b7cf24",
+    "model": "google/gemini-3.8-flash",
+    "receipt": "gen-1796857922-FgsvGQ4xDP2Nwaiyweam",
+    "cost": 0.0068688675,
+    "observations": [
+      "00:01 - Blonde presenter in sling introduces the one-handed lid locking test.",
+      "00:21 - Close-up shows hand manually rotating, pressing down until aligned with audible click, then releasing.",
+      "00:43 - Second tester pours and tips the filled handled tumbler over sink without leakage."
+    ],
+    "audio": "Heard dialogue includes presenter asking 'Can I lock this mug with one free hand?', narrator detailing 'Watch the silver rim... thumb turns the lid', synchronized latch click at 00:22, and closing line 'One hand, one click.'",
+    "defects": [],
+    "verdict": "PASS"
+  },
+  "playback": {
+    "id": "one-hand",
+    "sha256": "f81077c2f2f7f296738a69944a41fc08581f30c4b24fee174f9a1c6190b7cf24",
+    "duration": 60,
+    "audioBytes": 680296,
+    "frames": 1440,
+    "cues": 7,
+    "end": 60,
+    "muted": false
+  }
+}
