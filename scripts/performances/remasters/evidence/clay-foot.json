@@ -1,0 +1,28 @@
+{
+  "audiovisualReview": {
+    "slug": "clay-foot",
+    "sha256": "4c7e09f811dcf713c333a8254c521ff2586529f00bd221621b654360df15e89d",
+    "model": "google/gemini-3.8-flash",
+    "receipt": "gen-1796858213-NOG5q3aRkVnb4rlw3cAV",
+    "cost": 0.00768933,
+    "observations": [
+      "00:03 - Potter positions and centers the inverted clay bowl on the wheel head.",
+      "00:32 - Wire loop tool visibly contacts rotating clay, carving ribbons off the wall.",
+      "00:51 - Finished trimmed bowl is lifted and set upright onto the wooden table."
+    ],
+    "audio": "Narration clearly states 'One light pass. I stop as soon as the ring reads cleanly...' accompanied by synchronous wheel hum, tool friction, and placement knocks.",
+    "defects": [],
+    "verdict": "PASS"
+  },
+  "playback": {
+    "id": "clay-foot",
+    "sha256": "4c7e09f811dcf713c333a8254c521ff2586529f00bd221621b654360df15e89d",
+    "captionSha256": "d4e419753cfcf88fd46be31b5fc5c55d5ff05e71b9725c7e7871c64171a797c5",
+    "duration": 60,
+    "audioBytes": 1203022,
+    "frames": 1440,
+    "cues": 6,
+    "end": 60,
+    "muted": false
+  }
+}

@@ -1,0 +1,27 @@
+{
+  "audiovisualReview": {
+    "slug": "studio-tour",
+    "sha256": "4d843fe5ef8853a8ff5d6faf058f2306efb571ed68e190a92d677e43c8c53f8d",
+    "model": "google/gemini-3.8-flash",
+    "receipt": "gen-1796858088-v1RGXCC0NXvApUCcAuA3",
+    "cost": 0.0074584125,
+    "observations": [
+      "00:01 - Bright wide shot establishes wooden bench beneath window; narration introduces studio layout concept.",
+      "00:30 - Low-angle shot of foot pedal engaging in dark workspace; narration transitions to working potter comparison.",
+      "00:52 - Side profile of clay cylinder walls lifting on rotating wheelhead; narration highlights potter's sightline."
+    ],
+    "audio": "Heard narration: 'If you were laying out a pottery studio...' through '...when choosing where to work' with subtle wheel humming.",
+    "defects": [],
+    "verdict": "PASS"
+  },
+  "playback": {
+    "id": "studio-tour",
+    "sha256": "4d843fe5ef8853a8ff5d6faf058f2306efb571ed68e190a92d677e43c8c53f8d",
+    "duration": 60,
+    "audioBytes": 655488,
+    "frames": 1440,
+    "cues": 18,
+    "end": 60,
+    "muted": false
+  }
+}

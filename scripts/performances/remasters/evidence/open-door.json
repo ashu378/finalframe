@@ -1,0 +1,30 @@
+{
+  "audiovisualReview": {
+    "slug": "open-door",
+    "sha256": "988b4a2c5080118f3d0036b80dc484ecff04ae97515e59b473765db0f932daa9",
+    "model": "google/gemini-3.8-flash",
+    "receipt": "gen-1796858161-6pDtAIMS4bTFXZC3VKFJ",
+    "cost": 0.009844065,
+    "observations": [
+      "00:01 - Courier walks down alley with yellow pack; VO: 'The first courier vanished.'",
+      "00:24 - Mara approaches unnumbered green door beside brass bell; bell chimes at 00:36.",
+      "00:49 - Mara speaks line ('That wasn't in the note') and departs down corridor."
+    ],
+    "audio": "Heard dialogue: 'That wasn't in the note' (00:49); distinct brass chime ring event (00:36).",
+    "defects": [
+      "00:21 - Third door lacks a visible number plate matching doors 1 and 2.",
+      "00:47 - Jump cut insert of note slightly disrupts spatial continuity."
+    ],
+    "verdict": "PASS"
+  },
+  "playback": {
+    "id": "open-door",
+    "sha256": "988b4a2c5080118f3d0036b80dc484ecff04ae97515e59b473765db0f932daa9",
+    "duration": 60,
+    "audioBytes": 712799,
+    "frames": 1440,
+    "cues": 6,
+    "end": 60,
+    "muted": false
+  }
+}

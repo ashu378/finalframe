@@ -1,4 +1,15 @@
 {
+  "clay-foot": {
+    "category": "Craft instruction",
+    "credits": [
+      {
+        "text": "Fictional cast, performances and location audio generated with Alibaba HappyWan. Edited by Final Frame."
+      }
+    ],
+    "revision": "4c7e09f811dc",
+    "seconds": 60,
+    "transcript": "I wait until the rim holds its shape before I turn it upside down. Tap it into center. Secure it first, then start the wheel. One light pass. I stop as soon as the ring reads cleanly. Now the table tells me whether I got it level."
+  },
   "dirty-audio": {
     "category": "Postproduction lesson",
     "credits": [
@@ -74,6 +85,31 @@
     "seconds": 60,
     "transcript": "A flat white with no coffee. Decaf? No coffee at all. Then what am I making? Warm milk. I just didn't want the children's menu. Table seven. One very grown -up warm milk. Okay."
   },
+  "one-hand": {
+    "category": "Product demonstration",
+    "credits": [
+      {
+        "text": "Two fictional testers and their synchronized demonstrations generated with Alibaba HappyWan. Edit and additional Kokoro narration by Final Frame."
+      }
+    ],
+    "revision": "f81077c2f2f7",
+    "seconds": 60,
+    "transcript": "Can I lock this mug with one free hand? Let's find out. Two testers, two lids. First up, the straight-sided tumbler. Watch the silver rim. The thumb turns the lid while the mat holds the cup. Next, the sink test. A second tester takes the handled model. The handle gives her a grip as she tips the mug. No drip on the sink. The cap stayed in place with the open hand, too. Two designs. One free hand."
+  },
+  "open-door": {
+    "category": "Mystery teaser",
+    "credits": [
+      {
+        "text": "Fictional cast, dialogue and dock or hallway footage generated together with Alibaba HappyWan. Picture and sound edit by Final Frame."
+      },
+      {
+        "text": "Alley approach from Final Frame’s original courier sequence."
+      }
+    ],
+    "revision": "988b4a2c5080",
+    "seconds": 60,
+    "transcript": "The first courier vanished. The next day, Mara took the stairs. Third door. Knock once. Wait for an answer. Before she left, the dispatcher gave her one more instruction. If someone rings first, leave. Whatever they say. That wasn't in the note. She put the note away. Whoever was inside could keep their answer."
+  },
   "pitch-clock": {
     "category": "Founder pitch",
     "credits": [
@@ -110,6 +146,60 @@
     "revision": "ad9799914498",
     "seconds": 60,
     "transcript": "Soup of the day? Carrot. Fresh this morning. Mara ran the Monday kitchen. On Tuesdays her sister Nell took the counter. The soup, however, stayed exactly where it was. Did the soup change or just the date? The carrots are fresh. I can personally vouch for the carrots. Then I'll have the bread."
+  },
+  "studio-tour": {
+    "category": "Workspace tour",
+    "credits": [
+      {
+        "text": "Studio layout generated with Alibaba HappyWan. Narration by Kokoro. Edit by Final Frame."
+      },
+      {
+        "source": "https://www.pexels.com/video/27927253/",
+        "text": "Starting the wheel by AP Vibes on Pexels."
+      },
+      {
+        "source": "https://www.pexels.com/video/27927244/",
+        "text": "Overhead pottery technique by AP Vibes on Pexels."
+      },
+      {
+        "source": "https://www.pexels.com/video/27927248/",
+        "text": "Finishing the rim by AP Vibes on Pexels."
+      }
+    ],
+    "revision": "4d843fe5ef88",
+    "seconds": 60,
+    "transcript": "If you were laying out a pottery studio, where would you put the wheel? Walk through this design with me. The bench sits under the window. As we turn, the drying racks are close enough to reach without crossing the room. Follow that lower shelf. A soft pot can travel from wheel to board in just a few steps. Now compare that layout with a working potter's studio. He starts the wheel by foot and leaves both hands free. Look straight down. His outside hand braces the clay so his inside thumb can open the center without pushing the whole wall out. From the side, you can see the rim rise. That is the view a potter needs to protect when choosing where to work."
+  },
+  "taste-test": {
+    "category": "Creator review",
+    "credits": [
+      {
+        "text": "Fictional tasting performance and its dialogue generated together with Alibaba HappyWan. Final Frame edit and Kokoro narration."
+      },
+      {
+        "source": "https://commons.wikimedia.org/wiki/File:Macro_Espresso_Process.webm",
+        "text": "Macro Espresso Process by Scott Schiller, excerpted and edited."
+      },
+      {
+        "source": "https://commons.wikimedia.org/wiki/File:Morning_Espresso_Routine_(abridged_version).webm",
+        "text": "Morning Espresso Routine by Scott Schiller, excerpted and edited."
+      },
+      {
+        "source": "https://creativecommons.org/licenses/by/2.0/",
+        "text": "License for both espresso excerpts · CC BY 2.0."
+      },
+      {
+        "source": "https://www.pexels.com/video/a-person-pouring-coffee-into-a-cup-4794533/",
+        "text": "Coffee bean preparation on Pexels."
+      },
+      {
+        "source": "https://www.pexels.com/video/a-person-grinding-and-weighing-ground-coffee-6202065/",
+        "text": "Coffee weighing by Tim Douglas on Pexels."
+      }
+    ],
+    "revision": "65787a99396e",
+    "seconds": 60,
+    "transcript": "One bag, two grind settings. Our barista prepares both samples for a blind tasting. The first dose uses the usual grind. This is cup A. For cup B, the barista repeats the dose with a finer grind. Now the barista steps aside. The taster gets two cups and a notebook. A is brighter, B has more body. For this recipe, I would keep the finer grind."
   },
   "two-lights": {
     "category": "Lighting class",

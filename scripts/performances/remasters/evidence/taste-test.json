@@ -1,0 +1,29 @@
+{
+  "audiovisualReview": {
+    "slug": "taste-test",
+    "sha256": "65787a99396e401432f9b65401039c3a391d7fe24e05c03233e04bfc564a54d1",
+    "model": "google/gemini-3.8-flash",
+    "receipt": "gen-1796858150-WnAcpXTeMfKHw9y1ivZP",
+    "cost": 0.0102762,
+    "observations": [
+      "00:02: Beans measured and ground; espresso extraction shots captured in macro.",
+      "00:33: Subject conducts blind tasting of mug A followed by mug B at counter.",
+      "00:53: Subject notes observations in journal and delivers spoken verdict to camera."
+    ],
+    "audio": "Voiceover states 'One bag, two grind settings...', followed by live slurping, pen scribbling, and spoken line 'A is brighter, B has more body...'",
+    "defects": [
+      "00:11: Bottomless portafilter extractions do not show collection cups prior to mugs appearing."
+    ],
+    "verdict": "PASS"
+  },
+  "playback": {
+    "id": "taste-test",
+    "sha256": "65787a99396e401432f9b65401039c3a391d7fe24e05c03233e04bfc564a54d1",
+    "duration": 60,
+    "audioBytes": 542248,
+    "frames": 1413,
+    "cues": 12,
+    "end": 60,
+    "muted": false
+  }
+}
