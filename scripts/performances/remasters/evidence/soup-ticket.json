@@ -1,0 +1,27 @@
+{
+  "audiovisualReview": {
+    "slug": "soup-ticket",
+    "sha256": "ad979991449811b4d17a249fe4284dc44bde254055eab2b8766f4d15b7a9f2cc",
+    "model": "google/gemini-3.8-flash",
+    "receipt": "gen-1796857257-uOQmU4xMumjd8ecOixIJ",
+    "cost": 0.007990785,
+    "observations": [
+      "00:01 - Man asks 'Soup of the day?' across a shared rustic counter while Mara stirs a steaming pot under a readable chalkboard.",
+      "00:25 - Man stares dubiously at the updated 'TUESDAY CARROT SOUP' chalkboard as ambient kitchen audio plays.",
+      "00:56 - Paper crinkles as Nell hands over wrapped bread; man smells it and smiles with clear character animation."
+    ],
+    "audio": "Heard lines include 'Soup of the day?', 'Carrot. Fresh this morning.', narration regarding sister Nell, and 'Did the soup change? Or just the date?', accompanied by gentle simmering, chalk scratching, footsteps, and paper rustling.",
+    "defects": [],
+    "verdict": "PASS"
+  },
+  "playback": {
+    "id": "soup-ticket",
+    "sha256": "ad979991449811b4d17a249fe4284dc44bde254055eab2b8766f4d15b7a9f2cc",
+    "duration": 60,
+    "audioBytes": 736132,
+    "frames": 1440,
+    "cues": 8,
+    "end": 60,
+    "muted": false
+  }
+}

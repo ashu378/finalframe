@@ -1,0 +1,29 @@
+{
+  "audiovisualReview": {
+    "slug": "late-order",
+    "sha256": "305e226d4594357ba1159953235296879037738f792589e19333a25a29720ba9",
+    "model": "google/gemini-3.8-flash",
+    "receipt": "gen-1796857085-yIdryxrMrpkyFkRDvRvy",
+    "cost": 0.0076648275,
+    "observations": [
+      "00:02 - Continuous two-shot establishes both customer and barista at the counter as the order note is handed over.",
+      "00:36 - Listener's subtle reaction is held in-frame as the customer explains avoiding the children's menu.",
+      "00:52 - Shared laughter and cup handoff play out naturally in the unbroken two-shot."
+    ],
+    "audio": "Heard dialogue includes 'A flat white with no coffee', 'Warm milk... I just didn't want the children's menu', and 'One very grown-up warm milk' alongside cafe ambience.",
+    "defects": [
+      "00:56 - Drink cup is picked up from counter staging area without on-screen milk steaming, though acceptable for narrative pacing."
+    ],
+    "verdict": "PASS"
+  },
+  "playback": {
+    "id": "late-order",
+    "sha256": "305e226d4594357ba1159953235296879037738f792589e19333a25a29720ba9",
+    "duration": 60,
+    "audioBytes": 1185707,
+    "frames": 1440,
+    "cues": 9,
+    "end": 60,
+    "muted": false
+  }
+}

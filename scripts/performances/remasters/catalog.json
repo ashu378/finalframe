@@ -18,6 +18,17 @@
     "seconds": 60,
     "transcript": "When I trim a voice track, I start with the breath. Cut right up to the word and the speaker sounds switched on. Leave the little intake of air and you hear a person getting ready to speak. A clean edit can still have a human edge. Listen to the beginning again. This is an actual audiobook recording. Listen to the little sound before the reader names the ship. The Inverashiel, one of the two small steamers. Now listen to the space before the words. The speech itself stays exactly where it was. The Inverashiel, one of the two small steamers. The quiet sound ahead of the word is part of the performance. Here it is by itself, then in context. The Inverashiel, one of the two small steamers. Keep the breath when it helps the line."
   },
+  "drum-pocket": {
+    "category": "Music performance",
+    "credits": [
+      {
+        "text": "Final Frame beat programming, synchronized timing diagram and Kokoro narration. Fictional drum performance and location audio generated together with Alibaba HappyWan."
+      }
+    ],
+    "revision": "7c1ff24bb8c5",
+    "seconds": 60,
+    "transcript": "Listen to the snare. Here is a drum machine playing the same little phrase two ways. First it lands with the count. The thin line marks the beat you expect to hear. Now the snare sits just behind it. The kick and the tempo stay in place. Keep that pulse in your head. Here is a drummer playing it on a kit. One, two, three, four."
+  },
   "first-cut": {
     "category": "Editing tutorial",
     "credits": [
@@ -36,6 +47,32 @@
     "revision": "669ad39c1d4d",
     "seconds": 60,
     "transcript": "Watch the barista as she looks down at the grinder. Now we can cut closer. A familiar object can feel random if we show it before the look. Keep the same two shots. We will change only how long we stay with her before cutting to the beans. Our second example starts at the grinder. Give her eyes a moment to find it. This is the shot she is looking toward. First try. We cut before the look develops. Same two pieces of footage. This time, stay with her for four more seconds. Try the second version again, without me talking over the cut. Now the object has a reason to be in the next shot."
+  },
+  "last-ferry": {
+    "category": "Cinematic monologue",
+    "credits": [
+      {
+        "text": "Fictional cast, dialogue and dock or hallway footage generated together with Alibaba HappyWan. Picture and sound edit by Final Frame."
+      },
+      {
+        "source": "https://commons.wikimedia.org/wiki/File:Eastriverandbrooklynbridge1903-snd.ogv",
+        "text": "East River and Brooklyn Bridge, 1903. Library of Congress, via Wikimedia Commons."
+      }
+    ],
+    "revision": "8347b7cab5eb",
+    "seconds": 60,
+    "transcript": "Seven nights, I came to this gate. Seven nights, the chain came off at six. Tonight, the clock went past six, and nobody moved. Twice. Just like we agreed."
+  },
+  "late-order": {
+    "category": "Comedy dialogue",
+    "credits": [
+      {
+        "text": "Fictional cast, performances and location audio generated with Alibaba HappyWan. Edited by Final Frame."
+      }
+    ],
+    "revision": "305e226d4594",
+    "seconds": 60,
+    "transcript": "A flat white with no coffee. Decaf? No coffee at all. Then what am I making? Warm milk. I just didn't want the children's menu. Table seven. One very grown -up warm milk. Okay."
   },
   "pitch-clock": {
     "category": "Founder pitch",
@@ -62,5 +99,27 @@
     "revision": "ef51fdf3ede7",
     "seconds": 60,
     "transcript": "Two parts of the same interview were recorded in different rooms. You can hear the edit, even with your eyes shut. The first room has a low fan. Here it is on its own. In the second room, the air vent has a much brighter hiss. Listen. Here is the hard cut. Listen between the two sentences. We opened before sunrise. The street was still quiet. Now keep the first room underneath the entire edit. Same words, same timing. We opened before sunrise. The street was still quiet. This time the fan stays under the pause. Your ear can follow the sentence across the cut. Here are the two backgrounds alone. First the hard switch. Then the continuous room."
+  },
+  "soup-ticket": {
+    "category": "Comedy sketch",
+    "credits": [
+      {
+        "text": "Illustrated cast, dialogue and café footage by Alibaba HappyWan. Additional narration by Kokoro and picture edit by Final Frame."
+      }
+    ],
+    "revision": "ad9799914498",
+    "seconds": 60,
+    "transcript": "Soup of the day? Carrot. Fresh this morning. Mara ran the Monday kitchen. On Tuesdays her sister Nell took the counter. The soup, however, stayed exactly where it was. Did the soup change or just the date? The carrots are fresh. I can personally vouch for the carrots. Then I'll have the bread."
+  },
+  "two-lights": {
+    "category": "Lighting class",
+    "credits": [
+      {
+        "text": "Final Frame lighting study using two positions from one generated performance, with Kokoro narration."
+      }
+    ],
+    "revision": "84773c9db98d",
+    "seconds": 60,
+    "transcript": "Where is the window? You can read its position in the shadow beside the nose. Take the first position as your reference. Look at how light wraps around the two cheeks. Now let the subject turn. The camera stays in place so you can actually compare the change. Pause on the second angle. The near cheek and the far cheek no longer receive the same light. Put the two moments side by side. Look at the eyes, the bridge of the nose and then the cheek farthest from the window. A single light can give you both looks. Mark the chair position before changing the setup."
   }
 }

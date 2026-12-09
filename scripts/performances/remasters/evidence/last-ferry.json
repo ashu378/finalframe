@@ -1,0 +1,29 @@
+{
+  "audiovisualReview": {
+    "slug": "last-ferry",
+    "sha256": "8347b7cab5ebcd7227a2d5f40dba7263b22852a06af29effc7167b2e6ed52751",
+    "model": "google/gemini-3.8-flash",
+    "receipt": "gen-1796857357-HbiMrGDlQ4mNP9iCnOpM",
+    "cost": 0.00867834,
+    "observations": [
+      "00:01 - Archival B&W footage marked 'East River / 1903' establishes waterfront setting with ambient harbor audio.",
+      "00:33 - Point-of-view shot through gate bars captures two distinct light signals across the water.",
+      "00:51 - Protagonist walks past open gate down the dark pier as footsteps fade into night ambience."
+    ],
+    "audio": "Heard dialogue: 'Seven nights I came to this gate... Seven nights the chain came off at six... Tonight, the clock went past six and nobody moved... Twice. Just like we agreed.' Accompanying events include harbor atmosphere, clinking chain, and footsteps.",
+    "defects": [
+      "00:08 - Information board text on the gate post is blurry and illegible due to camera distance."
+    ],
+    "verdict": "PASS"
+  },
+  "playback": {
+    "id": "last-ferry",
+    "sha256": "8347b7cab5ebcd7227a2d5f40dba7263b22852a06af29effc7167b2e6ed52751",
+    "duration": 60,
+    "audioBytes": 1177304,
+    "frames": 1440,
+    "cues": 5,
+    "end": 60,
+    "muted": false
+  }
+}
