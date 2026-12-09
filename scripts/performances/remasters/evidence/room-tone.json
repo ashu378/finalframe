@@ -1,0 +1,27 @@
+{
+  "audiovisualReview": {
+    "slug": "room-tone",
+    "sha256": "ef51fdf3ede74f729b14c2002863464999188e4048b2e8bbb5d7d1f4975898f9",
+    "model": "google/gemini-3.8-flash",
+    "receipt": "gen-1796856232-kcD2xrNcokINnE6zM71D",
+    "cost": 0.0086879925,
+    "observations": [
+      "00:01 - Visual: Title 'Listen to the room' over waveform visualizer. Audio: Female narrator states two interview parts were recorded in different rooms.",
+      "00:26 - Visual: Title 'A / Hard room change' tracking audio playback line. Audio: Male voice states 'We opened before sunrise' followed by abrupt shift to hiss and 'The street was still quiet.'",
+      "00:58 - Visual: Title 'Room beds alone / Continuous' showing uniform room tone segment. Audio: Consistent, seamless room fan bed plays without tone shift."
+    ],
+    "audio": "Male voice speaks 'We opened before sunrise. The street was still quiet.' Abrupt switch from low fan to high air vent hiss demonstrated and then corrected with continuous fan tone.",
+    "defects": [],
+    "verdict": "PASS"
+  },
+  "playback": {
+    "id": "room-tone",
+    "sha256": "ef51fdf3ede74f729b14c2002863464999188e4048b2e8bbb5d7d1f4975898f9",
+    "duration": 60,
+    "audioBytes": 664819,
+    "frames": 1440,
+    "cues": 11,
+    "end": 60,
+    "muted": false
+  }
+}

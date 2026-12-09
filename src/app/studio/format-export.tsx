@@ -6,9 +6,11 @@ import { formats, type FilmFormat } from '@/lib/short-films/catalog';
 export function FormatExport({
     slug,
     sourceFile,
+    sourceUrl,
 }: {
     slug: string;
     sourceFile?: File;
+    sourceUrl?: string;
 }) {
     const [format, setFormat] = useState<FilmFormat>('vertical');
     const [status, setStatus] = useState(''),
@@ -48,7 +50,7 @@ export function FormatExport({
                 source = sourceFile;
             } else {
                 const response = await fetch(
-                    '/performances/films/' + slug + '.mp4',
+                    sourceUrl ?? '/performances/films/' + slug + '.mp4',
                     {
                         signal: controller.signal,
                     },
