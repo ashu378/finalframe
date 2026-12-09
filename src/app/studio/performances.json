@@ -30,7 +30,7 @@
   {
     "id": "one-hand",
     "title": "The one-hand test",
-    "category": "UGC product demonstration",
+    "category": "Animated product assembly",
     "script": "Here is my test for a lid. One hand is holding the cup. The other one should be free. Watch the little notch. Turn it until it meets the mark, press once, and listen for the click. That is the detail I would show before I ever mention the colour."
   },
   {
@@ -66,7 +66,7 @@
   {
     "id": "clay-foot",
     "title": "The hidden foot",
-    "category": "Craft instruction",
+    "category": "3D craft explainer",
     "script": "Turn a bowl over and you can tell how it sits before you touch it. This little ring is the foot. Too narrow, and the bowl rocks. Too wide, and it looks heavy. I trim one pass, set it on the bench, and let the table give me the answer."
   },
   {
@@ -90,7 +90,7 @@
   {
     "id": "drum-pocket",
     "title": "Behind the beat",
-    "category": "Music performance",
+    "category": "Beat sequencing lesson",
     "script": "Count this with me. One, two, three, four. The kick lands straight on the grid. The little tap comes just after it. That tiny delay is the pocket. Pull it back onto the line and the rhythm marches. Let it lean again and suddenly the whole thing starts to walk."
   },
   {
@@ -129,7 +129,7 @@
   {
     "id": "studio-tour",
     "title": "Where the light goes",
-    "category": "Workspace tour",
+    "category": "Pottery studio vignette",
     "script": "This bench faces east for a reason. In the morning I can see the wet edge on the clay. By afternoon the light moves to the shelf where the finished bowls dry. I used to chase a good angle around the studio. Then I let the room set the schedule.",
     "credit": {
       "text": "PotteryShaping by Raysonho @ Open Grid Scheduler / Scalable Grid Engine. CC0 excerpt, cropped and mixed with new dialogue.",
@@ -152,7 +152,7 @@
   {
     "id": "sound-map",
     "title": "Draw a sound map",
-    "category": "Field report",
+    "category": "Stereo field explainer",
     "script": "Close your eyes for a moment. The traffic is behind us. The kettle is just to the right. My voice is in the middle. Open your eyes and the picture suddenly feels wider. That is a sound map. I draw one before I decide where the microphone should go."
   },
   {

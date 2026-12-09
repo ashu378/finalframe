@@ -1,3 +1,4 @@
+import { videoModelEnabled } from '../src/lib/ai/model-registry';
 import { externalHumanPortraits } from './videoReferenceEligibility';
 import { resolvePortraitSourceCertificate } from './imageCertificates';
 import { selectGenerationDuration } from '../src/lib/generation/duration-bridge';
@@ -35,7 +36,7 @@ export async function resolvePaidRecipeInput(ctx:RecipeReadCtx,node:Doc<'recipeR
     request.durationSeconds=request.lipSyncSource.durationSeconds;
   }
   const catalog=await ctx.db.query('videoModelCatalog').withIndex('by_studio',q=>q.eq('studioExternalId',production.studioExternalId)).take(201);if(catalog.length>200)throw new Error('RECIPE_CATALOG_LIMIT');const policy=await ctx.db.query('videoRoutePolicies').withIndex('by_studio_type_quality',q=>q.eq('studioExternalId',production.studioExternalId).eq('videoType',videoType).eq('qualityTier',qualityTier)).unique();
-  const oldestAllowed=Date.now()-VIDEO_CATALOG_MAX_AGE_MS;const models=catalog.map(m=>({...m,reviewedOperations:m.reviewedOperations,available:m.available&&m.platformQuarantinedAt===undefined&&!!m.reviewedAt&&m.lastSeenAt>=oldestAllowed&&(!m.reviewedCatalogFingerprint||m.reviewedCatalogFingerprint===videoCatalogFingerprint(m))})) as VideoModelCapabilities[];
+  const oldestAllowed=Date.now()-VIDEO_CATALOG_MAX_AGE_MS;const models=catalog.map(m=>({...m,reviewedOperations:m.reviewedOperations,available:m.available&&videoModelEnabled(m.modelId)&&m.platformQuarantinedAt===undefined&&!!m.reviewedAt&&m.lastSeenAt>=oldestAllowed&&(!m.reviewedCatalogFingerprint||m.reviewedCatalogFingerprint===videoCatalogFingerprint(m))})) as VideoModelCapabilities[];
   const durationChoice=operation==='LIP_SYNC'?{request,selection:selectVideoRoute(request,models,policy??undefined)}:selectGenerationDuration(request,models,policy??undefined,metadata.audioPolicy!=='SILENT'||Array.isArray(metadata.dialogueSegments)&&metadata.dialogueSegments.length>0||Array.isArray(recipeObject(r.shot).dialogueSegments)&&recipeObject(r.shot).dialogueSegments.length>0);
   const selection=durationChoice.selection;
   const selected=models.find(m=>m.modelId===selection.modelId);if(!selected||selection.provider!=='openrouter'||!selection.estimatedCostUsd)throw new Error('RECIPE_MODEL_UNAVAILABLE');

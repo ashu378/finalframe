@@ -115,6 +115,10 @@ const RETIRED_MODEL_IDS = new Set([
     'bytedance/seedance-2.0-fast',
 ]);
 
+export function videoModelEnabled(modelId: string): boolean {
+    return !/^(?:google(?:-vertex)?\/)?veo(?:[-_.:/\d]|$)/i.test(modelId.trim());
+}
+
 function configuredModel(name: string, fallback: string): string {
     // A release can supply the pin manifest emitted by the benchmark comparison.
     // A stale comparison cannot supersede a newly configured baseline.
@@ -130,14 +134,14 @@ function configuredModel(name: string, fallback: string): string {
     const value = process.env[name]?.trim() || evaluated;
     // OpenRouter's auto router cannot guarantee strict structured output and
     // must never be used for a capability that declares a schema.
-    return value && !isUnsafeAutoModel(value) && !RETIRED_MODEL_IDS.has(value) ? value : fallback;
+    return value && !isUnsafeAutoModel(value) && !RETIRED_MODEL_IDS.has(value) && videoModelEnabled(value) ? value : fallback;
 }
 
 function configuredFallbacks(name: string, defaults: readonly string[] = []): string[] {
     const configured = (process.env[name] || '')
         .split(',')
         .map((value) => value.trim())
-        .filter((value) => value && !isUnsafeAutoModel(value) && !RETIRED_MODEL_IDS.has(value));
+        .filter((value) => value && !isUnsafeAutoModel(value) && !RETIRED_MODEL_IDS.has(value) && videoModelEnabled(value));
     return configured.length ? configured : [...defaults];
 }
 
@@ -178,7 +182,7 @@ export const MODEL_REGISTRY: Record<CapabilityId, AIModelConfig> = {
         contextWindow: 128000,
         description: 'Asynchronous video-generation routing',
         costTier: 'standard', inputModalities: ['text', 'image', 'video'], outputModalities: ['video'],
-        fallbackIds: configuredFallbacks('OPENROUTER_VIDEO_FALLBACK_MODELS', ['google/veo-3.1', 'kwaivgi/kling-v3.0-pro']),
+        fallbackIds: configuredFallbacks('OPENROUTER_VIDEO_FALLBACK_MODELS', ['kwaivgi/kling-v3.0-pro']),
         selectFromCatalog: false,
     },
     VIDEO_PREVIEW: {
@@ -188,7 +192,7 @@ export const MODEL_REGISTRY: Record<CapabilityId, AIModelConfig> = {
         contextWindow: 128000,
         description: 'Fast, low-cost preview video generation',
         costTier: 'standard', inputModalities: ['text', 'image', 'video'], outputModalities: ['video'],
-        fallbackIds: configuredFallbacks('OPENROUTER_VIDEO_PREVIEW_FALLBACK_MODELS', ['google/veo-3.1-lite', 'kwaivgi/kling-v3.0-std']),
+        fallbackIds: configuredFallbacks('OPENROUTER_VIDEO_PREVIEW_FALLBACK_MODELS', ['kwaivgi/kling-v3.0-std']),
         selectFromCatalog: false,
     },
     VIDEO_FINAL: {
@@ -198,7 +202,7 @@ export const MODEL_REGISTRY: Record<CapabilityId, AIModelConfig> = {
         contextWindow: 128000,
         description: 'High-quality final video generation',
         costTier: 'premium', inputModalities: ['text', 'image', 'video'], outputModalities: ['video'],
-        fallbackIds: configuredFallbacks('OPENROUTER_VIDEO_FINAL_FALLBACK_MODELS', ['google/veo-3.1', 'kwaivgi/kling-v3.0-pro']),
+        fallbackIds: configuredFallbacks('OPENROUTER_VIDEO_FINAL_FALLBACK_MODELS', ['kwaivgi/kling-v3.0-pro']),
         selectFromCatalog: false,
     },
     VALIDATOR_ENGINE: {
@@ -248,7 +252,7 @@ export const MODEL_REGISTRY: Record<CapabilityId, AIModelConfig> = {
         contextWindow: 128000,
         description: 'Video generation',
         costTier: 'standard', inputModalities: ['text', 'image', 'video'], outputModalities: ['video'],
-        fallbackIds: configuredFallbacks('OPENROUTER_VIDEO_FALLBACK_MODELS', ['google/veo-3.1', 'kwaivgi/kling-v3.0-pro']),
+        fallbackIds: configuredFallbacks('OPENROUTER_VIDEO_FALLBACK_MODELS', ['kwaivgi/kling-v3.0-pro']),
         selectFromCatalog: false,
     },
     TEXT_TO_SPEECH: {

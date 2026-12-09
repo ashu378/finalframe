@@ -195,6 +195,12 @@ async function testMockedProviderContract() {
 
   let videoCalls = 0;
   let requestPayload;
+  for (const model of ['google/veo-3.1', 'google/veo-3.1-fast', 'google/veo-3.1-lite']) {
+    await assert.rejects(() => adapter.generateVideo({ model, prompt: 'Adults playing volleyball on a beach' }, {
+      beforeMediaSubmit: async () => assert.fail('Disabled model reached submission'),
+      fetcher: async () => assert.fail('Disabled model contacted the provider'),
+    }), /disabled for new generations/);
+  }
   const submission = await adapter.generateVideo({
   model: 'local/test-video', prompt: 'A fixture generation request', duration: 4, aspectRatio: '9:16', resolution: '720p',
   frameImages: [{ url: 'https://fixture.test/first.png', frameType: 'first_frame' }, { url: 'https://fixture.test/last.png', frameType: 'last_frame' }],

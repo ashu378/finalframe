@@ -1,3 +1,4 @@
+import { videoModelEnabled } from '../src/lib/ai/model-registry';
 import { validateGraphicsOnlyPlan } from '../src/lib/production/planned-graphics';
 import { parseStoryActions } from '../src/lib/production/story-actions';
 import { resolveAudioSourceCertificate } from './audioCertificates';
@@ -64,7 +65,7 @@ async function routeContext(ctx:ReadCtx,project:Doc<'projects'>,input:unknown,ou
         // Image/performance references remain explicit shot choices. Their exact
         // modalities and pricing are revalidated after the actual plan exists.
         hasImageReferences:source.mode==='IMAGES'&&assets.some(asset=>asset.mimeType?.startsWith('image/')),hasVideoReference:source.mode==='IMAGES'&&assets.some(asset=>asset.mimeType?.startsWith('video/')),hasAudioReference:source.mode==='IMAGES'&&assets.some(asset=>asset.mimeType?.startsWith('audio/')),imageReferenceCount:source.mode==='IMAGES'?assets.filter(asset=>asset.mimeType?.startsWith('image/')).length:0};
-    return {source,assets,mode,rendererReason,request,catalog:catalog as ReviewedPlanningModel[],policy:policy as VideoRoutePolicy|undefined};
+    return {source,assets,mode,rendererReason,request,catalog:catalog.filter(model=>videoModelEnabled(model.modelId)) as ReviewedPlanningModel[],policy:policy as VideoRoutePolicy|undefined};
 }
 async function planningVideoConstraintsImpl(ctx:ReadCtx,project:Doc<'projects'>,input:unknown,outputPreset:string,totalSeconds:number,productionId?:Id<'productions'>,asOf=Date.now()){
     const scope=await routeContext(ctx,project,input,outputPreset,productionId);

@@ -14,7 +14,7 @@ import { resolveShotReferencePrompt } from '../src/lib/production/workspace-cont
 import { resolveGenerationContinuity } from './generationContinuity';
 import { requireAdmin, requireMember, requireProjectRole } from "./authorization";
 import type { ActionCtx, MutationCtx, QueryCtx } from "./_generated/server";
-import { REVIEWED_OPERATION_CONTRACTS } from '../src/lib/ai/model-registry';
+import { REVIEWED_OPERATION_CONTRACTS, videoModelEnabled } from '../src/lib/ai/model-registry';
 import { discoverOpenRouterVideoModels } from '../src/lib/ai/model-discovery';
 import { videoCatalogFingerprint, videoCatalogQuoteFingerprint, validUpscaleSource, validVideoEditSource, isSourceVideoEdit, VIDEO_CATALOG_MAX_AGE_MS, VIDEO_OPERATIONS, normalizeVideoType, type VideoOperation, type VideoModelCapabilities, type VideoRoutingRequest, type UpscaleSourceCertificate, type VideoEditSourceCertificate } from "../src/lib/ai/video-routing";
 
@@ -163,7 +163,7 @@ export const savePolicy = mutation({
     for (const modelId of args.preferredModelIds) {
       const model = await ctx.db.query("videoModelCatalog")
         .withIndex("by_studio_model", (q) => q.eq("studioExternalId", args.studioExternalId).eq("modelId", modelId)).unique();
-      if (!model || model.platformQuarantinedAt !== undefined || !model.available || !model.reviewedAt || model.lastSeenAt < Date.now() - VIDEO_CATALOG_MAX_AGE_MS) throw new Error(`Model ${modelId} must be refreshed from the live catalog and capability-reviewed before activation.`);
+      if (!model || !videoModelEnabled(model.modelId) || model.platformQuarantinedAt !== undefined || !model.available || !model.reviewedAt || model.lastSeenAt < Date.now() - VIDEO_CATALOG_MAX_AGE_MS) throw new Error(`Model ${modelId} must be refreshed from the live catalog and capability-reviewed before activation.`);
       if (args.path !== "MOTION_GRAPHICS" && !model.supportsTextToVideo && !model.reviewedOperations?.length) throw new Error(`Model ${modelId} is not reviewed for any supported video operation.`);
     }
     const updatedAt = Date.now();
@@ -189,7 +189,7 @@ export const forGeneration = query({
       ctx.db.query("videoRoutePolicies").withIndex("by_studio_type_quality", (q) => q
         .eq("studioExternalId", args.studioExternalId).eq("videoType", args.videoType).eq("qualityTier", args.qualityTier)).unique(),
     ]);
-    return { catalog: catalog.map(model => ({ ...model, available: model.available && model.platformQuarantinedAt === undefined })), policy: policy ?? undefined };
+    return { catalog: catalog.map(model => ({ ...model, available: model.available && videoModelEnabled(model.modelId) && model.platformQuarantinedAt === undefined })), policy: policy ?? undefined };
   },
 });
 
@@ -199,7 +199,7 @@ async function staleReviewedQuoteModels(ctx: QueryCtx | MutationCtx, projectId: 
   const { project } = await requireProjectRole(ctx, projectId, ['OWNER', 'EDITOR']);
   if (project.moderationStatus === 'RESTRICTED') throw new Error('The project is unavailable for generation.');
   const catalog = await ctx.db.query('videoModelCatalog').withIndex('by_studio', q => q.eq('studioExternalId', project.studioExternalId)).take(200);
-  return catalog.filter(model => model.provider === 'openrouter' && model.available && model.platformQuarantinedAt === undefined && model.reviewedAt
+  return catalog.filter(model => model.provider === 'openrouter' && model.available && videoModelEnabled(model.modelId) && model.platformQuarantinedAt === undefined && model.reviewedAt
     && model.reviewedCatalogFingerprint === catalogFingerprint(model) && model.lastSeenAt < now - VIDEO_CATALOG_MAX_AGE_MS);
 }
 
@@ -285,7 +285,7 @@ export async function validateReviewedVideoJob(ctx: QueryCtx | MutationCtx, args
   };
   const models: VideoModelCapabilities[] = catalog.map((model) => ({ ...model,
     reviewedOperations: model.reviewedOperations as VideoOperation[] | undefined,
-    available: model.available && model.platformQuarantinedAt === undefined && Boolean(model.reviewedAt) && model.lastSeenAt >= Date.now() - VIDEO_CATALOG_MAX_AGE_MS
+    available: model.available && videoModelEnabled(model.modelId) && model.platformQuarantinedAt === undefined && Boolean(model.reviewedAt) && model.lastSeenAt >= Date.now() - VIDEO_CATALOG_MAX_AGE_MS
       && (!model.reviewedCatalogFingerprint || model.reviewedCatalogFingerprint === catalogFingerprint(model)),
   }));
   const selected = selectGenerationDuration(request, models, policy ? { ...policy, updatedAt: policy.updatedAt } : undefined, raw.durationBridgeAllowed !== true || Array.isArray(raw.dialogueSegments) && raw.dialogueSegments.length > 0);

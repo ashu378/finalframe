@@ -56,5 +56,7 @@ const amended = registry({
 assert.equal(amended.getModelForLogicalCapability('planner').id, 'test/approved-planner');
 assert.deepEqual(amended.getFallbackModelsForLogicalCapability('planner'), ['test/allowed-fallback']);
 assert.equal(amended.getModelForLogicalCapability('vision_qc').id, expected.vision_qc);
-assert.deepEqual(amended.getFallbackModelsForLogicalCapability('video_final'), ['google/veo-3.1']);
+assert.deepEqual(amended.getFallbackModelsForLogicalCapability('video_final'), ['kwaivgi/kling-v3.0-pro']);
+for (const id of ['google/veo-3.1', 'google/veo-3.1-fast', 'google/veo-3.1-lite']) assert.equal(amended.videoModelEnabled(id), false);
+assert.equal(amended.videoModelEnabled('bytedance/seedance-2.5'), true);
 console.log('PASS active model defaults, task modalities, separate preview/final and operation contracts, compatible fallbacks and administrator overrides');

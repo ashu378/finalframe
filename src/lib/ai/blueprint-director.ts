@@ -1,3 +1,4 @@
+import { formatDirection } from '../production/format-direction';
 'use server';
 
 /**
@@ -160,6 +161,7 @@ export async function generateBlueprint(projectId: string): Promise<{
     const systemPrompt = `You are the **FinalFrame AI Director**.
 
 ${photographyDirectorSkill}
+${formatDirection}
 
 For dialogue visible on camera, assign the exact line to a single visible speaker for each shot. Use a speech-driven performance or synchronized recorded footage. Direct the turn to the next speaker at the recorded change of voice. Keep the approved voice timing through cutaways. For a product, application or music demonstration, describe the actual movement or audible change the viewer will see or hear.
 

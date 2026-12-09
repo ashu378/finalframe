@@ -22,7 +22,11 @@ checks = {d["id"]: d for d in read(args.work / "export-checks.json")}
 gallery = []
 labels = {
     "soup-ticket": "Illustrated comedy",
-    "one-hand": "UGC product demonstration",
+    "one-hand": "Animated product assembly",
+    "clay-foot": "3D craft explainer",
+    "drum-pocket": "Beat sequencing lesson",
+    "studio-tour": "Pottery studio vignette",
+    "sound-map": "Stereo field explainer",
     "closing-time": "Campaign ad",
     "taste-test": "Creator product review",
     "handoff": "Software walkthrough",
