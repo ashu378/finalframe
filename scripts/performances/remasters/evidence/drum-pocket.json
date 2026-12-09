@@ -1,0 +1,27 @@
+{
+  "audiovisualReview": {
+    "slug": "drum-pocket",
+    "sha256": "7c1ff24bb8c54f86a0f995f79bdeee624e0d9c74767e1efb04c1e927d2cd1e20",
+    "model": "google/gemini-3.8-flash",
+    "receipt": "gen-1796856694-0A0gZmaSktSgY0tUpD3Y",
+    "cost": 0.006633495,
+    "observations": [
+      "00:01 - Digital sequencer timeline displays kick/snare hits alongside explanatory voiceover.",
+      "00:30 - Cut to live studio setup where a drummer counts in '1, 2, 3, 4'.",
+      "00:52 - Dynamic multi-angle coverage displays live drum kit performance through the ending cadence."
+    ],
+    "audio": "Narration states 'Listen to the snare' followed by beat delay analysis; drummer verbally counts '1, 2, 3, 4' before playing acoustic drums.",
+    "defects": [],
+    "verdict": "PASS"
+  },
+  "playback": {
+    "id": "drum-pocket",
+    "sha256": "7c1ff24bb8c54f86a0f995f79bdeee624e0d9c74767e1efb04c1e927d2cd1e20",
+    "duration": 60,
+    "audioBytes": 676274,
+    "frames": 1440,
+    "cues": 10,
+    "end": 60,
+    "muted": false
+  }
+}

@@ -1,0 +1,27 @@
+{
+  "audiovisualReview": {
+    "slug": "two-lights",
+    "sha256": "84773c9db98dc381b70d67677ab764d921a7b74919beef3dece70aceb9051a8d",
+    "model": "google/gemini-3.8-flash",
+    "receipt": "gen-1796857612-BUML8Msf2s3ZRn9omh6M",
+    "cost": 0.007022565,
+    "observations": [
+      "00:01 - Frontal view with text overlay explaining nose shadow position.",
+      "00:22 - Subject turns head toward light source with fixed camera and exposure.",
+      "00:54 - Subject holds profile angle as closing advice is given."
+    ],
+    "audio": "\"Where is the window?\" heard at start; clear, continuous female voiceover narration throughout with no clipping or sync issues.",
+    "defects": [],
+    "verdict": "PASS"
+  },
+  "playback": {
+    "id": "two-lights",
+    "sha256": "84773c9db98dc381b70d67677ab764d921a7b74919beef3dece70aceb9051a8d",
+    "duration": 60,
+    "audioBytes": 425130,
+    "frames": 1440,
+    "cues": 15,
+    "end": 60,
+    "muted": false
+  }
+}
