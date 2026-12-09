@@ -16,14 +16,14 @@ for slug,r in catalog.items():
     assert report['verdict']=='PASS' and report['audio'] and report['observations'],slug
     assert not play['muted'] and play['audioBytes']>0 and play['frames']>0,slug
     assert abs(play['end']-r['seconds'])<0.2 and abs(play['duration']-r['seconds'])<0.2,slug
-    if 'audioOutput' in evidence:
-        output=evidence['audioOutput']
-        assert output['sha256']==actual and not output['muted'] and output['audioContext']=='running',slug
-        assert output['audioBytes']>0 and output['outputGain']>0 and abs(output['end']-r['seconds'])<0.2,slug
-        assert len(output['peakPerFiveSeconds'])==12 and output['samples']>=400,slug
-        for index,peak in enumerate(output['peakPerFiveSeconds']):
-            # The cut-timing lesson deliberately leaves its two example passages silent.
-            assert peak>0.0001 or (slug=='first-cut' and index in (8,10)),(slug,index)
+    assert 'audioOutput' in evidence,slug
+    output=evidence['audioOutput']
+    assert output['sha256']==actual and not output['muted'] and output['audioContext']=='running',slug
+    assert output['audioBytes']>0 and output['outputGain']>0 and abs(output['end']-r['seconds'])<0.2,slug
+    assert len(output['peakPerFiveSeconds'])==12 and output['samples']>=400,slug
+    for index,peak in enumerate(output['peakPerFiveSeconds']):
+        # The cut-timing lesson deliberately leaves its two example passages silent.
+        assert peak>0.0001 or (slug=='first-cut' and index in (8,10)),(slug,index)
     if play.get('captionSha256'):
         assert hashlib.sha256((folder/'captions.vtt').read_bytes()).hexdigest()==play['captionSha256'],slug
     assert play['cues']>0 and r['transcript'].strip() and r['credits'],slug

@@ -147,6 +147,17 @@
     "seconds": 60,
     "transcript": "Two parts of the same interview were recorded in different rooms. You can hear the edit, even with your eyes shut. The first room has a low fan. Here it is on its own. In the second room, the air vent has a much brighter hiss. Listen. Here is the hard cut. Listen between the two sentences. We opened before sunrise. The street was still quiet. Now keep the first room underneath the entire edit. Same words, same timing. We opened before sunrise. The street was still quiet. This time the fan stays under the pause. Your ear can follow the sentence across the cut. Here are the two backgrounds alone. First the hard switch. Then the continuous room."
   },
+  "second-take": {
+    "category": "Screen acting",
+    "credits": [
+      {
+        "text": "Two fictional rehearsal performances and their original dialogue generated with Alibaba HappyWan. Comparison edit and Kokoro narration by Final Frame."
+      }
+    ],
+    "revision": "e514f81baf47",
+    "seconds": 60,
+    "transcript": "Keep the words. Change what has just happened. Watch the actor listen. First reading. You just won. I am fine. Again. This time, the chair was hers. I am fine. Thank you. On the left, watch what happens before the line. The first reading has somewhere easy to go. Now follow the eyes on the right. The empty chair gives the same words a different weight. Same words. What changes is the pause before them."
+  },
   "soup-ticket": {
     "category": "Comedy sketch",
     "credits": [
