@@ -1,29 +1,53 @@
 {
   "audiovisualReview": {
     "slug": "taste-test",
-    "sha256": "65787a99396e401432f9b65401039c3a391d7fe24e05c03233e04bfc564a54d1",
+    "sha256": "2bc4a2a0b172df10ebdd69649777c822aeab7a07d7b2b721b8300e72edc4b77f",
     "model": "google/gemini-3.8-flash",
-    "receipt": "gen-1796858150-WnAcpXTeMfKHw9y1ivZP",
-    "cost": 0.0102762,
+    "receipt": "gen-1796858585-yb2ewlw3kgHLdAi2xO14",
+    "cost": 0.0126819,
     "observations": [
-      "00:02: Beans measured and ground; espresso extraction shots captured in macro.",
-      "00:33: Subject conducts blind tasting of mug A followed by mug B at counter.",
-      "00:53: Subject notes observations in journal and delivers spoken verdict to camera."
+      "00:01 - Whole beans pour into container as VO introduces two grind settings.",
+      "00:33 - Taster lifts Cup A revealing card, sips, followed by Cup B tasting.",
+      "00:53 - Taster looks into camera and delivers spoken evaluation and final preference."
     ],
-    "audio": "Voiceover states 'One bag, two grind settings...', followed by live slurping, pen scribbling, and spoken line 'A is brighter, B has more body...'",
-    "defects": [
-      "00:11: Bottomless portafilter extractions do not show collection cups prior to mugs appearing."
-    ],
+    "audio": "Heard voiceover 'One bag, two grind settings...' followed by tasting sips, pen scratch foley, and spoken dialogue: 'A is brighter, B has more body. For this recipe, I would keep the finer grind.'",
+    "defects": [],
     "verdict": "PASS"
   },
   "playback": {
     "id": "taste-test",
-    "sha256": "65787a99396e401432f9b65401039c3a391d7fe24e05c03233e04bfc564a54d1",
+    "sha256": "2bc4a2a0b172df10ebdd69649777c822aeab7a07d7b2b721b8300e72edc4b77f",
     "duration": 60,
-    "audioBytes": 542248,
+    "audioBytes": 1186755,
     "frames": 1413,
     "cues": 12,
     "end": 60,
     "muted": false
+  },
+  "audioOutput": {
+    "id": "taste-test",
+    "sha256": "2bc4a2a0b172df10ebdd69649777c822aeab7a07d7b2b721b8300e72edc4b77f",
+    "duration": 60,
+    "end": 60,
+    "muted": false,
+    "outputGain": 0.035,
+    "audioContext": "running",
+    "audioBytes": 1186755,
+    "frames": 1413,
+    "samples": 600,
+    "peakPerFiveSeconds": [
+      0.3800221085548401,
+      0.32187971472740173,
+      0.06219705939292908,
+      0.2635338604450226,
+      0.24146921932697296,
+      0.28497058153152466,
+      0.09815073758363724,
+      0.9493840932846069,
+      0.12171141803264618,
+      0.28320860862731934,
+      0.8360157012939453,
+      0.6863391399383545
+    ]
   }
 }

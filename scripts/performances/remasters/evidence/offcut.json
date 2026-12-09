@@ -1,0 +1,53 @@
+{
+  "audiovisualReview": {
+    "slug": "offcut",
+    "sha256": "dabef253956678b4ffd9edcb8508250edf1d42a163a9649864e480b2a6600ae1",
+    "model": "google/gemini-3.8-flash",
+    "receipt": "gen-1796858560-0dQPD8S8cFlwQNWU6NTW",
+    "cost": 0.00723789,
+    "observations": [
+      "00:01 - Eli trims clay scrap while remarking it is too small for a handle and noting the rolling brush.",
+      "00:32 - June presses her thumb into the clay pad as narration describes forming and testing the groove.",
+      "00:57 - June tests the finished brush rest on the wooden bench as narration concludes."
+    ],
+    "audio": "Heard dialogue includes Eli stating 'Too small for the handle' and narrator detailing June's process, accompanied by natural Foley brush taps.",
+    "defects": [],
+    "verdict": "PASS"
+  },
+  "playback": {
+    "id": "offcut",
+    "sha256": "dabef253956678b4ffd9edcb8508250edf1d42a163a9649864e480b2a6600ae1",
+    "duration": 60,
+    "audioBytes": 715148,
+    "frames": 1440,
+    "cues": 7,
+    "end": 60,
+    "muted": false
+  },
+  "audioOutput": {
+    "id": "offcut",
+    "sha256": "dabef253956678b4ffd9edcb8508250edf1d42a163a9649864e480b2a6600ae1",
+    "duration": 60,
+    "end": 60,
+    "muted": false,
+    "outputGain": 0.035,
+    "audioContext": "running",
+    "audioBytes": 715148,
+    "frames": 1440,
+    "samples": 600,
+    "peakPerFiveSeconds": [
+      0.7690056562423706,
+      0.8526557683944702,
+      0.4451411962509155,
+      0.43439388275146484,
+      0.22253471612930298,
+      0.15369939804077148,
+      0.4294004440307617,
+      0.307686448097229,
+      0.2333575189113617,
+      0.6367834210395813,
+      0.8021496534347534,
+      0.9501616954803467
+    ]
+  }
+}
