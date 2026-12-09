@@ -1,0 +1,29 @@
+{
+  "audiovisualReview": {
+    "slug": "dirty-audio",
+    "sha256": "22871b79c6711eb22ba39e81c6ac9f5f1a8b018d1d39b3b7a22ac40b24b73392",
+    "model": "google/gemini-3.8-flash",
+    "receipt": "gen-1796856023-41pWGm17FyjUvAVm6cFK",
+    "cost": 0.00898722,
+    "observations": [
+      "00:02 - Visual: Framed presenter with title cards; Audio: Narrator explains trimming speech tracks around breath sounds.",
+      "00:28 - Visual: Waveform display with 'A / Tight entrance'; Audio: Audiobook audition without lead-in breath.",
+      "00:52 - Visual: Waveform display with 'B / In context'; Audio: Isolated breath auditioned, followed by full line."
+    ],
+    "audio": "Heard narration 'When I trim a voice track' leading into comparison auditions of 'the Inveraishiel, one of the two small steamers' with and without intake breath.",
+    "defects": [
+      "00:01 - Minor synthetic lip-sync stiffness on the presenter avatar during opening explanation."
+    ],
+    "verdict": "PASS"
+  },
+  "playback": {
+    "id": "dirty-audio",
+    "sha256": "22871b79c6711eb22ba39e81c6ac9f5f1a8b018d1d39b3b7a22ac40b24b73392",
+    "duration": 60,
+    "audioBytes": 650917,
+    "frames": 1440,
+    "cues": 14,
+    "end": 60,
+    "muted": false
+  }
+}

@@ -1,0 +1,66 @@
+{
+  "dirty-audio": {
+    "category": "Postproduction lesson",
+    "credits": [
+      {
+        "source": "https://www.openslr.org/12/",
+        "text": "Audiobook excerpt read by Garth Comira, from The Ashiel Mystery. Edited for the two auditions."
+      },
+      {
+        "source": "https://creativecommons.org/licenses/by/4.0/",
+        "text": "LibriSpeech recording license · CC BY 4.0"
+      },
+      {
+        "text": "Final Frame voice editing, comparison waveform and Kokoro narration."
+      }
+    ],
+    "revision": "22871b79c671",
+    "seconds": 60,
+    "transcript": "When I trim a voice track, I start with the breath. Cut right up to the word and the speaker sounds switched on. Leave the little intake of air and you hear a person getting ready to speak. A clean edit can still have a human edge. Listen to the beginning again. This is an actual audiobook recording. Listen to the little sound before the reader names the ship. The Inverashiel, one of the two small steamers. Now listen to the space before the words. The speech itself stays exactly where it was. The Inverashiel, one of the two small steamers. The quiet sound ahead of the word is part of the performance. Here it is by itself, then in context. The Inverashiel, one of the two small steamers. Keep the breath when it helps the line."
+  },
+  "first-cut": {
+    "category": "Editing tutorial",
+    "credits": [
+      {
+        "text": "Final Frame picture edit and Kokoro narration."
+      },
+      {
+        "source": "https://www.pexels.com/video/a-female-barista-smelling-the-fresh-grind-coffee-beans-4795018/",
+        "text": "Barista footage on Pexels."
+      },
+      {
+        "source": "https://www.pexels.com/video/a-person-pouring-coffee-into-a-cup-4794533/",
+        "text": "Coffee bean footage on Pexels."
+      }
+    ],
+    "revision": "669ad39c1d4d",
+    "seconds": 60,
+    "transcript": "Watch the barista as she looks down at the grinder. Now we can cut closer. A familiar object can feel random if we show it before the look. Keep the same two shots. We will change only how long we stay with her before cutting to the beans. Our second example starts at the grinder. Give her eyes a moment to find it. This is the shot she is looking toward. First try. We cut before the look develops. Same two pieces of footage. This time, stay with her for four more seconds. Try the second version again, without me talking over the cut. Now the object has a reason to be in the next shot."
+  },
+  "pitch-clock": {
+    "category": "Founder pitch",
+    "credits": [
+      {
+        "text": "Final Frame live studio capture, square export and Kokoro narration."
+      },
+      {
+        "source": "https://www.pexels.com/video/27927248/",
+        "text": "Workshop footage by AP Vibes on Pexels."
+      }
+    ],
+    "revision": "d9ccc8788b6a",
+    "seconds": 60,
+    "transcript": "Here is the problem. A customer likes the sample but wants a square version with a different opening line. We used to start a second project. I have the original project open. The revised opening reads, A bowl made by hand. I choose Square and export. Check the opening on the actual file. The new title sits inside the frame. The approved workshop sequence follows it. Now we keep the approved take, change the first shot, and export the new frame. One decision changes. The rest of the work survives. Here is the rest of that same export. The frame stays square as the scenes change. This is the workshop footage behind the pitch. One revised opening. One file ready to send."
+  },
+  "room-tone": {
+    "category": "Documentary",
+    "credits": [
+      {
+        "text": "Final Frame sound design and waveform animation. The fan and vent were synthesized for this listening exercise. Speech by Kokoro."
+      }
+    ],
+    "revision": "ef51fdf3ede7",
+    "seconds": 60,
+    "transcript": "Two parts of the same interview were recorded in different rooms. You can hear the edit, even with your eyes shut. The first room has a low fan. Here it is on its own. In the second room, the air vent has a much brighter hiss. Listen. Here is the hard cut. Listen between the two sentences. We opened before sunrise. The street was still quiet. Now keep the first room underneath the entire edit. Same words, same timing. We opened before sunrise. The street was still quiet. This time the fan stays under the pause. Your ear can follow the sentence across the cut. Here are the two backgrounds alone. First the hard switch. Then the continuous room."
+  }
+}

@@ -1,0 +1,27 @@
+{
+  "audiovisualReview": {
+    "slug": "pitch-clock",
+    "sha256": "d9ccc8788b6a4a3aad97ccee0389500b083d762b39e8fcb3085f08eb626bc3e8",
+    "model": "google/gemini-3.8-flash",
+    "receipt": "gen-1796856106-LMH2XHFY9u2q8Iqu4cyY",
+    "cost": 0.007301745,
+    "observations": [
+      "00:01 - Presenter introduces client brief requesting a square aspect ratio and new title.",
+      "00:15 - Screen capture demonstrates changing the title to 'A bowl made by hand' and format to 1:1 square.",
+      "00:44 - Playback showcases the exported square project scenes followed by b-roll pottery footage."
+    ],
+    "audio": "Heard female presenter state 'Here is the problem...' and male narrator state 'The revised opening reads, a bowl made by hand' and 'This is the workshop footage...'",
+    "defects": [],
+    "verdict": "PASS"
+  },
+  "playback": {
+    "id": "pitch-clock",
+    "sha256": "d9ccc8788b6a4a3aad97ccee0389500b083d762b39e8fcb3085f08eb626bc3e8",
+    "duration": 60,
+    "audioBytes": 599337,
+    "frames": 1440,
+    "cues": 11,
+    "end": 60,
+    "muted": false
+  }
+}

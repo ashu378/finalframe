@@ -2,6 +2,7 @@
 import Link from 'next/link';
 import { useState } from 'react';
 import styles from './performances.module.css';
+import remasters from '../../../scripts/performances/remasters/catalog.json';
 import { FormatExport } from './format-export';
 
 type Film = {
@@ -11,6 +12,22 @@ type Film = {
     script: string;
     credit?: { text: string; source: string; license?: string };
 };
+
+type Remaster = {
+    seconds: number;
+    revision: string;
+    category: string;
+    transcript: string;
+    credits: Array<{ text: string; source?: string }>;
+};
+const revised = remasters as Record<string, Remaster>;
+function asset(id: string, kind: 'films' | 'posters' | 'captions' | 'thumbnails') {
+    const extension = kind === 'films' ? 'mp4' : kind === 'captions' ? 'vtt' : 'jpg';
+    const cut = revised[id];
+    return cut
+        ? `/performances/remasters/${id}/${cut.revision}/${kind}.${extension}`
+        : `/performances/${kind}/${id}.${extension}`;
+}
 
 export function PerformanceGallery({
     films,
@@ -23,8 +40,9 @@ export function PerformanceGallery({
         films.find((film) => film.id === initialId) ?? films[0],
     );
     const [query, setQuery] = useState('');
+    const cut = revised[active.id];
     const matches = films.filter((film) =>
-        (film.title + ' ' + film.category)
+        (film.title + ' ' + (revised[film.id]?.category ?? film.category))
             .toLowerCase()
             .includes(query.trim().toLowerCase()),
     );
@@ -44,7 +62,7 @@ export function PerformanceGallery({
                 </Link>
             </nav>
             <header>
-                <h1>Animated portraits</h1>
+                <h1>Film gallery</h1>
                 <p>
                     {films.length} {films.length === 1 ? 'film' : 'films'} ·
                     Fictional cast · Sound on
@@ -60,23 +78,23 @@ export function PerformanceGallery({
                     controls
                     playsInline
                     preload="metadata"
-                    poster={'/performances/posters/' + active.id + '.jpg'}
-                    src={'/performances/films/' + active.id + '.mp4'}
+                    poster={asset(active.id, 'posters')}
+                    src={asset(active.id, 'films')}
                     aria-label={active.title}
                 >
                     <track
                         kind="captions"
                         srcLang="en"
                         label="English"
-                        src={'/performances/captions/' + active.id + '.vtt'}
+                        src={asset(active.id, 'captions')}
                     />
                 </video>
                 <div className={styles.notes}>
-                    <p>{active.category} · 20 seconds</p>
+                    <p>{cut?.category ?? active.category} · {cut?.seconds ?? 20} seconds</p>
                     <h2>{active.title}</h2>
                     <a
                         download
-                        href={'/performances/films/' + active.id + '.mp4'}
+                        href={asset(active.id, 'films')}
                         className={styles.download}
                     >
                         Download film ↓
@@ -84,12 +102,21 @@ export function PerformanceGallery({
                     <FormatExport
                         key={active.id + '-format'}
                         slug={active.id}
+                        sourceUrl={asset(active.id, 'films')}
                     />
                     <details key={active.id}>
                         <summary>Read the dialogue</summary>
-                        <p>{active.script}</p>
+                        <p>{cut?.transcript ?? active.script}</p>
                     </details>
-                    {active.credit && (
+                    {cut && cut.credits.length > 0 && (
+                        <details key={active.id + '-remaster-credits'}>
+                            <summary>Production credits</summary>
+                            {cut.credits.map((credit) => (
+                                <p key={credit.text}>{credit.source ? <a href={credit.source}>{credit.text}</a> : credit.text}</p>
+                            ))}
+                        </details>
+                    )}
+                    {!cut && active.credit && (
                         <details key={active.id + '-credits'}>
                             <summary>Footage credit</summary>
                             <p>
@@ -133,7 +160,7 @@ export function PerformanceGallery({
                         >
                             <img
                                 src={
-                                    '/performances/thumbnails/' + film.id + '.jpg'
+                                    asset(film.id, 'thumbnails')
                                 }
                                 alt=""
                                 loading="lazy"
@@ -142,7 +169,7 @@ export function PerformanceGallery({
                             />
                             <span>
                                 <strong>{film.title}</strong>
-                                <small>{film.category}</small>
+                                <small>{revised[film.id]?.category ?? film.category}</small>
                             </span>
                         </button>
                     ))}
@@ -152,7 +179,7 @@ export function PerformanceGallery({
             <footer>
                 {films.length === 30 && (
                     <a href="https://github.com/ashu378/finalframe/releases/download/speaking-films-v1/Final-Frame-30-speaking-films.zip">
-                        Download all 30 films
+                        Download the original 30-film collection
                     </a>
                 )}
                 <Link href="/studio/launch">Watch the Final Frame launch film</Link>
