@@ -19,15 +19,14 @@ const RUNWAY_API_KEY = process.env.RUNWAY_API_KEY;
 
 /**
  * Model mapping — INTERNAL ONLY
- * Veo models are accessed through Runway API.
  * This mapping MUST NOT be exposed outside this adapter.
  * Reference: HARD CONSTRAINT DOCUMENT § 4
  */
 function getModelForProfile(profile: ExecutionProfile): string {
     const modelMap: Record<ExecutionProfile, string> = {
-        'FAST_SOCIAL': 'veo3.1_fast',
+        'FAST_SOCIAL': 'gen4_turbo',
         'COMMERCIAL': 'gen4_turbo',
-        'CINEMATIC': 'veo3.1',
+        'CINEMATIC': 'gen4.5',
         'PREMIUM': 'gen4.5',
     };
     return modelMap[profile];

@@ -1,6 +1,6 @@
 import type OpenAI from 'openai';
 import { assertCapabilityRequest } from '../ai/capabilities';
-import { getFallbackModelsForCapability, getModelForCapability, isCatalogSelectionModel, REVIEWED_OPERATION_CONTRACTS, type AICapability } from '../ai/model-registry';
+import { videoModelEnabled, getFallbackModelsForCapability, getModelForCapability, isCatalogSelectionModel, REVIEWED_OPERATION_CONTRACTS, type AICapability } from '../ai/model-registry';
 import { discoverOpenRouterVideoModels, selectOpenRouterModel } from '../ai/model-discovery';
 import {
     AICapabilityError,
@@ -780,6 +780,10 @@ export async function generateImage(input: ImageGenerationRequest, options: Open
     throw lastError || new AICapabilityError({ code: 'PROVIDER_ERROR', message: 'OpenRouter image generation failed.', provider: 'openrouter', capability: 'IMAGE_GENERATION', retryable: false });
 }
 
+function assertEnabledVideoModel(model: string) {
+    if (!videoModelEnabled(model)) throw new AICapabilityError({ code: 'UNSUPPORTED_CAPABILITY', message: 'This video model is disabled for new generations. Refresh the video route.', provider: 'openrouter', capability: 'VIDEO_GENERATION', model, retryable: false });
+}
+
 export function buildVideoGenerationRequest(input: VideoGenerationRequest, options: { allowDiscoveredModel?: boolean } = {}): Record<string, unknown> {
     if (!input.model?.trim() || !input.prompt?.trim()) throw new AICapabilityError({ code: 'INVALID_REQUEST', message: 'Video model and prompt are required.', provider: 'openrouter', capability: 'VIDEO_GENERATION', retryable: false });
     if (input.duration !== undefined && (!Number.isInteger(input.duration) || input.duration < 1)) throw new AICapabilityError({ code: 'INVALID_REQUEST', message: 'Video duration must be a positive integer.', provider: 'openrouter', retryable: false });
@@ -841,8 +845,10 @@ export function buildVideoGenerationRequest(input: VideoGenerationRequest, optio
 export async function generateVideo(input: VideoGenerationRequest, options: OpenRouterTransportOptions = {}) {
     if (!options.mock && !options.beforeMediaSubmit) throw new AICapabilityError({ code: 'INVALID_REQUEST', message: 'Paid media requires a reserved durable job.', provider: 'openrouter', retryable: false });
     if (!input.prompt?.trim()) throw new AICapabilityError({ code: 'INVALID_REQUEST', message: 'Video prompt is required.', provider: 'openrouter', capability: 'VIDEO_GENERATION', retryable: false });
+    if (input.model) assertEnabledVideoModel(input.model);
     const resolved = await resolveCatalogModel('VIDEO_GENERATION', input.model, 'video', options);
     const model = resolved.id;
+    assertEnabledVideoModel(model);
     const body = buildVideoGenerationRequest({ ...input, model }, { allowDiscoveredModel: resolved.discovered });
     const diagnosticControls = { duration: body.duration, aspectRatio: body.aspect_ratio, resolution: body.resolution,
         generateAudio: body.generate_audio, continuation: Boolean(body.previous_job_id),
