@@ -85,6 +85,17 @@
     "seconds": 60,
     "transcript": "A flat white with no coffee. Decaf? No coffee at all. Then what am I making? Warm milk. I just didn't want the children's menu. Table seven. One very grown -up warm milk. Okay."
   },
+  "offcut": {
+    "category": "Sustainability story",
+    "credits": [
+      {
+        "text": "Two fictional ceramics makers, their demos and direct sound generated with Alibaba HappyWan. Edit and additional Kokoro narration by Final Frame."
+      }
+    ],
+    "revision": "dabef2539566",
+    "seconds": 60,
+    "transcript": "Too small for the handle. Last year, that would have gone straight into the reclaim bucket. But the brush keeps rolling off this bench. Eli makes the handles here. He rolls the spare clay into a pad and leaves it for June, who glazes the pots. June tries the groove against the actual brush before she lets the clay dry. Just enough of a groove to stop it rolling. The smallest piece on the bench has a job tomorrow."
+  },
   "one-hand": {
     "category": "Product demonstration",
     "credits": [
@@ -197,7 +208,7 @@
         "text": "Coffee weighing by Tim Douglas on Pexels."
       }
     ],
-    "revision": "65787a99396e",
+    "revision": "2bc4a2a0b172",
     "seconds": 60,
     "transcript": "One bag, two grind settings. Our barista prepares both samples for a blind tasting. The first dose uses the usual grind. This is cup A. For cup B, the barista repeats the dose with a finer grind. Now the barista steps aside. The taster gets two cups and a notebook. A is brighter, B has more body. For this recipe, I would keep the finer grind."
   },
@@ -211,5 +222,16 @@
     "revision": "84773c9db98d",
     "seconds": 60,
     "transcript": "Where is the window? You can read its position in the shadow beside the nose. Take the first position as your reference. Look at how light wraps around the two cheeks. Now let the subject turn. The camera stays in place so you can actually compare the change. Pause on the second angle. The near cheek and the far cheek no longer receive the same light. Put the two moments side by side. Look at the eyes, the bridge of the nose and then the cheek farthest from the window. A single light can give you both looks. Mark the chair position before changing the setup."
+  },
+  "witness": {
+    "category": "Short drama",
+    "credits": [
+      {
+        "text": "Fictional cast, performances and location audio generated with Alibaba HappyWan. Edited by Final Frame."
+      }
+    ],
+    "revision": "23b4f0692d75",
+    "seconds": 60,
+    "transcript": "They asked what I saw from my window seat, I told them I saw the handle on my red case disappear past the last post. I wasn't on that train. I know the next one leaves in nine minutes"
   }
 }

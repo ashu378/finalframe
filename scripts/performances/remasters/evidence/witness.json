@@ -1,0 +1,57 @@
+{
+  "audiovisualReview": {
+    "slug": "witness",
+    "sha256": "23b4f0692d7502a4f738766474ce8d3988278465f8cedcdb8ef5da7896169b25",
+    "model": "google/gemini-3.8-flash",
+    "receipt": "gen-1796858728-XCh7MaSB51uAehIKb15D",
+    "cost": 0.0107684775,
+    "observations": [
+      "00:02 - Man in period overcoat watches vintage carriage with red luggage depart outside cafe window to solemn strings.",
+      "00:30 - Modern commuter train speeds past the platform; waitress places a ticket beside his coffee cup.",
+      "00:47 - Waitress informs him the next train departs in nine minutes; he pockets the ticket and stands urgently."
+    ],
+    "audio": "Heard dialogue: 'They asked what I saw from my window seat... I wasn't on that train.' / 'I know. The next one leaves in nine minutes.' Background features synchronized train engine rumbles and atmospheric score.",
+    "defects": [
+      "00:30 - Anachronistic juxtaposition of vintage heritage coach and modern diesel train outside the window.",
+      "00:35 - Fine print on passenger ticket insert is soft and partially illegible."
+    ],
+    "verdict": "PASS"
+  },
+  "playback": {
+    "id": "witness",
+    "sha256": "23b4f0692d7502a4f738766474ce8d3988278465f8cedcdb8ef5da7896169b25",
+    "captionSha256": "53ecb377287d1380b1c36ba27e3bbb0c68dc0fb8302f19a0b225e6f9a0b94a3c",
+    "duration": 60,
+    "audioBytes": 1205505,
+    "frames": 1440,
+    "cues": 5,
+    "end": 60,
+    "muted": false
+  },
+  "audioOutput": {
+    "id": "witness",
+    "sha256": "23b4f0692d7502a4f738766474ce8d3988278465f8cedcdb8ef5da7896169b25",
+    "duration": 60,
+    "end": 60,
+    "muted": false,
+    "outputGain": 0.035,
+    "audioContext": "running",
+    "audioBytes": 1205505,
+    "frames": 1440,
+    "samples": 600,
+    "peakPerFiveSeconds": [
+      0.3127340078353882,
+      0.22869035601615906,
+      0.5450705289840698,
+      0.548751950263977,
+      0.35860711336135864,
+      0.2384181171655655,
+      0.17729642987251282,
+      0.05542190372943878,
+      0.353981077671051,
+      0.4604220390319824,
+      0.17283785343170166,
+      0.1804513931274414
+    ]
+  }
+}
