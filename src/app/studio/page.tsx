@@ -1,6 +1,4 @@
-import { redirect } from 'next/navigation';
 import { PerformanceGallery } from './performance-gallery';
-import legacyFilms from './published.json';
 import performances from './performances.json';
 import pendingReview from '../../../scripts/performances/remasters/review-queue.json';
 import revised from '../../../scripts/performances/remasters/catalog.json';
@@ -17,8 +15,6 @@ export default async function Page({
     searchParams: Promise<{ film?: string }>;
 }) {
     const { film } = await searchParams;
-    if (film && legacyFilms.includes(film))
-        redirect('/studio/photo-editor?film=' + encodeURIComponent(film));
     const publicFilms = performances.filter((item) =>
         !pendingReview.includes(item.id) || Object.prototype.hasOwnProperty.call(revised, item.id),
     );

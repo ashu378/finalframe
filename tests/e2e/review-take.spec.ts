@@ -6,7 +6,7 @@ test('replays a shot and captures its displayed frame at the original resolution
 }) => {
     await page.goto('/studio/review-take');
     const pathToFilm = path.resolve(
-        'public/performances/films/coffee-direct-address.mp4',
+        'public/performances/remasters/late-order/305e226d4594/films.mp4',
     );
     await page.locator('input[type=file]').setInputFiles(pathToFilm);
     const player = page.locator('video');
@@ -38,7 +38,7 @@ test('replays a shot and captures its displayed frame at the original resolution
     });
     await expect(frame).toHaveAttribute(
         'download',
-        /coffee-direct-address-6\.\d{3}s\.png/,
+        /films-6\.\d{3}s\.png/,
     );
     expect(
         await frame.evaluate(async (link: HTMLAnchorElement) => {
@@ -47,11 +47,11 @@ test('replays a shot and captures its displayed frame at the original resolution
             );
             return [image.width, image.height];
         }),
-    ).toEqual([640, 384]);
+    ).toEqual([960, 540]);
     await page
         .locator('input[type=file]')
         .setInputFiles(
-            path.resolve('public/performances/films/coffee-tasting.mp4'),
+            path.resolve('public/performances/remasters/late-order/305e226d4594/films.mp4'),
         );
     await expect(halfSpeed).toHaveAttribute('aria-pressed', 'false');
     await expect(frame).toHaveCount(0);

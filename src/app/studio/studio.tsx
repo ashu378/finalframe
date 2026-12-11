@@ -8,7 +8,6 @@ import {
     type FilmFormat,
 } from '@/lib/short-films/catalog';
 import styles from './studio.module.css';
-import published from './published.json';
 import { PhotoPicker, type StockPhoto } from './photo-picker';
 
 export function FilmStudio() {
@@ -26,8 +25,6 @@ export function FilmStudio() {
         [url, setUrl] = useState('');
     const controller = useRef<AbortController | null>(null),
         [canShare, setCanShare] = useState(false);
-    const available = (published as string[]).includes(film.id),
-        finished = available ? '/studio/films/' + film.id + '.mp4' : '';
     useEffect(() => {
         const initial = films.find(
             (f) => f.id === new URLSearchParams(location.search).get('film'),
@@ -134,14 +131,14 @@ export function FilmStudio() {
             </header>
             <div className={styles.workbench}>
                 <section className={styles.stage} aria-label="Film preview">
-                    {url || finished ? (
+                    {url ? (
                         <video
-                            key={url || finished}
+                            key={url}
                             controls
                             playsInline
                             preload="metadata"
                             poster={film.poster}
-                            src={url || finished}
+                            src={url}
                         />
                     ) : (
                         <img src={film.poster} alt={film.title + ' artwork'} />
@@ -276,10 +273,10 @@ export function FilmStudio() {
                     <p role="status" aria-live="polite">
                         {status}
                     </p>
-                    {(url || finished) && (
+                    {(url) && (
                         <div className={styles.actions}>
                             <a
-                                href={url || finished}
+                                href={url}
                                 download={result?.name || film.id + '.mp4'}
                             >
                                 {url ? 'Download your MP4' : 'Download example'}
@@ -325,8 +322,8 @@ export function FilmStudio() {
                     </div>
                 </section>
             )}
-            <section aria-label="Film library">
-                <h2>Choose a film</h2>
+            <section aria-label="Template library">
+                <h2>Choose a template</h2>
                 <div className={styles.library}>
                     {films.map((f) => (
                         <button
