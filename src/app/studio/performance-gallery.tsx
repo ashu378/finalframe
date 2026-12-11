@@ -65,7 +65,7 @@ export function PerformanceGallery({
                 <h1>Film gallery</h1>
                 <p>
                     {films.length} {films.length === 1 ? 'film' : 'films'} ·
-                    Fictional cast · Sound on
+                    Sound on
                 </p>
             </header>
             <section
@@ -105,7 +105,7 @@ export function PerformanceGallery({
                         sourceUrl={asset(active.id, 'films')}
                     />
                     <details key={active.id}>
-                        <summary>Read the dialogue</summary>
+                        <summary>Transcript and sound</summary>
                         <p>{cut?.transcript ?? active.script}</p>
                     </details>
                     {cut && cut.credits.length > 0 && (
@@ -177,12 +177,6 @@ export function PerformanceGallery({
                 {matches.length === 0 && <p>No films match this search.</p>}
             </section>
             <footer>
-                {films.length === 30 && (
-                    <a href="https://github.com/ashu378/finalframe/releases/download/speaking-films-v1/Final-Frame-30-speaking-films.zip">
-                        Download the original 30-film collection
-                    </a>
-                )}
-                <Link href="/studio/launch">Watch the Final Frame launch film</Link>
                 <Link href="/studio/review-take">Review your own video</Link>
                 <Link href="/studio/photo-editor">
                     Open the photo and graphics editor
