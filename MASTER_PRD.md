@@ -154,7 +154,7 @@ The following providers are **current runtime implementations** of the above cap
 These are configuration choices, not architectural constraints.
 
 - AI Brain: anthropic/claude-sonnet-4.5 (OpenRouter)
-- Image Engine: google/gemini-3-pro-image-preview (OpenRouter)
+- Image Engine: google/gemini-nano-banana-3 (OpenRouter)
 - Video Engine: RunwayML (Native Audio)
 - Validator Engine: google/gemini-3-pro-preview (OpenRouter)
 

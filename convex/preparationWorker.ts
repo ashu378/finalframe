@@ -3,6 +3,7 @@ import type { Id } from './_generated/dataModel';
 import type { FunctionReference } from 'convex/server';
 import { internal } from './_generated/api';
 import { generateImage, synthesizeSpeech, transcribeAudio, generateMusic, generateSoundEffect, extractUsageAndCost } from '../src/lib/adapters/openrouter-adapter';
+import { NANO_BANANA_3 } from '../src/lib/ai/model-registry';
 import { quotePreparation, assertReferenceVoiceQuote, type PreparationKind } from '../src/lib/ai/preparation';
 import { object } from './generationWorkerContracts';
 import {MUSIC_LIMITS,sameMusicQuote,musicQcError,assertMusicOutputProbe} from '../src/lib/ai/music';
@@ -39,7 +40,7 @@ export async function runPreparation(ctx: ActionCtx, input: any, lease: { jobId:
   if (request.clone === true && JSON.stringify(assertReferenceVoiceQuote(quote.referenceVoiceQuote)) !== JSON.stringify(assertReferenceVoiceQuote(object(request.quote).referenceVoiceQuote))) throw new Error('Reference voice endpoint certificate changed.');
   const options = { maxRetries: 0, fallbackModels: [], allowDiscoveredModel: true, idempotencyKey: job.idempotencyKey, maxResponseBytes: 15 * 1024 * 1024, beforeMediaSubmit: () => beforeSubmit(quote) };
   if (kind === 'CHARACTER_REFERENCE') {
-    await generateImage({ model: job.model, prompt: String(request.text), resolution: '1K', n: 1, ...(request.imageRequest?{aspectRatio:'1:1',inputReferences:input.references.filter((entry:any)=>entry.kind==='image').map((entry:any)=>({url:entry.url}))}:{outputFormat:'png' as const}) }, {...options,timeoutMs:IMAGE_RESPONSE_LIMITS.timeoutMs,imageDeadlineAt:Number(job.leaseExpiresAt)-15_000,
+    await generateImage({ model: job.model, prompt: String(request.text), resolution: '1K', n: 1, ...(request.imageRequest?{aspectRatio:'1:1',inputReferences:input.references.filter((entry:any)=>entry.kind==='image').map((entry:any)=>({url:entry.url}))} : job.model === NANO_BANANA_3 ? {aspectRatio:'1:1'} : {outputFormat:'png' as const}) }, {...options,timeoutMs:IMAGE_RESPONSE_LIMITS.timeoutMs,imageDeadlineAt:Number(job.leaseExpiresAt)-15_000,
       onImageReceipt:(providerRequestId,kind)=>ctx.runMutation(jobs.recordImageReceipt,{...lease,providerRequestId,kind}),
       onImageCompleted:async(body,providerRequestId,actualModel)=>{const {bytes,contentType}=decodePreparedImage(body);const storageId=await ctx.storage.store(new Blob([Uint8Array.from(bytes).buffer],{type:contentType}));const normalized=extractUsageAndCost(body);await ctx.runMutation(jobs.recordImageOutput,{...lease,storageId,contentType,actualModel:actualModel!,...(providerRequestId?{providerRequestId}:{}),...(normalized.costUsd!==undefined&&normalized.costUsd>=0?{providerCostUsd:normalized.costUsd}:{}),...(normalized.usage?{usage:normalized.usage}:{})});}
     });
