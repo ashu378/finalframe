@@ -149,6 +149,10 @@ function isUnsafeAutoModel(value: string): boolean {
     return value === 'auto' || value === 'openrouter/auto' || value === 'openrouter/auto-beta';
 }
 
+export const NANO_BANANA_3 = 'google/gemini-nano-banana-3';
+const mainImageModel = configuredModel('OPENROUTER_IMAGE_MODEL', NANO_BANANA_3);
+const imageFallbacks = configuredFallbacks('OPENROUTER_IMAGE_FALLBACK_MODELS', ['openai/gpt-image-2.6-sunburst', 'openai/gpt-image-2.6-flare', 'openai/gpt-image-2']);
+
 /**
  * Capability model registry. Keep all model IDs, including fallback IDs,
  * inside this module.
@@ -164,13 +168,13 @@ export const MODEL_REGISTRY: Record<CapabilityId, AIModelConfig> = {
         fallbackIds: configuredFallbacks('OPENROUTER_AI_BRAIN_FALLBACK_MODELS', ['openai/gpt-6.2-astra', 'google/gemini-3.8-flash']),
     },
     IMAGE_ENGINE: {
-        id: configuredModel('OPENROUTER_IMAGE_MODEL', 'openai/gpt-image-2.6-sunburst'),
+        id: mainImageModel,
         provider: 'openrouter',
         capability: 'IMAGE_ENGINE',
-        contextWindow: 400000,
+        contextWindow: 131072,
         description: 'Image understanding and image-generation routing',
         costTier: 'standard', inputModalities: ['text', 'image'], outputModalities: ['image', 'text'],
-        fallbackIds: configuredFallbacks('OPENROUTER_IMAGE_FALLBACK_MODELS', ['openai/gpt-image-2.6-flare', 'openai/gpt-image-2']),
+        fallbackIds: imageFallbacks,
         selectFromCatalog: false,
     },
     VIDEO_ENGINE: {
@@ -236,13 +240,13 @@ export const MODEL_REGISTRY: Record<CapabilityId, AIModelConfig> = {
         fallbackIds: configuredFallbacks('OPENROUTER_VALIDATION_FALLBACK_MODELS', ['google/gemini-3.8-flash']),
     },
     IMAGE_GENERATION: {
-        id: configuredModel('OPENROUTER_IMAGE_MODEL', 'openai/gpt-image-2.6-sunburst'),
+        id: mainImageModel,
         provider: 'openrouter',
         capability: 'IMAGE_GENERATION',
-        contextWindow: 400000,
+        contextWindow: 131072,
         description: 'Image generation',
         costTier: 'standard', inputModalities: ['text', 'image'], outputModalities: ['image'],
-        fallbackIds: configuredFallbacks('OPENROUTER_IMAGE_FALLBACK_MODELS', ['openai/gpt-image-2.6-flare', 'openai/gpt-image-2']),
+        fallbackIds: imageFallbacks,
         selectFromCatalog: false,
     },
     VIDEO_GENERATION: {
@@ -352,16 +356,17 @@ export function isRegisteredModelId(model: string): boolean {
 /** Production preparation uses conservative, documented billing units. Model
  * overrides remain central; unsupported model/unit combinations fail closed. */
 export const REVIEWED_STORYBOARD_IMAGE_MODELS: Readonly<Record<string, { maxReferences: number }>> = {
+    [NANO_BANANA_3]: { maxReferences: 4 },
     'qwen/qwen-image-2.1-pro': { maxReferences: 4 },
     'qwen/qwen-image-3-pro': { maxReferences: 3 },
 };
-const storyboardImageModel = configuredModel('OPENROUTER_STORYBOARD_IMAGE_MODEL', 'qwen/qwen-image-3-pro');
+const storyboardImageModel = configuredModel('OPENROUTER_STORYBOARD_IMAGE_MODEL', NANO_BANANA_3);
 
 export const PREPARATION_MODELS = {
     sfx:{id:configuredModel('OPENROUTER_SFX_MODEL','bytedance-seed/seed-audio-1-0'),capability:'SFX_GENERATION' as const,billing:'REVIEWED_ORIGINAL_AUDIO_SECONDS' as const,certifiedModel:'bytedance-seed/seed-audio-1-0'},
     music:{id:configuredModel('OPENROUTER_MUSIC_MODEL','google/lyria-3-clip-preview'),capability:'MUSIC_GENERATION' as const,billing:'REVIEWED_FIXED_SONG' as const,certifiedModel:'google/lyria-3-clip-preview'},
     storyboard: { id: storyboardImageModel, capability: 'IMAGE_GENERATION' as const, billing: 'REVIEWED_IMAGE_REFERENCE_SKUS' as const, certifiedModel: Object.prototype.hasOwnProperty.call(REVIEWED_STORYBOARD_IMAGE_MODELS, storyboardImageModel) ? storyboardImageModel : 'qwen/qwen-image-3-pro' },
-    image: { id: configuredModel('OPENROUTER_REFERENCE_IMAGE_MODEL', 'sourceful/riverflow-v2.6-pro'), capability: 'IMAGE_GENERATION' as const, billing: 'ENDPOINT_IMAGE_SKUS' as const },
+    image: { id: configuredModel('OPENROUTER_REFERENCE_IMAGE_MODEL', NANO_BANANA_3), capability: 'IMAGE_GENERATION' as const, billing: 'ENDPOINT_IMAGE_SKUS' as const },
     narration: { id: configuredModel('OPENROUTER_NARRATION_MODEL', 'mistralai/voxtral-mini-tts-3-0'), capability: 'TEXT_TO_SPEECH' as const, billing: 'CHARACTER' as const, certifiedModel: 'mistralai/voxtral-mini-tts-3-0' },
     referenceVoice: { id: configuredModel('OPENROUTER_REFERENCE_VOICE_MODEL', 'bytedance-seed/seed-audio-1-0'), capability: 'TEXT_TO_SPEECH' as const, billing: 'OUTPUT_SECONDS' as const, certifiedModel: 'bytedance-seed/seed-audio-1-0', maxOutputSeconds: 120 },
     transcription: { id: configuredModel('OPENROUTER_PREPARATION_STT_MODEL', 'mistralai/voxtral-mini-transcribe-3-0'), capability: 'TRANSCRIPTION' as const, billing: 'INPUT_SECONDS' as const, certifiedModel: 'mistralai/voxtral-mini-transcribe-3-0' },

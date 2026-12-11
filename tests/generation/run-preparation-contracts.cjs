@@ -1,3 +1,4 @@
+process.env.OPENROUTER_REFERENCE_IMAGE_MODEL='sourceful/riverflow-v2.6-pro'; // Fixed-price endpoint fixtures.
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const os = require('node:os');

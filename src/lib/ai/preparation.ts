@@ -1,7 +1,7 @@
 import { certifyStoryboardImageQuote, type StoryboardImageQuote } from './storyboard-image';
 import {quoteSfx,validateSfxPrompt,type SfxQuoteCertificate} from './sfx';
 import {quoteMusic,type MusicQuoteCertificate} from './music';
-import { PREPARATION_MODELS, REVIEWED_OPERATION_CONTRACTS } from './model-registry';
+import { NANO_BANANA_3, PREPARATION_MODELS, REVIEWED_OPERATION_CONTRACTS } from './model-registry';
 import { TRANSCRIPT_SEGMENT_REQUEST } from './transcription';
 
 export type PreparationKind = 'CHARACTER_REFERENCE' | 'NARRATION' | 'VOICE_PREVIEW' | 'TRANSCRIPT' | 'MUSIC' | 'SFX';
@@ -55,7 +55,17 @@ export async function quotePreparation(input: { kind: PreparationKind; text?: st
   const catalog = image ? payload : row(payload.data);
   if (catalog.id !== config.id || !Array.isArray(catalog.endpoints) || !catalog.endpoints.length) throw new Error('Preparation model is unavailable.');
   const endpoints = catalog.endpoints.map(row);
-  if (input.imageRequest) { const certificate=certifyStoryboardImageQuote(catalog,input.imageRequest.sourceAssetIds.length); return {model:config.id,capability:config.capability,estimatedProviderCostUsd:certificate.maximumProviderCostUsd,checkedAt:Date.now(),billing:config.billing,storyboardImageQuote:certificate}; }
+  if (image && (input.imageRequest || config.id === NANO_BANANA_3)) {
+    let tokenCatalog: unknown;
+    if (config.id === NANO_BANANA_3) {
+      const rates = await fetcher(`https://openrouter.ai/api/v1/models/${config.id}/endpoints`, { signal: AbortSignal.timeout(15_000) });
+      if (!rates.ok) throw new Error('Image token pricing unavailable.');
+      tokenCatalog = row(await rates.json()).data;
+    }
+    const certificate = certifyStoryboardImageQuote(catalog, input.imageRequest?.sourceAssetIds.length ?? 0, tokenCatalog);
+    return {model:config.id, capability:config.capability, estimatedProviderCostUsd:certificate.maximumProviderCostUsd,
+      checkedAt:Date.now(), billing:config.billing, ...(input.imageRequest ? {storyboardImageQuote:certificate} : {})};
+  }
   if (!image && !input.clone && endpoints.some((endpoint: Record<string, any>) => Number(row(endpoint.pricing).completion || 0) !== 0)) throw new Error('Preparation output billing needs a new review.');
   let usd: number; let referenceVoiceQuote: ReferenceVoiceQuoteCertificate | undefined; let billableInputSeconds: number | undefined;
   if (image) {

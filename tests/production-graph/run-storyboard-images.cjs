@@ -1,3 +1,4 @@
+process.env.OPENROUTER_STORYBOARD_IMAGE_MODEL='qwen/qwen-image-3-pro'; // Fixed-price legacy endpoint fixtures.
 const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path'),Module=require('node:module'),ts=require('typescript');
 const {fixture,load}=require('../recipes/backend-fixture.cjs');
 const registry=load('src/lib/ai/model-registry.ts'),pricing=load('src/lib/ai/storyboard-image.ts');
@@ -12,6 +13,18 @@ const confirm=(ctx,quote)=>ctx.call('storyboardImages','confirm',{estimateId:quo
 async function test(name,fn){await fn();checks++;console.log('PASS '+name);}
 function workerWithCapturedAdapter(){const filename=path.resolve(__dirname,'../../convex/preparationWorker.ts'),m=new Module(filename,module);m.filename=filename;m.paths=Module._nodeModulePaths(path.dirname(filename));m.require=name=>{if(name==='../src/lib/adapters/openrouter-adapter')return{generateImage:async(input,options)=>{m.captured=input;await options.beforeMediaSubmit();providerPosts++;throw Error('CAPTURED_NO_NETWORK');}};if(name==='./_generated/api')return{internal:new Proxy({},{get:(_,module)=>new Proxy({},{get:(_,fn)=>`${String(module)}.${String(fn)}`})})};if(name.startsWith('.'))return load(path.relative(path.resolve(__dirname,'../..'),path.resolve(path.dirname(filename),name+'.ts')));return require(name);};m._compile(ts.transpileModule(fs.readFileSync(filename,'utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText,filename);return m;}
 (async()=>{
+ await test('Nano Banana 3 reserves input, reasoning and image tokens and requires matching live endpoint tariffs',async()=>{
+  const model=registry.NANO_BANANA_3, tag='google-ai-studio';
+  const route={id:model,endpoints:[{...catalog.endpoints[0],provider_tag:tag,pricing:[{billable:'output_image',unit:'token',cost_usd:.00003}]}]};
+  const endpoint={model_id:model,tag,context_length:131072,max_completion_tokens:65536,pricing:{prompt:'0.0000015',completion:'0.0000075',image_output:'0.00003',discount:0}};
+  const textCatalog={id:model,endpoints:[endpoint]};
+  const quote=pricing.certifyStoryboardImageQuote(route,1,textCatalog);
+  assert(quote.maximumProviderCostUsd>=1120*.00003+131072*.0000015+65536*.0000075);
+  for(const patch of [e=>e.pricing.completion='.01',e=>e.pricing.request='.1',e=>e.tag='unknown',e=>delete e.max_completion_tokens]){
+    const drift=structuredClone(textCatalog);patch(drift.endpoints[0]);assert.throws(()=>pricing.certifyStoryboardImageQuote(route,1,drift));
+  }
+  assert.throws(()=>pricing.certifyStoryboardImageQuote(route,1));
+ });
  await test('actual central catalog certificate validates inputs, controls, endpoint fingerprints and every billing unit',async()=>{
   const certificate=pricing.certifyStoryboardImageQuote(catalog,1);assert.equal(certificate.model,catalog.id);assert.equal(certificate.baseProviderUsd,.043000000000000003);assert.equal(certificate.maximumProviderCostUsd,.055151);assert.equal(certificate.sourceCount,1);
   for(const change of[c=>delete c.endpoints[0].supported_parameters.n,c=>c.endpoints[0].supported_parameters.n.min=2,c=>c.endpoints[0].supported_parameters.n.max=0,c=>delete c.endpoints[0].supported_parameters.input_references,c=>c.endpoints[0].supported_parameters.input_references.max=0,c=>c.endpoints[0].supported_parameters.aspect_ratio.values=['16:9'],c=>c.endpoints[0].pricing.push({billable:'image_tokens',unit:'token',cost_usd:'.01'}),c=>delete c.endpoints[0].pricing[0].cost_usd,c=>c.id='other/model',c=>c.id='__proto__',c=>c.id='constructor',c=>c.endpoints[0].pricing[0].cost_usd=null,c=>c.endpoints[0].pricing[0].cost_usd='' ]){const changed=structuredClone(catalog);change(changed);assert.throws(()=>pricing.certifyStoryboardImageQuote(changed,1));}

@@ -28,7 +28,7 @@ const expected = {
   writer: 'openai/gpt-6.2-astra-pro', orchestrator: 'openai/gpt-6.2-astra-pro',
   validator: 'google/gemini-4-carbon', vision_qc: 'google/gemini-4-carbon',
   video_final: 'bytedance/seedance-2.5', video_preview: 'bytedance/seedance-2.0-mini',
-  image: 'openai/gpt-image-2.6-sunburst', tts: 'google/gemini-3.8-flash-tts',
+  image: 'google/gemini-nano-banana-3', tts: 'google/gemini-3.8-flash-tts',
   stt: 'openai/gpt-transcribe', music: 'google/lyria-3-clip-preview', sfx: 'bytedance-seed/seed-audio-1-0',
 };
 for (const [task, model] of Object.entries(expected)) {
@@ -45,7 +45,9 @@ assert.ok(active.getFallbackModelsForLogicalCapability('stt').includes('x-ai/gro
 assert.ok(!active.getRegisteredModelIds().includes('openai/sora-2-pro'));
 assert.equal(active.REVIEWED_OPERATION_CONTRACTS.suppliedAudioAvatar.modelId, 'heygen/avatar-iv');
 assert.equal(active.PREPARATION_MODELS.narration.id, 'mistralai/voxtral-mini-tts-3-0');
-assert.equal(active.PREPARATION_MODELS.storyboard.id, 'qwen/qwen-image-3-pro');
+assert.equal(active.PREPARATION_MODELS.storyboard.id, expected.image);
+assert.equal(active.PREPARATION_MODELS.image.id, expected.image);
+assert.ok(active.getFallbackModelsForLogicalCapability('image').includes('openai/gpt-image-2.6-sunburst'));
 
 const amended = registry({
   OPENROUTER_PLANNER_MODEL: 'test/approved-planner',

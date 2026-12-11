@@ -1,6 +1,6 @@
 import type OpenAI from 'openai';
 import { assertCapabilityRequest } from '../ai/capabilities';
-import { videoModelEnabled, getFallbackModelsForCapability, getModelForCapability, isCatalogSelectionModel, REVIEWED_OPERATION_CONTRACTS, type AICapability } from '../ai/model-registry';
+import { NANO_BANANA_3, videoModelEnabled, getFallbackModelsForCapability, getModelForCapability, isCatalogSelectionModel, REVIEWED_OPERATION_CONTRACTS, type AICapability } from '../ai/model-registry';
 import { discoverOpenRouterVideoModels, selectOpenRouterModel } from '../ai/model-discovery';
 import {
     AICapabilityError,
@@ -761,7 +761,7 @@ export async function generateImage(input: ImageGenerationRequest, options: Open
             if(options.signal?.aborted)controller.abort();else options.signal?.addEventListener('abort',abort,{once:true});
             let response: {body:ImageResponseBody;requestId?:string};
             try {
-                const init={method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({...imageRequestBody,stream:true})};
+                const init={method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({...imageRequestBody,stream:model !== NANO_BANANA_3})};
                 const http=await getFetch(options)(`${(options.baseUrl || BASE_URL).replace(/\/+$/, '')}/images`,{...init,headers:requestHeaders(options,init,'POST',stableRequestIdempotencyKey('/images','POST',init,options)),redirect:'error',signal:controller.signal});
                 if(!http.ok){const rejected=await rejectedVideoBody(http,controller.signal);const classified=classifyOpenRouterError(http.status,rejected.body);throw new AICapabilityError({code:classified.code,message:'Image request was not completed.',provider:'openrouter',capability:'IMAGE_GENERATION',model,status:http.status,retryable:false});}
                 response=await readImageResponse(http,{onImageReceipt:options.onImageReceipt,onImageCompleted:(body,id)=>options.onImageCompleted?.(body,id,body.model||model)??Promise.resolve()},options.maxResponseBytes?Math.ceil(options.maxResponseBytes*4/3)+65536:undefined);
