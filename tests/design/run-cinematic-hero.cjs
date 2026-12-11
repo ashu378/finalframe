@@ -16,7 +16,7 @@ let nodes=render();const videos=()=>flatten(tree).filter(n=>n.type==='video');co
 assert.equal(videos().length,0);assert.equal(buttons().length,4);
 buttons()[0].props.onClick();render();assert.equal(videos().length,1);assert.equal(videos()[0].props.muted,true);assert.equal(videos()[0].props.playsInline,true);
 buttons()[2].props.onClick();render();assert.equal(videos().length,0);assert.equal(buttons()[2].props['aria-pressed'],true);
-buttons()[0].props.onClick();render();assert.match(videos()[0].props.src,/comedy-hero.mp4/);
+buttons()[0].props.onClick();render();assert.match(videos()[0].props.src,/bird\.mp4/);
 videos()[0].props.onError();render();assert.equal(videos().length,0);
 buttons()[0].props.onClick();render();global.document.hidden=true;listeners.get('visibilitychange')();render();assert.equal(videos().length,0);
 global.document=previous;

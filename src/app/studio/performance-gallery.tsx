@@ -10,7 +10,8 @@ type Film = {
     title: string;
     category: string;
     script: string;
-    credit?: { text: string; source: string; license?: string };
+    seconds?: number;
+    credits?: Array<{ text: string; source?: string }>;
 };
 
 type Remaster = {
@@ -41,6 +42,7 @@ export function PerformanceGallery({
     );
     const [query, setQuery] = useState('');
     const cut = revised[active.id];
+    const credits = cut?.credits ?? active.credits ?? [];
     const matches = films.filter((film) =>
         (film.title + ' ' + (revised[film.id]?.category ?? film.category))
             .toLowerCase()
@@ -90,7 +92,7 @@ export function PerformanceGallery({
                     />
                 </video>
                 <div className={styles.notes}>
-                    <p>{cut?.category ?? active.category} · {cut?.seconds ?? 20} seconds</p>
+                    <p>{cut?.category ?? active.category} · {cut?.seconds ?? active.seconds} seconds</p>
                     <h2>{active.title}</h2>
                     <a
                         download
@@ -108,32 +110,12 @@ export function PerformanceGallery({
                         <summary>Transcript and sound</summary>
                         <p>{cut?.transcript ?? active.script}</p>
                     </details>
-                    {cut && cut.credits.length > 0 && (
+                    {credits.length > 0 && (
                         <details key={active.id + '-remaster-credits'}>
                             <summary>Production credits</summary>
-                            {cut.credits.map((credit) => (
+                            {credits.map((credit) => (
                                 <p key={credit.text}>{credit.source ? <a href={credit.source}>{credit.text}</a> : credit.text}</p>
                             ))}
-                        </details>
-                    )}
-                    {!cut && active.credit && (
-                        <details key={active.id + '-credits'}>
-                            <summary>Footage credit</summary>
-                            <p>
-                                {active.credit.text}{' '}
-                                <a href={active.credit.source}>
-                                    Original footage
-                                </a>
-                                {active.credit.license && (
-                                    <>
-                                        {' '}
-                                        ·{' '}
-                                        <a href={active.credit.license}>
-                                            License
-                                        </a>
-                                    </>
-                                )}
-                            </p>
                         </details>
                     )}
                 </div>

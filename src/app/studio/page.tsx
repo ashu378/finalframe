@@ -6,7 +6,7 @@ import revised from '../../../scripts/performances/remasters/catalog.json';
 export const metadata = {
     title: 'Film gallery · Final Frame',
     description:
-        'Watch short films, performances and production tutorials with sound, or animate a portrait with your own voice.',
+        'Watch the café comedy, short films, animations and product launches with sound.',
 };
 
 export default async function Page({

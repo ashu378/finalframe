@@ -6,9 +6,9 @@ import { ArrowRight, Pause, Play } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 
 const scenes = [
-  { id: 'cinema', name: 'Tell a bigger story', label: 'Films & series', note: 'One scene today. A whole world tomorrow.' },
-  { id: 'comedy', name: 'Make someone laugh', label: 'Animation & comedy', note: 'A familiar face. An unexpected punchline.' },
-  { id: 'ugc', name: 'Make it feel personal', label: 'Creator-style videos', note: 'A product, a person and a reason to watch.' },
+  { id: 'cinema', film: 'rain', name: 'Tell a bigger story', label: 'Films & series', note: 'One scene today. A whole world tomorrow.' },
+  { id: 'comedy', film: 'bird', name: 'Make someone laugh', label: 'Animation & comedy', note: 'A familiar face. An unexpected punchline.' },
+  { id: 'ugc', film: 'carry', name: 'Make it feel personal', label: 'Creator-style videos', note: 'A product, a person and a reason to watch.' },
 ];
 
 export function CinematicHero() {
@@ -24,7 +24,7 @@ export function CinematicHero() {
   return <section className="ff-cinema-hero" aria-label="Explore FinalFrame">
     <div className="ff-cinema-image" key={scene.id}>
       <Image src={`/showcase/${scene.id}-hero.webp`} alt={scene.name} fill priority sizes="100vw" className="object-cover" />
-      {playing && <video ref={video} src={`/showcase/${scene.id}-hero.mp4`} poster={`/showcase/${scene.id}-hero.webp`} autoPlay loop muted playsInline onError={() => setPlaying(false)} className="absolute inset-0 h-full w-full object-cover" aria-label={`${scene.label} silent sample`} />}
+      {playing && <video ref={video} src={`/performances/films/${scene.film}.mp4`} poster={`/showcase/${scene.id}-hero.webp`} autoPlay loop muted playsInline onError={() => setPlaying(false)} className="absolute inset-0 h-full w-full object-cover" aria-label={`${scene.label} silent sample`} />}
     </div>
     <div className="ff-cinema-shade" />
     <div className="ff-container relative z-10 flex min-h-[660px] flex-col justify-end pb-7 pt-16 sm:min-h-[720px] sm:pb-9">
@@ -33,7 +33,7 @@ export function CinematicHero() {
       <p className="mt-7 max-w-lg text-base leading-7 text-white/80 sm:text-lg">A funny short. A product launch. Your next episode. Turn a simple idea into scenes you can shape, edit and share.</p>
       <div className="mt-7 flex flex-wrap items-center gap-3"><Link href="/signup" className="ff-button-primary min-h-12 px-6">Start your story<ArrowRight className="size-4" /></Link><button type="button" onClick={() => setPlaying(value => !value)} className="ff-button min-h-12 border border-white/30 bg-black/30 text-white backdrop-blur-sm" aria-pressed={playing}>{playing ? <Pause className="size-4" /> : <Play className="size-4" />}{playing ? 'Pause sample' : 'Play sample'}</button></div>
       <div className="mt-12 grid grid-cols-3 gap-3 border-t border-white/25 pt-4 sm:mt-16 sm:gap-6" aria-label="Choose a sample">{scenes.map((item, index) => <button key={item.id} type="button" aria-pressed={selected === index} onClick={() => { setPlaying(false); setSelected(index); }} className={`ff-cinema-choice min-h-16 text-left ${selected === index ? 'is-selected' : ''}`}><span className="block text-xs text-white/60">0{index + 1}</span><span className="mt-1 block text-sm font-semibold sm:text-lg">{item.label}</span><span className="mt-1 hidden text-xs text-white/65 sm:block">{item.note}</span></button>)}</div>
-      <p className="mt-4 text-xs text-white/60">Original FinalFrame development samples · Play to preview motion</p>
+      <p className="mt-4 text-xs text-white/60">Silent preview · <Link className="underline" href={`/studio?film=${scene.film}`}>Watch with sound</Link></p>
     </div>
   </section>;
 }
