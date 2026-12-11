@@ -51,7 +51,7 @@ test('replays a shot and captures its displayed frame at the original resolution
     await page
         .locator('input[type=file]')
         .setInputFiles(
-            path.resolve('public/performances/remasters/late-order/305e226d4594/films.mp4'),
+            path.resolve('public/performances/films/rain.mp4'),
         );
     await expect(halfSpeed).toHaveAttribute('aria-pressed', 'false');
     await expect(frame).toHaveCount(0);

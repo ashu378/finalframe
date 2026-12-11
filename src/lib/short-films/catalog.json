@@ -1,281 +1,225 @@
 [
   {
-    "id": "morning-carry",
-    "title": "Morning carry",
-    "category": "Product photo sequence",
-    "format": "vertical",
-    "seconds": 15,
-    "accent": "#aff4d8",
-    "tempo": 104,
-    "voice": "af_bella",
-    "poster": "/studio/media/carry-1.webp",
+    "id": "rain",
+    "title": "Seven years",
+    "category": "Nollywood drama",
+    "format": "wide",
+    "seconds": 30,
+    "accent": "#ceebb1",
+    "tempo": 96,
+    "voice": "",
+    "poster": "/performances/posters/rain.jpg",
     "shots": [
       [
-        "The counter test",
-        "A tumbler, a kitchen counter, and an everyday routine.",
+        "Seven years",
+        "",
+        "/studio/media/rain-0.webp"
+      ],
+      [
+        "A daughter comes home in the rain",
+        "",
+        "/studio/media/rain-1.webp"
+      ],
+      [
+        "Nollywood drama",
+        "",
+        "/studio/media/rain-2.webp"
+      ]
+    ]
+  },
+  {
+    "id": "launch",
+    "title": "Fold",
+    "category": "SaaS product launch",
+    "format": "wide",
+    "seconds": 30,
+    "accent": "#ceebb1",
+    "tempo": 96,
+    "voice": "",
+    "poster": "/performances/posters/launch.jpg",
+    "shots": [
+      [
+        "Fold",
+        "",
+        "/studio/media/launch-0.webp"
+      ],
+      [
+        "Move a meeting",
+        "",
+        "/studio/media/launch-1.webp"
+      ],
+      [
+        "SaaS product launch",
+        "",
+        "/studio/media/launch-2.webp"
+      ]
+    ]
+  },
+  {
+    "id": "bird",
+    "title": "The great bagel chase",
+    "category": "2D cartoon comedy",
+    "format": "wide",
+    "seconds": 30,
+    "accent": "#ceebb1",
+    "tempo": 96,
+    "voice": "",
+    "poster": "/performances/posters/bird.jpg",
+    "shots": [
+      [
+        "The great bagel chase",
+        "",
+        "/studio/media/bird-0.webp"
+      ],
+      [
+        "A hungry pigeon meets a breakfast that rolls faster than he runs",
+        "",
+        "/studio/media/bird-1.webp"
+      ],
+      [
+        "2D cartoon comedy",
+        "",
+        "/studio/media/bird-2.webp"
+      ]
+    ]
+  },
+  {
+    "id": "type",
+    "title": "Lagos after six",
+    "category": "Motion graphics",
+    "format": "wide",
+    "seconds": 30,
+    "accent": "#ceebb1",
+    "tempo": 96,
+    "voice": "",
+    "poster": "/performances/posters/type.jpg",
+    "shots": [
+      [
+        "Lagos after six",
+        "",
+        "/studio/media/type-0.webp"
+      ],
+      [
+        "A kinetic invitation to a night of music on the waterfront",
+        "",
+        "/studio/media/type-1.webp"
+      ],
+      [
+        "Motion graphics",
+        "",
+        "/studio/media/type-2.webp"
+      ]
+    ]
+  },
+  {
+    "id": "eclipse",
+    "title": "Inside the shadow",
+    "category": "Narrated explainer",
+    "format": "wide",
+    "seconds": 30,
+    "accent": "#ceebb1",
+    "tempo": 96,
+    "voice": "",
+    "poster": "/performances/posters/eclipse.jpg",
+    "shots": [
+      [
+        "Inside the shadow",
+        "",
+        "/studio/media/eclipse-0.webp"
+      ],
+      [
+        "See why the Moon can hide the Sun",
+        "",
+        "/studio/media/eclipse-1.webp"
+      ],
+      [
+        "Narrated explainer",
+        "",
+        "/studio/media/eclipse-2.webp"
+      ]
+    ]
+  },
+  {
+    "id": "dance",
+    "title": "The rehearsal",
+    "category": "Music video",
+    "format": "wide",
+    "seconds": 30,
+    "accent": "#ceebb1",
+    "tempo": 96,
+    "voice": "",
+    "poster": "/performances/posters/dance.jpg",
+    "shots": [
+      [
+        "The rehearsal",
+        "",
+        "/studio/media/dance-0.webp"
+      ],
+      [
+        "Two dancers answer each other across a sunlit rehearsal room",
+        "",
+        "/studio/media/dance-1.webp"
+      ],
+      [
+        "Music video",
+        "",
+        "/studio/media/dance-2.webp"
+      ]
+    ]
+  },
+  {
+    "id": "tide",
+    "title": "One last swell",
+    "category": "Vertical social cut",
+    "format": "vertical",
+    "seconds": 30,
+    "accent": "#ceebb1",
+    "tempo": 96,
+    "voice": "",
+    "poster": "/performances/posters/tide.jpg",
+    "shots": [
+      [
+        "One last swell",
+        "",
+        "/studio/media/tide-0.webp"
+      ],
+      [
+        "Follow a wave from open water to a sunset break",
+        "",
+        "/studio/media/tide-1.webp"
+      ],
+      [
+        "Vertical social cut",
+        "",
+        "/studio/media/tide-2.webp"
+      ]
+    ]
+  },
+  {
+    "id": "carry",
+    "title": "Where are my keys?",
+    "category": "UGC ad · Talking to camera",
+    "format": "vertical",
+    "seconds": 30,
+    "accent": "#ceebb1",
+    "tempo": 96,
+    "voice": "",
+    "poster": "/performances/posters/carry.jpg",
+    "shots": [
+      [
+        "Where are my keys?",
+        "",
+        "/studio/media/carry-0.webp"
+      ],
+      [
+        "A creator takes on the black hole at the bottom of her tote",
+        "",
         "/studio/media/carry-1.webp"
       ],
       [
-        "Look closer",
-        "Show the lid. Leave a beat for the little details.",
+        "UGC ad · Talking to camera",
+        "",
         "/studio/media/carry-2.webp"
-      ],
-      [
-        "Ready to go",
-        "Finish on the thing someone would actually carry out the door.",
-        "/studio/media/carry-3.webp"
-      ]
-    ]
-  },
-  {
-    "id": "last-delivery",
-    "title": "Last delivery",
-    "category": "Footage and poster edit",
-    "format": "vertical",
-    "seconds": 18,
-    "accent": "#edba58",
-    "tempo": 78,
-    "voice": "bm_george",
-    "poster": "/showcase/cinema-hero.webp",
-    "shots": [
-      [
-        "After the rain",
-        "The rain finally stopped. The city was still holding its breath.",
-        "/showcase/cinema-hero.mp4"
-      ],
-      [
-        "One yellow bag",
-        "One last delivery waited at the end of the alley.",
-        "/showcase/cinema-hero.webp"
-      ],
-      [
-        "Before daybreak",
-        "By daybreak, someone would know who sent it.",
-        "/showcase/cinema-hero.mp4"
-      ]
-    ]
-  },
-  {
-    "id": "slow-pour",
-    "title": "Slow pour",
-    "category": "Coffee photo sequence",
-    "format": "square",
-    "seconds": 18,
-    "accent": "#ffac79",
-    "tempo": 90,
-    "voice": "af_heart",
-    "poster": "/studio/media/coffee-3.webp",
-    "shots": [
-      [
-        "Fresh grounds",
-        "It starts with fresh grounds and a warm ceramic cone.",
-        "/studio/media/coffee-1.webp"
-      ],
-      [
-        "One slow pour",
-        "Pour in slow circles. Give the water time to find its way.",
-        "/studio/media/coffee-2.webp"
-      ],
-      [
-        "The first sip",
-        "Then sit in the sunlight for the first sip.",
-        "/studio/media/coffee-3.webp"
-      ]
-    ]
-  },
-  {
-    "id": "crumb-case",
-    "title": "The crumb case",
-    "category": "Comedy footage and poster edit",
-    "format": "wide",
-    "seconds": 15,
-    "accent": "#ffce63",
-    "tempo": 122,
-    "voice": "am_michael",
-    "poster": "/showcase/comedy-hero.webp",
-    "shots": [
-      [
-        "Exhibit A",
-        "One pastry went missing from the bakery.",
-        "/showcase/comedy-hero.mp4"
-      ],
-      [
-        "The alibi",
-        "Our witness claims he was counting pigeons.",
-        "/showcase/comedy-hero.webp"
-      ],
-      [
-        "Case closed",
-        "Then somebody noticed the crumbs on his beak.",
-        "/showcase/comedy-hero.mp4"
-      ]
-    ]
-  },
-  {
-    "id": "first-light",
-    "title": "The early train",
-    "category": "Travel photo sequence",
-    "format": "wide",
-    "seconds": 21,
-    "accent": "#ffd6a3",
-    "tempo": 84,
-    "voice": "bf_emma",
-    "poster": "/studio/media/train-1.webp",
-    "shots": [
-      [
-        "The early train",
-        "Before the valley wakes up, a red train crosses the viaduct.",
-        "/studio/media/train-1.webp"
-      ],
-      [
-        "A window seat",
-        "From a window seat, the mountains seem to move at walking speed.",
-        "/studio/media/train-2.webp"
-      ],
-      [
-        "One stop further",
-        "At the station, there is time for one more look.",
-        "/studio/media/train-3.webp"
-      ]
-    ]
-  },
-  {
-    "id": "clay-days",
-    "title": "The shape of a day",
-    "category": "Workshop photo sequence",
-    "format": "vertical",
-    "seconds": 18,
-    "accent": "#f4c59e",
-    "tempo": 75,
-    "voice": "am_adam",
-    "poster": "/studio/media/clay-1.webp",
-    "shots": [
-      [
-        "Centre the clay",
-        "Before a bowl can take shape, the clay has to find its centre.",
-        "/studio/media/clay-1.webp"
-      ],
-      [
-        "Trim the foot",
-        "When the wall holds, the potter turns it over and trims the foot.",
-        "/studio/media/clay-2.webp"
-      ],
-      [
-        "West light",
-        "By evening, the shelf has a new silhouette.",
-        "/studio/media/clay-3.webp"
-      ]
-    ]
-  },
-  {
-    "id": "soft-signal",
-    "title": "Soft signal",
-    "category": "Animated music graphics",
-    "format": "square",
-    "seconds": 16,
-    "accent": "#a9f5dd",
-    "tempo": 120,
-    "voice": "",
-    "poster": "/studio/media/soft-signal.webp",
-    "shots": [
-      [
-        "Pulse",
-        "",
-        "rings"
-      ],
-      [
-        "Interference",
-        "",
-        "wave"
-      ],
-      [
-        "Resonance",
-        "",
-        "orbit"
-      ]
-    ]
-  },
-  {
-    "id": "in-between",
-    "title": "In between",
-    "category": "Animated motion graphics",
-    "format": "wide",
-    "seconds": 15,
-    "accent": "#ffcb6a",
-    "tempo": 96,
-    "voice": "af_heart",
-    "poster": "/studio/media/in-between.webp",
-    "shots": [
-      [
-        "One position",
-        "An animation starts with a position on the screen.",
-        "dots"
-      ],
-      [
-        "A second position",
-        "Add a second position. The distance sets the path.",
-        "path"
-      ],
-      [
-        "Give it time",
-        "Change the spacing between frames and a dot begins to feel alive.",
-        "ease"
-      ]
-    ]
-  },
-  {
-    "id": "pocket-day",
-    "title": "Pocket Day",
-    "category": "Animated interface mockup",
-    "format": "vertical",
-    "seconds": 15,
-    "accent": "#b6d5ff",
-    "tempo": 114,
-    "voice": "am_michael",
-    "poster": "/studio/media/pocket-day.webp",
-    "shots": [
-      [
-        "A crowded morning",
-        "Meet Pocket Day. A scattered morning starts here.",
-        "tasks"
-      ],
-      [
-        "Room to focus",
-        "Pull one thing into focus. The rest can wait its turn.",
-        "focus"
-      ],
-      [
-        "A little more room",
-        "Leave a little more room for the work you meant to do.",
-        "done"
-      ]
-    ]
-  },
-  {
-    "id": "folio-form",
-    "title": "Folio in focus",
-    "category": "Rendered product turntable",
-    "format": "wide",
-    "seconds": 18,
-    "accent": "#d0dba6",
-    "tempo": 94,
-    "voice": "bf_emma",
-    "poster": "/studio/media/folio.webp",
-    "shots": [
-      [
-        "Form",
-        "A desk tray starts with a simple outline.",
-        "/studio/media/folio-atlas.jpg"
-      ],
-      [
-        "Turn",
-        "Turn the form and the shallow lip catches the light.",
-        "/studio/media/folio-atlas.jpg"
-      ],
-      [
-        "Finish",
-        "One small place for the things that usually disappear.",
-        "/studio/media/folio-atlas.jpg"
       ]
     ]
   }

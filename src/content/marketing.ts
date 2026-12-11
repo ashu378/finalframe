@@ -1,13 +1,60 @@
-/** Original FinalFrame acceptance fixtures. Posters are local, never cloud-media downloads. */
 export const showcaseItems = [
-  { title: 'A little market mischief', type: '2D cartoon comedy', image: '/showcase/comedy.webp', video: '/showcase/comedy.mp4', description: 'Build a joke around a character, a reaction and a payoff.' },
-  { title: 'A product worth showing', type: 'Product and app launches', image: '/showcase/product.webp', description: 'Bring your real product images, screen recordings and logo.' },
-  { title: 'Make it feel personal', type: 'Creator-style ads', image: '/showcase/ugc.webp', video: '/showcase/ugc.mp4', description: 'Give your product a clear message and a human point of view.' },
-  { title: 'Let the numbers move', type: 'Motion graphics', image: '/showcase/graphics.webp', description: 'Make titles, charts and calls to action part of the story.' },
-  { title: 'Make the story clear', type: 'Explainers and stories', image: '/showcase/explainer.webp', description: 'Bring words, voice and pictures together.' },
-  { title: 'One scene. Then the next.', type: 'Films and ongoing stories', image: '/showcase/cinema.webp', video: '/showcase/cinema.mp4', description: 'Build your film scene by scene and keep earlier work.' },
-  { title: 'Find the rhythm', type: 'Music videos', image: '/showcase/music.webp', description: 'Bring your track and shape an edit around it.' },
-  { title: 'Give a clip a new life', type: 'Social clips', image: '/showcase/social.webp', description: 'Choose the moment, adjust the frame and add captions.' },
+  {
+    "title": "Seven years",
+    "type": "Nollywood drama",
+    "image": "/performances/posters/rain.jpg",
+    "video": "/performances/films/rain.mp4",
+    "description": "A daughter comes home in the rain. Her mother has set two places."
+  },
+  {
+    "title": "Fold",
+    "type": "SaaS product launch",
+    "image": "/performances/posters/launch.jpg",
+    "video": "/performances/films/launch.mp4",
+    "description": "Move a meeting. Get Friday morning back."
+  },
+  {
+    "title": "The great bagel chase",
+    "type": "2D cartoon comedy",
+    "image": "/performances/posters/bird.jpg",
+    "video": "/performances/films/bird.mp4",
+    "description": "A hungry pigeon meets a breakfast that rolls faster than he runs."
+  },
+  {
+    "title": "Lagos after six",
+    "type": "Motion graphics",
+    "image": "/performances/posters/type.jpg",
+    "video": "/performances/films/type.mp4",
+    "description": "A kinetic invitation to a night of music on the waterfront."
+  },
+  {
+    "title": "Inside the shadow",
+    "type": "Narrated explainer",
+    "image": "/performances/posters/eclipse.jpg",
+    "video": "/performances/films/eclipse.mp4",
+    "description": "See why the Moon can hide the Sun."
+  },
+  {
+    "title": "The rehearsal",
+    "type": "Music video",
+    "image": "/performances/posters/dance.jpg",
+    "video": "/performances/films/dance.mp4",
+    "description": "Two dancers answer each other across a sunlit rehearsal room."
+  },
+  {
+    "title": "One last swell",
+    "type": "Vertical social cut",
+    "image": "/performances/posters/tide.jpg",
+    "video": "/performances/films/tide.mp4",
+    "description": "Follow a wave from open water to a sunset break."
+  },
+  {
+    "title": "Where are my keys?",
+    "type": "UGC ad · Talking to camera",
+    "image": "/performances/posters/carry.jpg",
+    "video": "/performances/films/carry.mp4",
+    "description": "A creator takes on the black hole at the bottom of her tote."
+  }
 ];
 export const faqs = [
   { question: 'Do I need to know how to write prompts?', answer: 'No. Start with a sentence, a script or a rough idea. FinalFrame helps turn it into a plan you can read and approve.' },

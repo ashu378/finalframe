@@ -3,6 +3,130 @@
     "id": "late-order",
     "title": "Table seven",
     "category": "Comedy dialogue",
-    "script": "A flat white with no coffee. Decaf? No coffee at all. Then what am I making? Warm milk. I just didn't want the children's menu. Table seven. One very grown -up warm milk. Okay."
+    "script": "A flat white with no coffee. Decaf? No coffee at all. Then what am I making? Warm milk. I just didn't want the children's menu. Table seven. One very grown-up warm milk. Okay."
+  },
+  {
+    "id": "rain",
+    "title": "Seven years",
+    "category": "Nollywood drama",
+    "script": "[Rain and footsteps] After seven years, you still know this address? Mummy, I didn’t know where else to go. Your food is getting cold. [Footsteps in the kitchen]",
+    "seconds": 30,
+    "credits": [
+      {
+        "text": "Fictional cast and synchronized dialogue generated with Alibaba HappyWan. Directed for Final Frame."
+      }
+    ]
+  },
+  {
+    "id": "launch",
+    "title": "Fold",
+    "category": "SaaS product launch",
+    "script": "[Bright keyboard chords] See the week. Move a meeting. Find a gap. Keep it free. Fold. Make room for Friday.",
+    "seconds": 30,
+    "credits": [
+      {
+        "text": "An animated product walkthrough for a fictional calendar app. Original design and score by Final Frame."
+      }
+    ]
+  },
+  {
+    "id": "bird",
+    "title": "The great bagel chase",
+    "category": "2D cartoon comedy",
+    "script": "[Playful keys and plucked bass] [A springy chirp] [Two quick chirps] Easy come. Easy dough.",
+    "seconds": 30,
+    "credits": [
+      {
+        "text": "Original character animation and instrumental score by Final Frame."
+      }
+    ]
+  },
+  {
+    "id": "type",
+    "title": "Lagos after six",
+    "category": "Motion graphics",
+    "script": "Lagos after six One night. Open air. Live sets on the water. Food till late. Friday, 6 PM. The Jetty, Marina.",
+    "seconds": 30,
+    "credits": [
+      {
+        "text": "Fictional event. Original type animation by Final Frame. Original score generated with Google Lyria 3."
+      }
+    ]
+  },
+  {
+    "id": "eclipse",
+    "title": "Inside the shadow",
+    "category": "Narrated explainer",
+    "script": "What makes the sun disappear in the middle of the day? The moon is tiny compared with the sun. But it is also much closer to us. From Earth, those two circles can look almost exactly the same size. When they line up, the moon casts a moving shadow across the Earth. Stand inside the darkest part, and for a few minutes, day turns to twilight.",
+    "seconds": 30,
+    "credits": [
+      {
+        "text": "Animation and music by Final Frame. Voice generated with Mistral Voxtral."
+      }
+    ]
+  },
+  {
+    "id": "dance",
+    "title": "The rehearsal",
+    "category": "Music video",
+    "script": "[Instrumental music begins] [The rhythm builds] [Music resolves]",
+    "seconds": 30,
+    "credits": [
+      {
+        "text": "Live-action footage from Pexels, edited by Final Frame. Original score generated with Google Lyria 3."
+      },
+      {
+        "text": "Pexels footage · A female dancer practising it a ballet studio",
+        "source": "https://www.pexels.com/video/a-female-dancer-practising-it-a-ballet-studio-8935479/"
+      },
+      {
+        "text": "Pexels footage · A ballerina dancing in the studio",
+        "source": "https://www.pexels.com/video/a-ballerina-dancing-in-the-studio-8935483/"
+      }
+    ]
+  },
+  {
+    "id": "tide",
+    "title": "One last swell",
+    "category": "Vertical social cut",
+    "script": "[Instrumental surf soundtrack] [Music fades]",
+    "seconds": 30,
+    "credits": [
+      {
+        "text": "Five aerial and surf clips from Pexels, reframed and edited by Final Frame. Original score generated with Google Lyria 3."
+      },
+      {
+        "text": "Pexels footage · Drone footage of surfers riding waves",
+        "source": "https://www.pexels.com/video/drone-footage-of-surfers-riding-waves-17092117/"
+      },
+      {
+        "text": "Pexels footage · Aerial view of surfer riding ocean waves",
+        "source": "https://www.pexels.com/video/aerial-view-of-surfer-riding-ocean-waves-30119091/"
+      },
+      {
+        "text": "Pexels footage · Aerial view of surfer riding ocean wave",
+        "source": "https://www.pexels.com/video/aerial-view-of-surfer-riding-ocean-wave-30137308/"
+      },
+      {
+        "text": "Pexels footage · A surfer riding the waves of the sea",
+        "source": "https://www.pexels.com/video/a-surfer-riding-the-waves-of-the-sea-2873620/"
+      },
+      {
+        "text": "Pexels footage · Drone video of surfers riding waves at sunset",
+        "source": "https://www.pexels.com/video/drone-video-of-surfers-riding-waves-at-sunset-13169680/"
+      }
+    ]
+  },
+  {
+    "id": "carry",
+    "title": "Where are my keys?",
+    "category": "UGC ad · Talking to camera",
+    "script": "Where are my keys? My keys were always in here. Somewhere. [She laughs] Now, everything I need lives in this little orange pouch. Keys. Buds. Balm. All in. Found it. Even in this bag. [Door opens] Zip! Grab it. Go.",
+    "seconds": 30,
+    "credits": [
+      {
+        "text": "Fictional creator and native speech generated with Alibaba HappyWan. Product graphics and edit by Final Frame. Music generated with Google Lyria 3."
+      }
+    ]
   }
 ]
