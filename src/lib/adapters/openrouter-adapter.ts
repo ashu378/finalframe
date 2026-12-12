@@ -397,7 +397,14 @@ async function requestJson<T>(path: string, init: RequestInit, options: OpenRout
             });
             const videoRejection = !response.ok && path === '/videos' && method === 'POST' && capability === 'VIDEO_GENERATION';
             const rejectedBody = videoRejection ? await rejectedVideoBody(response, controller.signal) : undefined;
-            const body = videoRejection ? rejectedBody?.body : await response.json().catch(() => null) as unknown;
+            const body = videoRejection ? rejectedBody?.body : await response.json().catch((cause: unknown) => {
+                // Streaming the final JSON can outlast the deadline even when
+                // the provider has already returned successful HTTP headers.
+                if (capability === 'STRUCTURED_PLANNING' && (controller.signal.aborted || asRecord(cause).name === 'AbortError')) {
+                    throw new AICapabilityError({ code: 'REQUEST_TIMEOUT', message: 'OpenRouter planning request timed out.', provider: 'openrouter', capability, model, retryable: false, cause });
+                }
+                return null;
+            }) as unknown;
             if (response.ok) {
                 return { body: body as T, requestId: response.headers.get('x-request-id') || undefined };
             }

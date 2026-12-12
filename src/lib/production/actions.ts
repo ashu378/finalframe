@@ -1,4 +1,5 @@
 'use server';
+import { timedShotPlan } from './timed-shot-list';
 import { coverageInstructions, directShots, SHOT_DIRECTION_VERSION, ShotDirectionError } from './shot-direction';
 import { formatDirection } from './format-direction';
 import { photographyDirectorSkill } from './photography-direction';
@@ -68,7 +69,7 @@ export type CreateDirectorPlanResult =
         planningPreview: PlanningPreview;
         estimate: CostEstimate;
         balance: number;
-        planningSource: 'provider' | 'fallback';
+        planningSource: 'provider' | 'fallback' | 'authored';
         continuityBibleId?: string;
         warning?: string;
     };
@@ -190,6 +191,7 @@ function planningFallbackEnabled(): boolean {
 function planningFailureMessage(error: unknown): string {
     if(error instanceof ShotDirectionError||error instanceof ShotDurationPlanningError||error instanceof CreatorIntentValidationError)return error.message;
     const safe=(error as {data?:{code?:string;message?:string}})?.data;
+    if(safe?.code==='PLANNING_TIMEOUT')return 'The planner timed out after submission. No automatic retry was sent. Check the original request before trying again, or use a timed shot list under Script.';
     if(safe?.code==='RECIPE_CAST_REFERENCES_REQUIRED'||safe?.code==='RECIPE_CAST_RESOURCE_UNAVAILABLE')return 'Approve project character references and a bible, then explicitly bind each proposed character to the draft shots before approval. A description alone does not establish a recurring identity.';
     if(safe?.code==='SHOT_NOT_SUPPORTED'&&safe.message==='Preserving source audio requires an explicit project video. Revise the shot source before approval.')return 'The proposed plan needs source audio, but no project video is bound. Check the selected continuity bible and source media. For original silent footage, deliberately select a matching or blank bible before requesting another plan. No executable plan was saved.';
     if(safe&&['NO_COMPATIBLE_DURATIONS','TOTAL_NOT_DECOMPOSABLE','PLAN_TOTAL_MISMATCH','SHOT_NOT_SUPPORTED','PLANNING_CHECK_EXPIRED'].includes(safe.code??'')&&typeof safe.message==='string')return safe.message;
@@ -281,6 +283,7 @@ export async function createDirectorPlan(intent: CreateIntent): Promise<CreateDi
         } catch (error) {
             return { success: false, error: continuityFailureMessage(error) };
         }
+        const authored = normalized.timedShotList === true ? timedShotPlan(normalized,project.name,outputFormat.aspectRatio) : undefined;
         const fallbackAllowed = planningFallbackEnabled();
         const planningVideo=(api as any).planningVideo;
         const planningArguments={projectId:project._id,productionId:normalized.productionId as Id<'productions'>|undefined,durationSeconds:normalized.requestedDurationSeconds,outputPreset:normalized.outputPreset,input:{...normalized, directionContract: SHOT_DIRECTION_VERSION}};
@@ -294,10 +297,15 @@ export async function createDirectorPlan(intent: CreateIntent): Promise<CreateDi
         }
 
         let plan: DirectorPlan;
-        let planningSource: 'provider' | 'fallback' = 'provider';
+        let planningSource: 'provider' | 'fallback' | 'authored' = 'provider';
         let warning: string | undefined;
         let planningReceipt: unknown;
-        if (fallbackAllowed && process.env.FINALFRAME_PLANNING_FIXTURE_MODE === 'true') {
+        if (authored) {
+            if (rendererOnly) return { success: false, error: 'Timed shots with sound need an available video model.' };
+            plan = authored;
+            planningSource = 'authored';
+            await context.convex.query(planningVideo.validate,{...planningArguments,plan,asOf:Date.now()});
+        } else if (fallbackAllowed && process.env.FINALFRAME_PLANNING_FIXTURE_MODE === 'true') {
             if (!fallbackAllowed) return { success: false, error: planningFailureMessage(new AICapabilityError({ code: 'MISSING_API_KEY', message: 'OPENROUTER_API_KEY is required to execute an OpenRouter request.', provider: 'openrouter', capability: 'STRUCTURED_PLANNING', retryable: false })) };
             plan = fallbackPlan(normalized);
             planningSource = 'fallback';
@@ -332,6 +340,7 @@ export async function createDirectorPlan(intent: CreateIntent): Promise<CreateDi
 }
 
 export async function reviseDirectorPlan(intent: CreateIntent, revision: string): Promise<CreateDirectorPlanResult> {
+    if(intent.timedShotList) return { success: false, error: 'Go back to edit your timed shot list.' };
     const note = revision.trim();
     if (!note) return { success: false, error: 'Tell us what you would like to change first.' };
     const revisedIntent: CreateIntent = {

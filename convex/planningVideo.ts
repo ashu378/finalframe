@@ -13,7 +13,7 @@ import { resolvePlanningContinuity } from './continuityPlanning';
 import { resolveGenerationContinuity } from './generationContinuity';
 import { getOutputPreset, OUTPUT_PRESETS } from '../renderer/src/output-presets';
 import { normalizeVideoType, VIDEO_TYPES, defaultVideoProductionPath, type VideoRoutePolicy } from '../src/lib/ai/video-routing';
-import { eligibleShotDurations, exactShotSchedule, validatePlannedShotDurations, ShotDurationPlanningError, SHOT_DURATION_PLANNING_VERSION, type PlanningVideoRequest, type ReviewedPlanningModel } from '../src/lib/production/shot-duration-planning';
+import { availablePlanningModels, eligibleShotDurations, exactShotSchedule, validatePlannedShotDurations, ShotDurationPlanningError, SHOT_DURATION_PLANNING_VERSION, type PlanningVideoRequest, type ReviewedPlanningModel } from '../src/lib/production/shot-duration-planning';
 
 type ReadCtx=QueryCtx|MutationCtx;
 const object=(value:unknown):Record<string,any>=>value&&typeof value==='object'&&!Array.isArray(value)?value as Record<string,any>:{};
@@ -68,8 +68,23 @@ async function routeContext(ctx:ReadCtx,project:Doc<'projects'>,input:unknown,ou
         hasImageReferences:source.mode==='IMAGES'&&assets.some(asset=>asset.mimeType?.startsWith('image/')),hasVideoReference:source.mode==='IMAGES'&&assets.some(asset=>asset.mimeType?.startsWith('video/')),hasAudioReference:source.mode==='IMAGES'&&assets.some(asset=>asset.mimeType?.startsWith('audio/')),imageReferenceCount:source.mode==='IMAGES'?assets.filter(asset=>asset.mimeType?.startsWith('image/')).length:0};
     return {source,assets,mode,rendererReason,request,catalog:catalog.filter(model=>videoModelEnabled(model.modelId)) as ReviewedPlanningModel[],policy:policy as VideoRoutePolicy|undefined};
 }
+// Check after the catalog refresh and before duration probing collapses all
+// rejected routes into an empty list. Never silently change the finish level.
+function checkPolishedPolicy(scope: Awaited<ReturnType<typeof routeContext>>, asOf: number) {
+    if (scope.mode === 'RENDERER' || scope.request.qualityTier !== 'PREMIUM') return;
+    const { preferredModelIds, maxCostUsd } = scope.policy ?? {};
+    if (!preferredModelIds?.length) throw new ShotDurationPlanningError('SHOT_NOT_SUPPORTED',
+        'Polished needs an approved video model for this video type. Choose Standard or ask a studio administrator to select a model in Video routing.');
+    if (maxCostUsd === undefined || !Number.isFinite(maxCostUsd) || maxCostUsd <= 0) throw new ShotDurationPlanningError('SHOT_NOT_SUPPORTED',
+        'Polished needs a spending cap for this video type. Choose Standard or ask a studio administrator to set the cap in Video routing.');
+    if (!availablePlanningModels(scope.catalog, asOf).some(model => model.available && preferredModelIds.includes(model.modelId))) {
+        throw new ShotDurationPlanningError('SHOT_NOT_SUPPORTED',
+            'None of the Polished models selected for this video type are currently enabled and reviewed. Choose Standard or ask a studio administrator to refresh the catalog and select an approved model in Video routing.');
+    }
+}
 async function planningVideoConstraintsImpl(ctx:ReadCtx,project:Doc<'projects'>,input:unknown,outputPreset:string,totalSeconds:number,productionId?:Id<'productions'>,asOf=Date.now()){
     const scope=await routeContext(ctx,project,input,outputPreset,productionId);
+    checkPolishedPolicy(scope, asOf);
     if(scope.mode==='RENDERER')return {version:SHOT_DURATION_PLANNING_VERSION,mode:scope.mode,finalAspectRatio:scope.request.aspectRatio,options:[{aspectRatio:scope.request.aspectRatio,allowedShotSeconds:[4,5,6,7,8],suggestedShotSeconds:exactShotSchedule(totalSeconds,[4,5,6,7,8])}],note:'Deterministic composition from authored graphics or explicitly supplied visuals; no video provider is required.'};
     const ratios=[scope.request.aspectRatio,...new Set(OUTPUT_PRESETS.map(preset=>preset.aspectRatio))].filter((ratio,index,values)=>values.indexOf(ratio)===index);
     const options=[];for(const aspectRatio of ratios){const allowedShotSeconds=eligibleShotDurations({...scope.request,aspectRatio},scope.catalog,scope.policy,asOf);if(!allowedShotSeconds.length)continue;
@@ -86,6 +101,7 @@ async function planningVideoConstraintsImpl(ctx:ReadCtx,project:Doc<'projects'>,
 async function validateAutomaticVideoPlanImpl(ctx:ReadCtx,project:Doc<'projects'>,input:unknown,outputPreset:string,totalSeconds:number,plan:unknown,productionId?:Id<'productions'>,continuitySnapshot?:unknown,asOf=Date.now()){
     const scope=await routeContext(ctx,project,input,outputPreset,productionId),shots=[];
     if(validateGraphicsOnlyPlan(plan,totalSeconds)){scope.mode='RENDERER';scope.rendererReason='GRAPHIC';}
+    checkPolishedPolicy(scope, asOf);
     const source=object(input),bibleId=typeof source.continuityBibleId==='string'?ctx.db.normalizeId('continuityBibles',source.continuityBibleId):null;
     // Recheck the actual saved timeline at approval, including edited order and
     // canonical metadata. Older plans predate typed action IDs and remain readable.
