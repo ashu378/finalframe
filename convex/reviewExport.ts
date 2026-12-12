@@ -1,3 +1,4 @@
+import { requireCutActionsPassed } from './storyActionReviews';
 import { internalQuery, mutation, query } from "./_generated/server";
 import { internal } from "./_generated/api";
 import type { MutationCtx, QueryCtx } from "./_generated/server";
@@ -197,6 +198,9 @@ export async function requestCanonicalExport(ctx:MutationCtx,args:Infer<typeof r
     const expectedRequestHash = `${args.productionId}:${args.manifestId}:${args.reviewId}:${exportPreset}`;
     const existingJob = await ctx.db.query("renderJobs").withIndex("by_idempotency", (q) => q.eq("idempotencyKey", key)).unique();
     if (existingJob) { if (existingJob.productionId !== production._id || existingJob.manifestId !== manifest._id || existingJob.projectId !== production.projectId || existingJob.requestHash !== expectedRequestHash) throw new Error("Export key belongs to a different project or version."); return { job: publicRenderJob(existingJob), export: (await ctx.db.query("exports").withIndex("by_render_job", (q) => q.eq("renderJobId", existingJob._id)).take(200))[0] ?? null, replayed: true }; }
+    if (!Array.isArray(manifestData.items) || manifestData.items.length > 200) throw new Error('Reassemble this edit before exporting.');
+    await requireCutActionsPassed(ctx, production._id, manifestData.items, Number(record(manifestData.output).fps),
+      Array.isArray(manifestData.audioTracks) ? manifestData.audioTracks : []);
     const timelineId = String(manifestData.timelineId ?? "") as Id<"timelines">;
     const timestamp = now();
     const requestHash = expectedRequestHash;

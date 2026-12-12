@@ -42,7 +42,7 @@ async function setup(){
  c.storageObjects.get('first').sha256=hash;await assert.rejects(resolveFrameRegionAnchors(c,'take'),/BINDING_CHANGED/);c.storageObjects.get('first').sha256=other;
  c.rows.get('sourceApproval').state='REVISION_REQUESTED';await assert.rejects(resolveFrameRegionAnchors(c,'take'),/approved/);c.rows.get('sourceApproval').state='APPROVED';
  const original=c.rows.get('take').contextSnapshot;c.rows.get('take').contextSnapshot={request:{storyRepair:{approachVersion:ACTION_MOTION_REPAIR_VERSION}}};await assert.rejects(resolveStoryRepair(c,'take','shot',false,true),/NEEDS_NEW_APPROACH/);c.rows.get('take').contextSnapshot=original;
- c.rows.get('asset').rights={status:'REVOKED'};await assert.rejects(resolveFrameRegionAnchors(c,'take'),/UNAVAILABLE/);delete c.rows.get('asset').rights;
+ c.rows.get('asset').rights={status:'REVOKED'};await assert.rejects(resolveFrameRegionAnchors(c,'take'),/The original recording is unavailable/);delete c.rows.get('asset').rights;
  console.log('PASS source/anchor approval and checksum, project access and worker actor revalidated; no v5 retry chain');
  const job=c.put('generationJobs',{_id:'motionjob',createdByUserId:'user',projectId:'project',productionId:'production',provider:'openrouter',model:'bytedance/seedance-2.5',leaseId:'lease',leaseExpiresAt:Date.now()+60000,request:{operation:'FRAME_TO_VIDEO',storyRepair:{...repair.proof,source:anchors.source}},response:{}}),lease={jobId:'motionjob',leaseId:'lease'};
  c.storageObjects.set('raw',{size:50,sha256:other,contentType:'video/mp4'});await assert.rejects(c.call('frameRegionRepairs','record',{...lease,phase:'RAW',storageId:'raw'}),/BINDING_CHANGED/);c.rows.get('motionjob').providerJobId='accepted';

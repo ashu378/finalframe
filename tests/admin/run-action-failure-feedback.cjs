@@ -23,11 +23,15 @@ function harness(file,exportName,props,actionName){let cursor=0,tree,last;const 
  assert(routing.text().includes('select a reviewed model')); assert.equal(routing.calls.length, 0);
  await routing.submitRoute({...policy, preferredModelIds: Array.from({length: 9}, (_, i) => String(i))});
  assert(routing.text().includes('eight preferred models')); assert.equal(routing.calls.length, 0);
+ await routing.submitRoute({...policy, preferredModelIds: ['same', 'same']});
+ assert(routing.text().includes('only once')); assert.equal(routing.calls.length, 0);
  await routing.submitRoute(policy, Date.now() - 2 * 86400000);
  assert(routing.text().includes('Refresh the OpenRouter video catalog')); assert.equal(routing.alerts().length, 1);
  await routing.submitRoute(policy);
  assert(routing.text().includes('Reload to check the model and price')); assert(!routing.text().includes('PRIVATE_AUTH')); assert.equal(routing.calls.length, 2);
  routing.setMode('success'); await routing.submitRoute(policy);
  assert.equal(routing.alerts().length, 0); assert(routing.text().includes('Route preference saved')); assert.equal(routing.calls.length, 3); assert.deepEqual(routing.calls.at(-1), Object.entries(policy));
+ await routing.submitRoute({...policy, preferredModelIds: ['z-superior', 'a-second']});
+ assert.deepEqual(routing.calls.at(-1).filter(entry => entry[0] === 'preferredModelIds').map(entry => entry[1]), ['z-superior', 'a-second']);
  console.log('PASS actual routing form rejects incomplete Premium inputs, provides actionable stale catalog feedback, hides transport details, and confirms successful retry');
 })().catch(error=>{console.error(error);process.exitCode=1;});

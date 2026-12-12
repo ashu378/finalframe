@@ -150,6 +150,28 @@ assert.throws(() => routing.selectVideoRoute({ ...baseRequest, qualityTier: 'PRE
 assert.throws(() => routing.selectVideoRoute({ ...baseRequest, qualityTier: 'PREMIUM' }, [model], { ...premiumPolicy, maxCostUsd: undefined }), /spending cap/);
 assert.throws(() => routing.selectVideoRoute({ ...baseRequest, qualityTier: 'PREMIUM' }, [model], { ...premiumPolicy, maxCostUsd: 0.2 }), /spending cap/);
 
+// Compare every reviewed candidate on compatible controls and finish before cost.
+const cheaper = { ...model, modelId: 'provider/cheap', estimatedCostPerSecond: 0.02 };
+const ranking = { ...premiumPolicy, preferredModelIds: [model.modelId, cheaper.modelId] };
+for (const qualityTier of ['ECONOMY', 'STANDARD', 'PREMIUM']) {
+  const request = { ...baseRequest, qualityTier };
+  const policy = { ...ranking, qualityTier };
+  const best = routing.selectVideoRoute(request, [cheaper, model], policy);
+  assert.equal(best.modelId, model.modelId);
+  assert.match(best.routeReason, /studio quality ranking/);
+  assert.equal(best.resolution, qualityTier === 'PREMIUM' ? '1080p' : '720p');
+  assert.throws(() => routing.selectVideoRoute(request, [cheaper, model], { ...policy, maxCostUsd: 0.4 }), routing.VideoRouteCapError);
+  assert.throws(() => routing.selectVideoRoute({ ...request, maximumCostUsd: 0.4 }, [model, cheaper], policy), routing.VideoRouteCapError);
+  assert.equal(routing.selectVideoRoute({ ...request, requiresAudio: true }, [cheaper, { ...model, supportsAudio: false }], policy).modelId, cheaper.modelId);
+}
+const final = { ...model, modelId: fixtureRegistry.getModelForCapability('VIDEO_FINAL').id };
+assert.equal(routing.selectVideoRoute(baseRequest, [cheaper, final]).modelId, final.modelId);
+assert.throws(() => routing.selectVideoRoute({ ...baseRequest, maximumCostUsd: 0.4 }, [cheaper, final]), routing.VideoRouteCapError);
+assert.equal(routing.selectVideoRoute(baseRequest, [{ ...cheaper, supportedResolutions: ['480p'] }, model]).modelId, model.modelId);
+assert.equal(routing.selectVideoRoute(baseRequest, [model, cheaper]).modelId, cheaper.modelId, 'cost breaks a quality tie');
+assert.equal(routing.selectVideoRoute(baseRequest, [model, { ...cheaper, estimatedCostPerSecond: NaN }]).modelId, model.modelId);
+assert.equal(routing.selectVideoRoute(baseRequest, [model, { ...cheaper, estimatedCostPerSecond: -2 }]).modelId, model.modelId);
+
 const aliasMap = new Map([
   ['@/lib/ai/types', compileSource('src/lib/ai/types.ts', 'types.js')],
   ['@/lib/ai/model-registry', compileSource('src/lib/ai/model-registry.ts', 'model-registry.js')],

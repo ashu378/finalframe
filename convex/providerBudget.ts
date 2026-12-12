@@ -37,8 +37,8 @@ export const configure = internalMutation({
       if (limitMicros < existing.spentMicros + existing.reservedMicros) throw new Error("Budget cannot be reduced below committed funds.");
       if (existing.limitMicros !== limitMicros || existing.status !== (args.active ? "ACTIVE" : "PAUSED") || JSON.stringify(existing.allowedStudioExternalIds) !== JSON.stringify(studios)) {
         await ctx.db.insert("audit", { actorExternalId: "internal-test-budget-administration", action: "PROVIDER_TEST_BUDGET_CONFIGURED", entityType: "providerBudget", entityId: existing._id, metadata: { previousLimitMicros: existing.limitMicros, limitMicros, spentMicros: existing.spentMicros, reservedMicros: existing.reservedMicros, allowedStudioExternalIds: studios, active: args.active }, createdAt: Date.now() });
+        await ctx.db.patch(existing._id, { limitMicros, allowedStudioExternalIds: studios, status: args.active ? "ACTIVE" : "PAUSED", updatedAt: Date.now() });
       }
-      await ctx.db.patch(existing._id, { limitMicros, allowedStudioExternalIds: studios, status: args.active ? "ACTIVE" : "PAUSED", updatedAt: Date.now() });
       return existing._id;
     }
     return await ctx.db.insert("providerBudgets", { key, limitMicros, spentMicros: 0, reservedMicros: 0, allowedStudioExternalIds: studios, status: args.active ? "ACTIVE" : "PAUSED", createdAt: Date.now(), updatedAt: Date.now() });

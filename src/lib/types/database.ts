@@ -368,6 +368,7 @@ export interface CreateIntent {
 }
 
 export interface DirectorShotPlan {
+    storyActions?: import('../production/story-actions').StoryAction[];
     title: string;
     prompt: string;
     durationSeconds: number;

@@ -7,7 +7,7 @@ import { estimateProductionCost } from '@/lib/credits/service';
 import { selectGenerationDuration } from './duration-bridge';
 import { generationFinish, generationResolution, type GenerationResolution } from './finish-options';
 import type { QualityTier } from '@/lib/types/database';
-import { buildVideoRouteMetadata, normalizeVideoType, videoCatalogFingerprint, videoCatalogQuoteFingerprint, VIDEO_CATALOG_MAX_AGE_MS, VIDEO_OPERATIONS, isSourceVideoEdit, type VideoOperation, type VideoModelCapabilities, type VideoTask, type UpscaleSourceCertificate, type VideoEditSourceCertificate, type MotionSourceCertificate, type LipSyncAudioCertificate, type LipSyncPortraitCertificate } from '@/lib/ai/video-routing';
+import { VideoRouteCapError, buildVideoRouteMetadata, normalizeVideoType, videoCatalogFingerprint, videoCatalogQuoteFingerprint, VIDEO_CATALOG_MAX_AGE_MS, VIDEO_OPERATIONS, isSourceVideoEdit, type VideoOperation, type VideoModelCapabilities, type VideoTask, type UpscaleSourceCertificate, type VideoEditSourceCertificate, type MotionSourceCertificate, type LipSyncAudioCertificate, type LipSyncPortraitCertificate } from '@/lib/ai/video-routing';
 import { discoverOpenRouterVideoModels } from '@/lib/ai/model-discovery';
 import { isFeatureEnabled } from '@/lib/config/feature-flags';
 import { supportsCatalogUpscaleControls, validateVideoOperationRequirements, videoTaskForOperation, type ShotOperationControls } from '@/lib/production/workspace-controls';
@@ -28,6 +28,7 @@ function generationTask(value: unknown): VideoTask {
 
 function routingFailure(error: unknown): string {
     const message = error instanceof Error ? error.message : '';
+    if (error instanceof VideoRouteCapError) return error.message;
     if (message === 'RECIPE_HUMAN_REFERENCE_ROUTE_UNAVAILABLE') return 'The available model cannot accept these realistic human references with the requested controls. Keep your references and review a compatible model or a new shot duration before requesting a fresh estimate. No new purchase was made.';
     if (/premium model|administrator/i.test(message)) return 'This finish level is not configured yet. Ask an administrator to approve a compatible model route.';
     if (/supports all requested|within the configured spending cap/i.test(message)) return 'No available video model supports all the requested controls and spending limits.';

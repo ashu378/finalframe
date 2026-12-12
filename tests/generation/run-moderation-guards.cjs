@@ -4,7 +4,7 @@ const h = require('./run-operation-controls.cjs');
   const restricted = h.backendFixture({ operation: 'GENERATE', audioPolicy: 'SILENT' });
   restricted.rows.get('project').moderationStatus = 'RESTRICTED';
   await assert.rejects(restricted.create(), /restricted/); assert.equal(restricted.writes.length, 0);
-  await assert.rejects(restricted.jobs.createPreparation.handler(restricted.ctx, { productionId: 'production' }), /restricted/); assert.equal(restricted.writes.length, 0);
+  await assert.rejects(restricted.jobs.createPreparation.handler(restricted.ctx, { productionId: 'production', idempotencyKey: 'restricted-preparation' }), /restricted/); assert.equal(restricted.writes.length, 0);
 
   for (const operation of ['SHOT_GENERATION', 'PREPARATION']) {
     const queued = h.backendFixture({ operation: 'GENERATE', audioPolicy: 'SILENT' });

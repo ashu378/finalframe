@@ -1,3 +1,5 @@
+import { proofOf } from './recipeProof';
+import { requireStoryActionsPassed } from './storyActionReviews';
 import {query,mutation} from './_generated/server';
 import type {QueryCtx,MutationCtx} from './_generated/server';
 import type {Id} from './_generated/dataModel';
@@ -28,7 +30,24 @@ async function cut(ctx:ReadCtx,runId:Id<'recipeRuns'>){
     targets.push({type:'asset',id:asset._id});return{asset,url,storage};
   }
   const byKey=new Map(nodes.map(node=>[node.nodeId,node]));
-  for(const key of order){
+  const proof = proofOf(run);
+  const dialogueKeys = proof?.dialogueKeys ?? [];
+  const sample = proof && [proof.key, ...dialogueKeys].some(key => byKey.get('approve:' + key)?.status !== 'COMPLETED') ? proof : null;
+  const reviewOrder = sample ? [sample.key] : order;
+  let sourceStart = 0;
+  if (sample) {
+    if (!order.includes(sample.key) || byKey.get(sample.key)?.operation !== 'GENERATION') throw new Error('DIRECTOR_CUT_BINDING_CHANGED');
+    // The compiled tracks have project-relative timing. Only planned lengths
+    // are needed to locate this take, even when no earlier clip exists yet.
+    for (const key of order.slice(0, order.indexOf(sample.key))) {
+      const node = byKey.get(key), request = object(node?.request);
+      const frames = Number(node?.operation === 'GENERATION' ? object(request.shot).durationFrames : request.durationFrames);
+      if (!Number.isSafeInteger(frames) || frames <= 0) throw new Error('DIRECTOR_CUT_BINDING_CHANGED');
+      sourceStart += frames;
+    }
+    sourceStart /= fps;
+  }
+  for(const key of reviewOrder){
     const node=byKey.get(key),request=object(node?.request),shotInput=object(request.shot);
     const durationSeconds=Number(node?.operation==='GENERATION'?shotInput.durationFrames:request.durationFrames)/fps;
     if(!Number.isFinite(durationSeconds)||durationSeconds<=0){blocked.push({nodeId:String(key),code:'PICTURE_TIMING_UNAVAILABLE'});continue;}
@@ -42,7 +61,10 @@ async function cut(ctx:ReadCtx,runId:Id<'recipeRuns'>){
       const source=await media(take.assetId);
       if(!source.asset.mimeType?.startsWith('video/')||object(source.asset.provenance).generationJobId!==job._id)throw new Error('DIRECTOR_CUT_BINDING_CHANGED');
       const nativePolicy=object(job.request).audioPolicy;
-      if(shotInput.nativeAudioPolicy!==undefined&&shotInput.nativeAudioPolicy!==nativePolicy)throw new Error('DIRECTOR_CUT_BINDING_CHANGED');
+      // recipeAuthority records null for an omitted policy. generationJobs
+      // resolves that case to SILENT. Keep the check strict for audible output.
+      const plannedPolicy=shotInput.nativeAudioPolicy===null?'SILENT':shotInput.nativeAudioPolicy;
+      if(plannedPolicy!==undefined&&plannedPolicy!==nativePolicy)throw new Error('DIRECTOR_CUT_BINDING_CHANGED');
       const probe=object(object(job.response).technicalProbe);
       const suppliedSpeech=object(job.request).operation==='LIP_SYNC'&&nativePolicy==='USE_RECORDING';
       const keepNative=['GENERATE','KEEP_SOURCE'].includes(String(nativePolicy))||suppliedSpeech;
@@ -61,10 +83,29 @@ async function cut(ctx:ReadCtx,runId:Id<'recipeRuns'>){
     }else blocked.push({nodeId:node.nodeId,code:'PICTURE_PREVIEW_REQUIRES_TIMELINE'});
   }
   const timeline=object(byKey.get('timeline')?.request),dialogue=Array.isArray(timeline.dialogueTracks)?timeline.dialogueTracks:[];
-  const audioSlots=dialogue.map((track:any)=>({key:track.stepKey,startSeconds:Number(track.startSeconds),durationSeconds:Number(track.durationSeconds),kind:'DIALOGUE'}));
-  for(const track of Array.isArray(timeline.narrationTracks)?timeline.narrationTracks:[])audioSlots.push({key:track.stepKey,startSeconds:Number(track.startSeconds),durationSeconds:Number(track.durationSeconds),kind:'NARRATION'});
-  if(typeof recipe.narrationStepKey==='string')audioSlots.push({key:recipe.narrationStepKey,startSeconds:0,durationSeconds:elapsed,kind:'NARRATION'});
-  if(typeof recipe.musicStepKey==='string')audioSlots.push({key:recipe.musicStepKey,startSeconds:0,durationSeconds:elapsed,kind:'MUSIC'});
+  const selectedDialogue = sample ? dialogue.filter((track:any) => track.visualStepKey === sample.key) : dialogue;
+  if (sample) {
+    const shot = object(object(byKey.get(sample.key)?.request).shot);
+    const linked = new Set(selectedDialogue.map((track:any) => track.stepKey));
+    if (linked.size !== selectedDialogue.length || linked.size !== dialogueKeys.length ||
+        dialogueKeys.some(key => !linked.has(key))) throw new Error('DIRECTOR_CUT_BINDING_CHANGED');
+    for (const track of selectedDialogue) {
+      const node = byKey.get(track.stepKey), request = object(node?.request);
+      if (node?.operation !== 'NARRATION' || request.mode !== 'GENERATE' || track.shotId !== shot.id ||
+          request.voiceVersionId !== track.voiceVersionId || request.text !== track.text ||
+          !Number.isFinite(track.startSeconds) || !Number.isFinite(track.durationSeconds) ||
+          track.startSeconds < sourceStart - 1e-6 || track.durationSeconds <= 0 ||
+          track.startSeconds + track.durationSeconds > sourceStart + elapsed + 1e-6) {
+        throw new Error('DIRECTOR_CUT_BINDING_CHANGED');
+      }
+    }
+  }
+  const audioSlots=selectedDialogue.map((track:any)=>({key:track.stepKey,startSeconds:sample?Math.max(0,Number(track.startSeconds)-sourceStart):Number(track.startSeconds),durationSeconds:Number(track.durationSeconds),kind:'DIALOGUE'}));
+  if (!sample) {
+    for(const track of Array.isArray(timeline.narrationTracks)?timeline.narrationTracks:[])audioSlots.push({key:track.stepKey,startSeconds:Number(track.startSeconds),durationSeconds:Number(track.durationSeconds),kind:'NARRATION'});
+    if(typeof recipe.narrationStepKey==='string')audioSlots.push({key:recipe.narrationStepKey,startSeconds:0,durationSeconds:elapsed,kind:'NARRATION'});
+    if(typeof recipe.musicStepKey==='string')audioSlots.push({key:recipe.musicStepKey,startSeconds:0,durationSeconds:elapsed,kind:'MUSIC'});
+  }
   for(const slot of audioSlots){
     const node=byKey.get(slot.key),request=object(node?.request);
     if(!node||node.status!=='COMPLETED'||!node.resultId){blocked.push({nodeId:String(slot.key),code:'AUDIO_NOT_READY'});continue;}
@@ -97,9 +138,9 @@ async function cut(ctx:ReadCtx,runId:Id<'recipeRuns'>){
   }
   const unique=[...new Map(targets.map(target=>[target.type+':'+target.id,target])).values()];
   const states=await Promise.all(unique.map(target=>getEffectiveResourceState(ctx,run.projectId,target.type,target.id,target.productionId)));
-  const ready=blocked.length===0&&clips.length===order.length&&elapsed>0&&elapsed<=60;
-  const contentHash=await recipeHash({runId,productionVersionId:run.productionVersionId,compiledPlanHash:run.compiledPlanHash,proofs,clips:clips.map(({url,...clip})=>clip),audio:audio.map(({url,...track})=>track)});
-  return{run,targets:unique,states,result:{runId,productionId:run.productionId,productionVersionId:run.productionVersionId,compiledPlanHash:run.compiledPlanHash,contentHash,ready,canApprove:ready&&['OWNER','EDITOR'].includes(access.projectRole),alreadyApproved:ready&&states.every(state=>['APPROVED','LOCKED'].includes(state.currentState)),fps,durationSeconds:elapsed,clips,audio,blocked,pendingAudio}};
+  const ready=blocked.length===0&&clips.length===reviewOrder.length&&elapsed>0&&elapsed<=60;
+  const contentHash=await recipeHash({runId,productionVersionId:run.productionVersionId,compiledPlanHash:run.compiledPlanHash,...(sample?{proofKey:sample.key,sourceStart}:{}),proofs,clips:clips.map(({url,...clip})=>clip),audio:audio.map(({url,...track})=>track)});
+  return{run,targets:unique,states,result:{runId,...(sample?{proof:{key:sample.key,title:sample.title,reason:sample.reason}}:{}),productionId:run.productionId,productionVersionId:run.productionVersionId,compiledPlanHash:run.compiledPlanHash,contentHash,ready,canApprove:ready&&['OWNER','EDITOR'].includes(access.projectRole),alreadyApproved:ready&&states.every(state=>['APPROVED','LOCKED'].includes(state.currentState)),fps,durationSeconds:elapsed,clips,audio,blocked,pendingAudio}};
 }
 
 export const previewCut=query({args:{runId:v.id('recipeRuns')},returns:v.any(),handler:async(ctx,args)=>(await cut(ctx,args.runId)).result});
@@ -110,6 +151,11 @@ export const approveCutMedia=mutation({args:{runId:v.id('recipeRuns'),contentHas
   if(run.cancelRequestedAt||!result.ready||!result.canApprove||result.contentHash!==args.contentHash)throw new Error('DIRECTOR_CUT_REVIEW_CHANGED');
   if(current.states.some(state=>!['DRAFT','IN_REVIEW','APPROVED','LOCKED'].includes(state.currentState)))throw new Error('DIRECTOR_CUT_REVISION_REQUIRED');
   for(const [index,target]of current.targets.entries()){
+    // A concern can arrive after an earlier take approval. Re-check even on
+    // a replay where the normal approval transitions are already complete.
+    if (target.type === 'shotVersion' && ['APPROVED','LOCKED'].includes(current.states[index].currentState)) {
+      await requireStoryActionsPassed(ctx, target.id as Id<'shotVersions'>);
+    }
     const args={projectId:run.projectId,productionId:target.productionId,resourceType:target.type,resourceId:target.id,roles:['OWNER','EDITOR'] as const,note:`Explicit human first-cut review ${result.contentHash}; exact saved media only, no timeline/export or spending authority.`};
     if(current.states[index].currentState==='DRAFT')await transitionResourceState(ctx,{...args,targetState:'IN_REVIEW',decision:'DIRECTOR_CUT_REVIEW_REQUESTED'});
     if(!['APPROVED','LOCKED'].includes(current.states[index].currentState))await transitionResourceState(ctx,{...args,targetState:'APPROVED',decision:'APPROVED'});

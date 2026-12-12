@@ -33,9 +33,11 @@ function asset(id: string, kind: 'films' | 'posters' | 'captions' | 'thumbnails'
 export function PerformanceGallery({
     films,
     initialId,
+    draft = false,
 }: {
     films: Film[];
     initialId?: string;
+    draft?: boolean;
 }) {
     const [active, setActive] = useState(
         films.find((film) => film.id === initialId) ?? films[0],
@@ -64,10 +66,11 @@ export function PerformanceGallery({
                 </Link>
             </nav>
             <header>
-                <h1>Film gallery</h1>
+                <h1>{draft ? 'Review copy' : 'Film gallery'}</h1>
+                {draft && <p>Unlisted draft · <Link href="/studio">Back to the gallery</Link></p>}
                 <p>
                     {films.length} {films.length === 1 ? 'film' : 'films'} ·
-                    Sound on
+                    Play with sound
                 </p>
             </header>
             <section
@@ -120,7 +123,7 @@ export function PerformanceGallery({
                     )}
                 </div>
             </section>
-            <section aria-label="Film library">
+            {films.length > 1 && <section aria-label="Film library">
                 <div className={styles.controls}>
                     <h2>Film library</h2>
                     <input
@@ -157,7 +160,7 @@ export function PerformanceGallery({
                     ))}
                 </div>
                 {matches.length === 0 && <p>No films match this search.</p>}
-            </section>
+            </section>}
             <footer>
                 <Link href="/studio/review-take">Review your own video</Link>
                 <Link href="/studio/photo-editor">
