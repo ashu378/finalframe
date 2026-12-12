@@ -20,6 +20,7 @@ import type * as assetStorage from "../assetStorage.js";
 import type * as audioCertificates from "../audioCertificates.js";
 import type * as auth from "../auth.js";
 import type * as authEmailLimits from "../authEmailLimits.js";
+import type * as authRecovery from "../authRecovery.js";
 import type * as authSession from "../authSession.js";
 import type * as authorization from "../authorization.js";
 import type * as automaticPerformanceRepair from "../automaticPerformanceRepair.js";
@@ -160,6 +161,7 @@ declare const fullApi: ApiFromModules<{
   audioCertificates: typeof audioCertificates;
   auth: typeof auth;
   authEmailLimits: typeof authEmailLimits;
+  authRecovery: typeof authRecovery;
   authSession: typeof authSession;
   authorization: typeof authorization;
   automaticPerformanceRepair: typeof automaticPerformanceRepair;

@@ -1,17 +1,13 @@
 'use client';
 
 import { useState } from 'react';
-import { useRouter, useSearchParams } from 'next/navigation';
+import { useSearchParams } from 'next/navigation';
 import { useAuthActions } from '@convex-dev/auth/react';
-import { useMutation } from 'convex/react';
-import { api } from '../../../convex/_generated/api';
 import { authenticatedReturnPath } from '@/lib/auth/return-path';
 
 export function ConvexVerificationForm() {
-  const router = useRouter();
   const params = useSearchParams();
   const { signIn } = useAuthActions();
-  const ensureAccount = useMutation(api.account.ensureAccount);
   const [email, setEmail] = useState(params.get('email') || '');
   const [code, setCode] = useState('');
   const [pending, setPending] = useState(false);
@@ -33,12 +29,18 @@ export function ConvexVerificationForm() {
     try {
       const result = await signIn('password', { flow: 'email-verification', email: email.trim().toLowerCase(), code: code.trim() });
       if (!result.signingIn) throw new Error('That code is not ready yet. Please try again.');
-      await ensureAccount({});
-      router.push(authenticatedReturnPath(params.get('redirect')));
-      router.refresh();
     } catch {
       // Do not expose Convex/Auth stack traces or internal request details.
       setError('Check your email and the latest six-digit code. Codes expire after 10 minutes and work once. After several failed attempts, wait before trying again.');
+      setPending(false);
+      return;
+    }
+    // Use the new cookie immediately. The dashboard provisions the account
+    // independently of the browser’s Convex connection.
+    try {
+      window.location.replace(authenticatedReturnPath(params.get('redirect')));
+    } catch {
+      setError('Your email is verified. Refresh this page to open your dashboard.');
       setPending(false);
     }
   }

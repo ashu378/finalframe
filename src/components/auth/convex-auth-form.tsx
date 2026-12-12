@@ -5,8 +5,6 @@ import Link from 'next/link';
 import { ArrowRight, Eye, EyeOff, Loader2 } from 'lucide-react';
 import { useRouter } from 'next/navigation';
 import { useAuthActions } from '@convex-dev/auth/react';
-import { useMutation } from 'convex/react';
-import { api } from '../../../convex/_generated/api';
 import { authenticatedReturnPath } from '@/lib/auth/return-path';
 
 type Mode = 'signIn' | 'signUp';
@@ -20,7 +18,6 @@ function safeAuthError(mode: Mode) {
 export function ConvexAuthForm({ mode }: { mode: Mode }) {
   const router = useRouter();
   const { signIn } = useAuthActions();
-  const ensureAccount = useMutation(api.account.ensureAccount);
   const [pending, setPending] = useState(false);
   const [error, setError] = useState('');
   const [showPassword, setShowPassword] = useState(false);
@@ -28,24 +25,33 @@ export function ConvexAuthForm({ mode }: { mode: Mode }) {
   async function submit(formData: FormData) {
     setPending(true); setError('');
     const returnTo = authenticatedReturnPath(new URLSearchParams(window.location.search).get('redirect'));
+    const email = String(formData.get('email') || '').trim().toLowerCase();
+    let signingIn: boolean;
     try {
       const result = await signIn('password', {
         flow: mode,
-        email: String(formData.get('email') || '').trim().toLowerCase(),
+        email,
         password: String(formData.get('password') || ''),
         ...(mode === 'signUp' ? { name: String(formData.get('fullName') || '').trim() } : {}),
       });
-      if (!result.signingIn) {
-        router.push(`/verify-email?email=${encodeURIComponent(String(formData.get('email') || ''))}&redirect=${encodeURIComponent(returnTo)}`);
-        return;
-      }
-      await ensureAccount(mode === 'signUp' ? { name: String(formData.get('fullName') || '').trim() } : {});
-      router.push(returnTo);
-      router.refresh();
+      signingIn = result.signingIn;
     } catch {
       // Convex errors can contain implementation details and request traces.
       // Keep those in server logs; never render them to an end user.
       setError(safeAuthError(mode));
+      setPending(false);
+      return;
+    }
+    if (!signingIn) {
+      router.push(`/verify-email?email=${encodeURIComponent(email)}&redirect=${encodeURIComponent(returnTo)}`);
+      return;
+    }
+    // The auth proxy has set the session cookie. The new server request
+    // provisions the account without racing the client subscription handshake.
+    try {
+      window.location.replace(returnTo);
+    } catch {
+      setError('You’re signed in. Refresh this page to open your dashboard.');
       setPending(false);
     }
   }

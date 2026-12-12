@@ -139,6 +139,7 @@ export default defineSchema({
   authEmailSendLimits: defineTable({ key: v.string(), count: v.number(), windowStart: v.number(), lastSentAt: v.number() }).index("by_key", ["key"]),
 
   users: defineTable({
+    sessionRevocation: v.optional(v.object({ through: timestamp, keep: v.optional(v.id('authSessions')) })),
     name: v.optional(v.string()), image: v.optional(v.string()), email: v.optional(v.string()),
     emailVerificationTime: v.optional(timestamp), phone: v.optional(v.string()),
     phoneVerificationTime: v.optional(timestamp), isAnonymous: v.optional(v.boolean()),

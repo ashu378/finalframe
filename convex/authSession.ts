@@ -9,5 +9,15 @@ export async function hasActiveSession(ctx: Pick<QueryCtx | MutationCtx, 'auth' 
   const sessionId = ctx.db.normalizeId('authSessions', rawSessionId);
   if (!sessionId) return false;
   const session = await ctx.db.get(sessionId);
-  return !!session && session.userId === userId && session.expirationTime > Date.now();
+  if (!session || session.userId !== userId || session.expirationTime <= Date.now()) return false;
+  const user = await ctx.db.get(session.userId);
+  return !!user && user.status !== 'disabled' && sessionAllowed(session, user.sessionRevocation);
+}
+
+/** Apply this before issuing tokens and when accepting existing tokens. */
+export function sessionAllowed(
+  session: { _id: string; _creationTime: number },
+  boundary?: { through: number; keep?: string },
+) {
+  return !boundary || session._id === boundary.keep || session._creationTime > boundary.through;
 }
