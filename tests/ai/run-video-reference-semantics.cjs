@@ -43,7 +43,14 @@ check('six-second portrait quotes match exact published480p and720p token grids 
  const low=r.estimateVideoCost(seed(),{...base,resolution:'480p',hasImageReferences:true,imageReferenceCount:1}),high=r.estimateVideoCost(seed(),{...base,resolution:'720p',hasImageReferences:true,imageReferenceCount:1});
  assert(Math.abs(low-.6168015)<1e-12);assert(Math.abs(high-1.38672)<1e-12);assert(high>low*2);
  assert.equal(load('convex/generationWorkerContracts.ts').videoBudgetReservationUsd(low),.657642);assert.equal(load('convex/generationWorkerContracts.ts').videoBudgetReservationUsd(high),1.466056);
- assert.equal(r.selectVideoRoute({...base,hasImageReferences:true,imageReferenceCount:1},[seed()]).resolution,'480p');const selection=r.selectVideoRoute({...base,hasImageReferences:true,imageReferenceCount:1},[seed()]);assert.equal(selection.referenceContract.version,'VIDEO_REFERENCE_SEMANTICS_V1');assert.equal(r.buildVideoRouteMetadata(base,selection).referenceContract.canonicalSlug,seed().canonicalSlug);
+ const request={...base,hasImageReferences:true,imageReferenceCount:1};
+ assert.equal(r.selectVideoRoute({...request,qualityTier:'ECONOMY'},[seed()]).resolution,'480p');
+ assert.equal(r.selectVideoRoute({...request,resolution:'480p'},[seed()]).estimatedCostUsd,low);
+ assert.throws(()=>r.selectVideoRoute({...request,maximumCostUsd:1},[seed()]),r.VideoRouteCapError);
+ const selection=r.selectVideoRoute(request,[seed()]);
+ assert.equal(selection.resolution,'720p');
+ assert.equal(selection.estimatedCostUsd,high);
+ assert.equal(selection.referenceContract.version,'VIDEO_REFERENCE_SEMANTICS_V1');assert.equal(r.buildVideoRouteMetadata(base,selection).referenceContract.canonicalSlug,seed().canonicalSlug);
 });
 check('published square,portrait,standard andultrawide groups resolve without short-edge/height guesses; unsupported final4:5 stays composition-only',()=>{
  const expected={'16:9':[[854,480],[1280,720]],'4:3':[[752,560],[1112,834]],'1:1':[[640,640],[960,960]],'3:4':[[560,752],[834,1112]],'9:16':[[480,854],[720,1280]],'21:9':[[992,432],[1470,630]]};

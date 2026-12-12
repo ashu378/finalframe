@@ -38,6 +38,36 @@ const EXAMPLE_PRODUCT_AD = `Make a 15-second vertical ad for Pocket Day, a ficti
 
 Use the same product reference throughout. Keep the product name and call to action as editable text. Suggest one short draft take to check the action before finishing the ad.`;
 
+// These are editable, local briefs. Selecting one must never create a project
+// or request a plan until the creator chooses to proceed.
+const PROJECT_EXAMPLES = [
+    {
+        label: 'Nollywood drama', title: 'The Transfer', seconds: 60, output: 'LANDSCAPE',
+        kind: 'CINEMATIC', style: 'REALISTIC',
+        brief: `Lagos, lunchtime. In one restaurant booth, Amaka receives a ₦5 million transfer from her husband Emeka. Open on the alert and her half-finished voice note thanking him. A woman phones and asks why Amaka has her rent money.
+
+Play this as a tense, natural Nigerian English conversation. Amaka is the only person we see. Hear the caller through the phone. Both know Emeka’s private nickname. When the caller says “My husband is sitting right here,” Amaka quietly asks her to put him on. He answers, “Baby?” Hold on her face as she recognises his voice.
+
+Keep the same handset, wardrobe, seat, daylight and background diners. Establish the table before the close-ups. Give each voice a distinct rhythm, leave space for real reactions and keep the room audible. Set the amount in editable overlay text.`,
+    },
+    {
+        label: 'Pidgin cartoon', title: 'Na Who Send You?', seconds: 60, output: 'LANDSCAPE',
+        kind: 'COMEDY_SKIT', style: '2D_CARTOON',
+        brief: `An original Nigerian 2D comedy in spoken Nigerian Pidgin. Tunde has told Mama his new remote job pays in dollars. Open on him in a shirt, tie and slippers, shushing her at his bedroom door. “Mummy, abeg. My oga dey talk.” She waits. The exact same greeting plays again from his laptop. Mama steps behind him and sees that he has been replaying a job interview tutorial. Let her take the mouse and pause it. “Tell your oga make e pay NEPA bill before I press play.”
+
+Direct two distinctive performances. Keep the doorway to his left, laptop on the same desk and fan rattling behind him. Warm window light, hand-drawn expressive faces, consistent clothes, detailed room, believable mouth shapes. Cut from his forced smile to her raised eyebrow, then the silent fan when the light goes out.`,
+    },
+    {
+        label: 'Product demonstration', title: 'The orange pouch', seconds: 30, output: 'VERTICAL',
+        kind: 'PRODUCT_DEMO', style: 'REALISTIC',
+        brief: `A handheld creator ad at a Lagos apartment door. A woman hears her ride honk. She digs through a black tote. “Every morning, this bag swallows my keys.”
+
+Show exactly how she solves it. One clear close-up of her putting the keys into the orange pouch and pulling the zip fully shut. Keep her fingers, zipper teeth and the same ring of keys visible. Let the zipper sound follow her hand. Show her putting the closed pouch inside the black tote. Cut to the next morning in the same doorway. She spots the orange immediately and lifts it straight out. She looks at the lens. “Today, na me dey wait for driver.” Let her laugh.
+
+Natural Lagos delivery and phone-camera light. Keep the presenter and pouch consistent. No icons or animated substitutes. End with the editable words “Find it first time.”`,
+    },
+] as const;
+
 type SuccessfulPlan = Extract<CreateDirectorPlanResult, { success: true }> & { projectId: string; inputAssetIds: string[] };
 
 export function CreateProductionForm({ sourceVideo, website, presenter, studioId, existingProjectId, productionId, continuityOptions, initialMode, templateDefaults, productionDefaults, initialCreatorIntent }: { sourceVideo?:string; website?:{brief:string; assets:string[]}; presenter?: {name:string;portrait:string;recording:string;voice:string;clone:boolean}; initialCreatorIntent?: CreatorIntent; studioId?: string; existingProjectId?: string; productionId?: string; initialMode?: ProductionInputMode; templateDefaults?: TemplateDefaults; productionDefaults?: SelectedProductionDefaults; continuityOptions?: PlanningContinuityOptions }) {
@@ -213,6 +243,28 @@ export function CreateProductionForm({ sourceVideo, website, presenter, studioId
                     <p id="production-brief-help" className="mt-1 text-sm leading-6 text-muted-foreground">{mode === 'AD'
                         ? 'Tell us who the ad is for, what the product does, and what viewers should do next. Add any product photos, screenshots, or logos below. Include the words that should appear exactly as written.'
                         : mode === 'VOICE' ? 'Optional when you upload a recording. Add context if you have it.' : 'Write it like you would explain it to a creative friend.'}</p>
+                    {mode === 'IDEA' && creatorIntent.path === 'CREATE_VIDEO' && !existingProjectId && !productionDefaults && !templateDefaults && !website && !presenter && !ugcBrief && !prompt.trim() && !files.length && (
+                        <div className="my-4 space-y-2">
+                            <p className="text-xs text-muted-foreground">Try an editable brief. This sets the style, length and format without spending credits.</p>
+                            <div className="flex flex-wrap gap-2">
+                                {PROJECT_EXAMPLES.map(item => (
+                                    <button type="button" key={item.title} disabled={isSubmitting}
+                                        className="min-h-11 rounded-full border border-border px-4 text-sm font-medium hover:bg-secondary"
+                                        onClick={() => {
+                                            changeCreatorIntent({version:1, path:'CREATE_VIDEO', involvement:creatorIntent.involvement,
+                                                videoKind:item.kind, visualStyle:{id:item.style}});
+                                            if (!name.trim()) setName(item.title);
+                                            setPrompt(item.brief);
+                                            setDuration(item.seconds);
+                                            setOutputPreset(item.output);
+                                            briefField.current?.focus();
+                                        }}>
+                                        {item.label} · {item.seconds}s
+                                    </button>
+                                ))}
+                            </div>
+                        </div>
+                    )}
                     <textarea ref={briefField} id="production-brief" aria-describedby="production-brief-help" value={prompt} onChange={(event) => setPrompt(event.target.value)} placeholder={mode === 'AD' ? 'Show how my product helps…' : mode === 'SCRIPT' ? 'Paste your script here…' : mode === 'VOICE' ? 'Optional context: what is happening in this performance?' : 'Make a warm 30-second video about…'} className="mt-3 min-h-44 w-full resize-y rounded-xl border border-border bg-background p-4 text-sm leading-7 outline-none focus:border-primary" />
                     {mode === 'AD' && !existingProjectId && !prompt.trim() ? (
                         <button type="button" className="ff-link inline-flex min-h-11 items-center text-sm" disabled={isSubmitting} onClick={() => {

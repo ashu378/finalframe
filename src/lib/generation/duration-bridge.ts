@@ -1,4 +1,4 @@
-import { selectVideoRoute, type VideoRoutingRequest, type VideoModelCapabilities, type VideoRoutePolicy } from '../ai/video-routing';
+import { selectVideoRoute, VideoRouteCapError, type VideoRoutingRequest, type VideoModelCapabilities, type VideoRoutePolicy } from '../ai/video-routing';
 
 /** An execution-only handle: approved content/timeline lengths stay unchanged.
  * Never round speech, source operations, frame anchors or required audio. */
@@ -18,12 +18,14 @@ export function selectGenerationDuration(request: VideoRoutingRequest, models: r
   // Route policy still controls quality/caps (including Premium's allowlist).
   let original: unknown;
   try { return { request, selection: selectVideoRoute(request, models, policy) }; } catch (error) { original = error; }
-  if (!bridgeAllowed) throw original;
+  if (!bridgeAllowed || original instanceof VideoRouteCapError) throw original;
   const durations = [...new Set(models.filter(model => model.available).flatMap(model => model.supportedDurations))]
     .filter(duration => Number.isFinite(duration) && duration > request.durationSeconds && duration <= 60).sort((a,b)=>a-b);
   for (const durationSeconds of durations) {
     const candidate = { ...request, durationSeconds };
-    try { return { request: candidate, selection: selectVideoRoute(candidate, models, policy) }; } catch { /* Continue only through fully compatible larger lengths. */ }
+    try { return { request: candidate, selection: selectVideoRoute(candidate, models, policy) }; } catch (error) {
+      if (error instanceof VideoRouteCapError) throw error;
+    }
   }
   throw original;
 }

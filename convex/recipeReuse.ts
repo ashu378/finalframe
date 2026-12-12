@@ -44,12 +44,35 @@ async function completedAndSettled(ctx:RecipeReadCtx,job:Doc<'generationJobs'>,n
  * model/profile and exact source bytes must match, with current approvals. */
 export async function reusableRecipeJob(ctx:RecipeReadCtx,node:Doc<'recipeRunNodes'>,bindings:Record<string,any>){
  const peers=await ctx.db.query('recipeRunNodes').withIndex('by_project_request',q=>q.eq('projectId',node.projectId).eq('operation',node.operation).eq('requestHash',node.requestHash)).take(101);if(peers.length>100)throw new Error('RECIPE_REUSE_HISTORY_LIMIT');let ambiguous=false;
+ // The index can return an older approved take before an in-flight retake.
+ // A deliberate retake is allowed to replace completed footage, so returning
+ // that footage prematurely could authorize a second charge. Keep it only as
+ // a fallback until every newer job has been checked for an outstanding receipt.
+ let completed: {job:Doc<'generationJobs'>;peer:Doc<'recipeRunNodes'>} | undefined;
  const candidates=[...peers];
  if(node.operation==='GENERATION'){const shotId=recipeObject(recipeObject(node.request).shot).id;const jobs=await ctx.db.query('generationJobs').withIndex('by_shot',q=>q.eq('shotId',shotId)).take(101);if(jobs.length>100)throw new Error('RECIPE_REUSE_HISTORY_LIMIT');for(const job of jobs){if(job.projectId!==node.projectId||job.productionVersionId!==node.productionVersionId||job._id===node.linkedGenerationJobId)continue;if(candidates.some(p=>p.linkedGenerationJobId===job._id))continue;if(await definitivelyRejected(ctx,job)){ambiguous=true;continue;}const sourceId=ctx.db.normalizeId('recipeRunNodes',recipeObject(job.request).recipeRunNodeId);const source=sourceId?await ctx.db.get(sourceId):null;if(source&&source.projectId===node.projectId&&source.productionVersionId===node.productionVersionId&&source.linkedGenerationJobId===job._id&&source.operation===node.operation)candidates.push(source);else if(job.status==='COMPLETED'||job.providerJobId||job.providerRequestId||job.submissionStartedAt||['QUEUED','PROCESSING','PENDING','SUBMITTED','RETRYING'].includes(job.status)){if(job.status!=='COMPLETED')throw new Error('RECIPE_EXISTING_ACCEPTED_BINDING_REVIEW_REQUIRED');ambiguous=true;}}}
  for(const peer of candidates){if(peer._id===node._id||!peer.linkedGenerationJobId)continue;const job=await ctx.db.get(peer.linkedGenerationJobId);if(!job||job.projectId!==node.projectId)throw new Error('RECIPE_REUSE_PROOF_INVALID');if(await definitivelyRejected(ctx,job)){ambiguous=true;continue;}if(peer.productionVersionId!==node.productionVersionId||stableRecipeJson(reuseIdentity(peer.resolvedBindings))!==stableRecipeJson(reuseIdentity(bindings))){if(await completedAndSettled(ctx,job,node)){ambiguous=true;continue;}if(job.providerJobId||job.providerRequestId||job.submissionStartedAt||['QUEUED','PROCESSING','PENDING','SUBMITTED','RETRYING'].includes(job.status)||job.executionStage==='RECONCILIATION_REQUIRED')throw new Error('RECIPE_EXISTING_ACCEPTED_BINDING_REVIEW_REQUIRED');ambiguous=true;continue;}
-  if(job.status==='COMPLETED'){const id=recipeObject(job.response).assetId;if(!id){if(recipeObject(job.request).preparationKind==='TRANSCRIPT')return {job,peer};ambiguous=true;continue;}try{await canonicalRecipeAsset(ctx,node.projectId,id);if(job.shotVersionId){const approval=await ctx.db.query('resourceStates').withIndex('by_project_resource',q=>q.eq('projectId',node.projectId).eq('resourceType','shotVersion').eq('resourceId',job.shotVersionId!)).unique();if(!approval||!['APPROVED','LOCKED'].includes(approval.state))throw new Error('Unapproved');}return {job,peer};}catch{ambiguous=true;}}
+  if(job.status==='COMPLETED'){
+   if(job.executionStage==='RECONCILIATION_REQUIRED')throw new Error('RECIPE_EXISTING_ACCEPTED_BINDING_REVIEW_REQUIRED');
+   if(completed)continue;
+   const id=recipeObject(job.response).assetId;
+   if(!id){
+    if(recipeObject(job.request).preparationKind==='TRANSCRIPT')completed={job,peer};
+    else ambiguous=true;
+    continue;
+   }
+   try{
+    await canonicalRecipeAsset(ctx,node.projectId,id);
+    if(job.shotVersionId){
+     const approval=await ctx.db.query('resourceStates').withIndex('by_project_resource',q=>q.eq('projectId',node.projectId).eq('resourceType','shotVersion').eq('resourceId',job.shotVersionId!)).unique();
+     if(!approval||!['APPROVED','LOCKED'].includes(approval.state))throw new Error('Unapproved');
+    }
+    completed={job,peer};
+   }catch{ambiguous=true;}
+  }
   else if(job.providerJobId||job.providerRequestId||job.submissionStartedAt||['QUEUED','PROCESSING','PENDING','SUBMITTED','RETRYING'].includes(job.status)||job.executionStage==='RECONCILIATION_REQUIRED')return {job,peer};else ambiguous=true;
  }
+ if(completed)return completed;
  if(ambiguous)throw new Error('RECIPE_REGENERATION_REVIEW_REQUIRED');return null;
 }
 

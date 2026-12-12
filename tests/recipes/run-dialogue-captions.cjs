@@ -42,6 +42,7 @@ async function setup() {
   const recipe = { kind: 'finalframe.recipe', version: 1, videoType: 'CINEMATIC_FILM', binding, fps: 30, steps: [...steps, { key: 'captions', operation: 'CAPTIONS', mode: 'PLANNED_DIALOGUE', language: 'pcm' }], visualOrder: ['picture0', 'picture1'], dialogueTracks: [0, 1].map(i => ({ stepKey: 'speech' + i, shotId: 'shot' + i, segmentIndex: 0 })), captionStepKey: 'captions' };
   const context = { binding, fps: 30, productionVersionState: 'APPROVED', continuityApproved: true, assets: [], shots, voices: voiceContext, quotes: {} };
   const compiled = await compileRecipe(recipe, context, Date.now());
+  ctx.put('directorPlans', { _id: 'plan', productionId: 'production', projectId: 'project', input: {}, plan: snapshot });
   ctx.put('productionVersions', { _id: 'version', productionId: 'production', sourcePlanId: 'plan', status: 'APPROVED', snapshot });
   ctx.put('sequences', { _id: 'sequence', productionId: 'production', productionVersionId: 'version', orderIndex: 0 });
   ctx.put('scenes', { _id: 'scene', productionId: 'production', productionVersionId: 'version', sequenceId: 'sequence', orderIndex: 0 });

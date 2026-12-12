@@ -34,7 +34,7 @@ const menu = load('src/components/layout/mobile-studio-menu.tsx',{
   'next/link':Link,'next/navigation':{usePathname:()=>pathname},
   './studio-navigation':nav,'@/components/auth/sign-out-button':{SignOutButton:()=>null}
 });
-const tree=flatten(menu.MobileStudioMenu()), trigger=tree.find(x=>x.props?.['aria-label']==='Open studio menu'), modal=tree.find(x=>x.type==='dialog');
+const tree=flatten(menu.MobileStudioMenu({})), trigger=tree.find(x=>x.props?.['aria-label']==='Open studio menu'), modal=tree.find(x=>x.type==='dialog');
 trigger.props.onClick();assert.equal(opened,1);assert.equal(trigger.props['aria-haspopup'],'dialog');assert.equal(modal.props['aria-labelledby'],'studio-menu-title');
 console.log('PASS mobile trigger opens native focus-contained accessible dialog');
 modal.props.onClose();assert.equal(focused,1);
@@ -48,4 +48,12 @@ assert(tree.some(x=>x.props?.href==='/dashboard/create'));
 console.log('PASS backdrop closes without treating navigation content as backdrop');
 const markup=renderToStaticMarkup(React.createElement(nav.StudioNavigation));assert(markup.includes('Studio navigation'));
 console.log('PASS navigation renders with semantic link labels');
-console.log('6 navigation groups passed; no database or provider calls.');
+assert(!tree.some(x=>x.props?.href==='/admin'));
+refs=0;
+const adminTree=flatten(menu.MobileStudioMenu({canAccessPlatform:true}));
+const adminLinks=adminTree.filter(x=>x.props?.href==='/admin');
+assert.equal(adminLinks.length,1);
+adminLinks[0].props.onClick();
+assert.equal(closed,4);
+console.log('PASS the admin destination is limited to authorized menu props and closes the dialog on selection');
+console.log('7 navigation groups passed. No database or provider calls.');

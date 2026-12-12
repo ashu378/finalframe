@@ -51,6 +51,28 @@ function EstimateLines({ estimate }: { estimate: CostEstimate }) {
     );
 }
 
+function TakeDirection({ take }: { take: PlanningPreview['parts'][number]['takes'][number] }) {
+    const prompt = <p className="mt-3 whitespace-pre-line break-words text-sm leading-6 text-muted-foreground">{take.prompt}</p>;
+    if (!take.actions?.length) return prompt;
+    return (
+        <div className="mt-3 border-t border-border/60 pt-3">
+            <p className="text-xs font-semibold text-muted-foreground">Timing within this take{take.sound ? ` · ${take.sound}` : ''}</p>
+            <ol className="mt-2 space-y-2">
+                {take.actions.map(beat => (
+                    <li key={beat.id} className="flex flex-wrap items-baseline gap-x-3 gap-y-1 text-sm">
+                        <span className="min-w-16 text-xs font-semibold tabular-nums text-muted-foreground">{beat.startSeconds}–{beat.endSeconds}s</span>
+                        <span className="min-w-0 flex-1 basis-44 break-words"><strong>{beat.subject}</strong> {beat.action}</span>
+                    </li>
+                ))}
+            </ol>
+            <details className="mt-3">
+                <summary className="cursor-pointer text-sm font-semibold">Camera and performance notes</summary>
+                {prompt}
+            </details>
+        </div>
+    );
+}
+
 function GuideList({ icon: Icon, title, items, empty }: { icon: typeof Users; title: string; items: Array<{ name: string; description: string }>; empty: string }) {
     return (
         <div className="rounded-2xl border border-border/70 bg-background/55 p-4 sm:p-5">
@@ -117,7 +139,7 @@ export function PlanPreview({ preview, balance, outputPreset, qualityTier, isSub
 
             <section id="parts" className="ff-card scroll-mt-5 p-6 sm:p-8">
                 <div className="flex items-start gap-3"><span className="grid size-10 shrink-0 place-items-center rounded-xl bg-accent/20 text-accent"><MessageSquareText className="size-5" aria-hidden="true" /></span><div><p className="ff-eyebrow">Parts and takes</p><h3 className="ff-display mt-2 text-2xl font-semibold">A clear path from beginning to end</h3><p className="mt-2 text-sm leading-6 text-muted-foreground">Each take is planned independently so you can revise one moment without losing the rest.</p></div></div>
-                <div className="mt-6 space-y-3">{preview.parts.map((part, index) => <details key={part.id} open={index === 0} className="group rounded-2xl border border-border/70 bg-background/55"><summary className="min-h-11 flex cursor-pointer list-none items-center gap-4 p-4 sm:p-5"><span className="grid size-9 shrink-0 place-items-center rounded-xl bg-secondary text-sm font-semibold">{String(index + 1).padStart(2, '0')}</span><span className="min-w-0 flex-1"><span className="block font-semibold">{part.title}</span><span className="mt-1 block text-sm text-muted-foreground">{part.purpose}</span></span><span className="hidden text-xs font-semibold text-muted-foreground sm:block">{part.takes.length} {part.takes.length === 1 ? 'take' : 'takes'}</span><ChevronDown className="size-5 shrink-0 text-muted-foreground transition group-open:rotate-180" aria-hidden="true" /></summary><div className="space-y-3 border-t border-border/70 px-4 pb-4 pt-4 sm:px-5 sm:pb-5"><p className="text-sm leading-6 text-muted-foreground">{part.description}</p>{part.takes.map((take) => <div key={take.id} className="rounded-xl border border-border/70 bg-card p-4"><div className="flex flex-wrap items-start justify-between gap-3"><div><p className="font-semibold">{take.title}</p><p className="mt-1 text-xs font-semibold tracking-[0.14em] text-muted-foreground">Planned · {take.durationSeconds}s · {take.aspectRatio ? `generation ${take.aspectRatio}` : 'generation shape not recorded'}</p>{take.aspectRatio && take.aspectRatio !== finalFormat.aspectRatio ? <p className="mt-1 text-xs text-muted-foreground">Different from the {finalFormat.aspectRatio} final canvas.</p> : null}</div><span className="rounded-full bg-primary/60 px-3 py-1.5 text-xs font-semibold">{take.requiredAssetCount ? `${take.requiredAssetCount} media reference${take.requiredAssetCount === 1 ? '' : 's'}` : 'No media required'}</span></div><p className="mt-3 text-sm leading-6 text-muted-foreground">{take.prompt}</p></div>)}</div></details>)}</div>
+                <div className="mt-6 space-y-3">{preview.parts.map((part, index) => <details key={part.id} open={index === 0} className="group rounded-2xl border border-border/70 bg-background/55"><summary className="min-h-11 flex cursor-pointer list-none items-center gap-4 p-4 sm:p-5"><span className="grid size-9 shrink-0 place-items-center rounded-xl bg-secondary text-sm font-semibold">{String(index + 1).padStart(2, '0')}</span><span className="min-w-0 flex-1"><span className="block font-semibold">{part.title}</span><span className="mt-1 block text-sm text-muted-foreground">{part.purpose}</span></span><span className="hidden text-xs font-semibold text-muted-foreground sm:block">{part.takes.length} {part.takes.length === 1 ? 'take' : 'takes'}</span><ChevronDown className="size-5 shrink-0 text-muted-foreground transition group-open:rotate-180" aria-hidden="true" /></summary><div className="space-y-3 border-t border-border/70 px-4 pb-4 pt-4 sm:px-5 sm:pb-5"><p className="text-sm leading-6 text-muted-foreground">{part.description}</p>{part.takes.map((take) => <div key={take.id} className="rounded-xl border border-border/70 bg-card p-4"><div className="flex flex-wrap items-start justify-between gap-3"><div><p className="font-semibold">{take.title}</p><p className="mt-1 text-xs font-semibold tracking-[0.14em] text-muted-foreground">Planned · {take.durationSeconds}s · {take.aspectRatio ? `generation ${take.aspectRatio}` : 'generation shape not recorded'}</p>{take.aspectRatio && take.aspectRatio !== finalFormat.aspectRatio ? <p className="mt-1 text-xs text-muted-foreground">Different from the {finalFormat.aspectRatio} final canvas.</p> : null}</div><span className="rounded-full bg-primary/60 px-3 py-1.5 text-xs font-semibold">{take.requiredAssetCount ? `${take.requiredAssetCount} media reference${take.requiredAssetCount === 1 ? '' : 's'}` : 'No media required'}</span></div><TakeDirection take={take} /></div>)}</div></details>)}</div>
             </section>
 
             <section id="estimate" className="ff-card scroll-mt-5 p-6 sm:p-8">

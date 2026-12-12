@@ -1,5 +1,6 @@
 import { videoModelEnabled } from '../src/lib/ai/model-registry';
 import { validateGraphicsOnlyPlan } from '../src/lib/production/planned-graphics';
+import { coverageProblem, SHOT_DIRECTION_VERSION } from '../src/lib/production/shot-direction';
 import { parseStoryActions } from '../src/lib/production/story-actions';
 import { resolveAudioSourceCertificate } from './audioCertificates';
 import { resolvePortraitSourceCertificate } from './imageCertificates';
@@ -72,7 +73,13 @@ async function planningVideoConstraintsImpl(ctx:ReadCtx,project:Doc<'projects'>,
     if(scope.mode==='RENDERER')return {version:SHOT_DURATION_PLANNING_VERSION,mode:scope.mode,finalAspectRatio:scope.request.aspectRatio,options:[{aspectRatio:scope.request.aspectRatio,allowedShotSeconds:[4,5,6,7,8],suggestedShotSeconds:exactShotSchedule(totalSeconds,[4,5,6,7,8])}],note:'Deterministic composition from authored graphics or explicitly supplied visuals; no video provider is required.'};
     const ratios=[scope.request.aspectRatio,...new Set(OUTPUT_PRESETS.map(preset=>preset.aspectRatio))].filter((ratio,index,values)=>values.indexOf(ratio)===index);
     const options=[];for(const aspectRatio of ratios){const allowedShotSeconds=eligibleShotDurations({...scope.request,aspectRatio},scope.catalog,scope.policy,asOf);if(!allowedShotSeconds.length)continue;
-        try{options.push({aspectRatio,allowedShotSeconds,suggestedShotSeconds:exactShotSchedule(totalSeconds,allowedShotSeconds)});}catch{/* Another supported aspect ratio may offer an exact decomposition. */}}
+        try {
+            const suggestedShotSeconds = exactShotSchedule(totalSeconds,allowedShotSeconds);
+            const nativeSoundSeconds = object(input).directionContract === SHOT_DIRECTION_VERSION
+                ? eligibleShotDurations({...scope.request,aspectRatio,requiresAudio:true,audioPolicy:'GENERATE',durationBridgeAllowed:false},scope.catalog,scope.policy,asOf)
+                : undefined;
+            options.push({aspectRatio,allowedShotSeconds,suggestedShotSeconds,...(nativeSoundSeconds ? {nativeSoundSeconds} : {})});
+        }catch{/* Another supported aspect ratio may offer an exact decomposition. */}}
     if(!options.length){const allowed=eligibleShotDurations(scope.request,scope.catalog,scope.policy,asOf);exactShotSchedule(totalSeconds,allowed);throw new Error('No compatible video plan is available.');}
     return {version:SHOT_DURATION_PLANNING_VERSION,mode:scope.mode,finalAspectRatio:scope.request.aspectRatio,options,note:'Write actual shot coverage using these lengths. Never split an existing spoken line. If generation framing differs from final framing, state it explicitly for approval; final composition uses a separately reviewed fit.'+(scope.request.durationBridgeAllowed?' Conditional image-reference lengths are planned EDIT lengths, not native purchase lengths. A compatible provider clip may be longer and its full generation duration is priced. Actual shots must explicitly declare SILENT, have no dialogue, audio/video references, frame pins, masks or source-preservation controls; otherwise only exact native durations apply. Review the take before using its planned first portion.':'')};
 }
@@ -80,6 +87,18 @@ async function validateAutomaticVideoPlanImpl(ctx:ReadCtx,project:Doc<'projects'
     const scope=await routeContext(ctx,project,input,outputPreset,productionId),shots=[];
     if(validateGraphicsOnlyPlan(plan,totalSeconds)){scope.mode='RENDERER';scope.rendererReason='GRAPHIC';}
     const source=object(input),bibleId=typeof source.continuityBibleId==='string'?ctx.db.normalizeId('continuityBibles',source.continuityBibleId):null;
+    // Recheck the actual saved timeline at approval, including edited order and
+    // canonical metadata. Older plans predate typed action IDs and remain readable.
+    if (source.directionContract === SHOT_DIRECTION_VERSION) {
+        const ordered = (rows: Array<Record<string,any>>) => [...rows].sort((a,b) => a.orderIndex - b.orderIndex);
+        const coverage = ordered(object(plan).sequences ?? []).flatMap(sequence =>
+            ordered(sequence.scenes ?? []).flatMap(scene => ordered(scene.shots ?? []).map(shot => {
+                const metadata = plannedShotMetadata(shot);
+                return { durationSeconds: shot.durationSeconds, storyActions: metadata.storyActions, dialogueSegments: metadata.dialogueSegments, audioPolicy: metadata.audioPolicy, operation: metadata.operation };
+            })));
+        const problem = coverageProblem(source, coverage, scope.rendererReason === 'GRAPHIC' && scope.mode === 'RENDERER');
+        if (problem) throw new ShotDurationPlanningError('SHOT_NOT_SUPPORTED', problem);
+    }
     const continuity=continuitySnapshot===undefined?await resolvePlanningContinuity(ctx,project._id,productionId,bibleId??undefined,String(source.prompt??source.script??'').slice(0,256)):continuitySnapshot;
     for(const sequence of object(plan).sequences??[])for(const scene of object(sequence).scenes??[])for(const raw of object(scene).shots??[]){const shot=object(raw),metadata=plannedShotMetadata(shot);
         if(metadata.referenceAssetIds!==undefined&&!Array.isArray(metadata.referenceAssetIds))throw new Error('Choose explicit project reference assets.');

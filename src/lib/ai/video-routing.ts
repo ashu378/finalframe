@@ -1,5 +1,5 @@
 import type { QualityTier } from '../types/database';
-import { REVIEWED_OPERATION_CONTRACTS, getReviewedVideoReferenceContract, getReviewedVideoOutputGrid, type VideoReferenceContract } from './model-registry';
+import { getModelForCapability, REVIEWED_OPERATION_CONTRACTS, getReviewedVideoReferenceContract, getReviewedVideoOutputGrid, type VideoReferenceContract } from './model-registry';
 import { normalizeSha256 } from '../../../renderer/src/media/sha256';
 import { quotePromptMotionTransfer, type MotionSourceCertificate, type MotionQuoteCertificate } from './video-reference-contracts';
 export { quotePromptMotionTransfer, type MotionSourceCertificate, type MotionQuoteCertificate } from './video-reference-contracts';
@@ -404,7 +404,7 @@ export function videoModelSupportsRequest(model: VideoModelCapabilities, request
         if(durationGrid){const resolution=request.resolution??defaultResolution(model,request.aspectRatio);if(!resolution||!durationGrid[resolution]?.includes(request.durationSeconds))return false;}
     }
     const estimatedCostUsd = estimateVideoCost(model, request);
-    if (estimatedCostUsd === undefined) return false;
+    if (estimatedCostUsd === undefined || !Number.isFinite(estimatedCostUsd) || estimatedCostUsd < 0) return false;
     if (request.maximumCostUsd !== undefined && estimatedCostUsd > request.maximumCostUsd) return false;
     return true;
 }
@@ -552,6 +552,29 @@ function defaultResolution(model: VideoModelCapabilities, aspectRatio: string): 
     return [...(compatible.length ? compatible : listed)].sort((a, b) => a.height - b.height)[0]?.resolution;
 }
 
+export class VideoRouteCapError extends Error {
+    constructor() {
+        super('The highest-ranked compatible video model exceeds the spending cap. Review the shot estimate or select another finish before proceeding.');
+    }
+}
+
+/** Use the finish target for new footage. Never change a user-specified
+ * resolution or infer dimensions for a source-dependent operation. */
+function routeResolution(model: VideoModelCapabilities, request: VideoRoutingRequest): string | undefined {
+    const operation = request.operation || request.task;
+    if (request.resolution || operation === 'UPSCALE' || model.modelId === 'black-forest-labs/flux-video-edit') return request.resolution;
+    if (request.qualityTier !== 'ECONOMY' && (operation === 'GENERATE' || operation === 'FRAME_TO_VIDEO')) {
+        const targets = request.qualityTier === 'PREMIUM' ? ['1080p', '720p'] : ['720p'];
+        const grid = getReviewedVideoOutputGrid(model.modelId, model.canonicalSlug)?.durationsByResolution;
+        for (const target of targets) {
+            if (!model.supportedResolutions.includes(target)) continue;
+            if (grid && !grid[target]?.includes(request.durationSeconds)) continue;
+            if (!model.supportedSizes?.length || resolveVideoOutputSize(model, request.aspectRatio, target)) return target;
+        }
+    }
+    return defaultResolution(model, request.aspectRatio);
+}
+
 export function selectVideoRoute(
     request: VideoRoutingRequest,
     models: readonly VideoModelCapabilities[],
@@ -568,35 +591,51 @@ export function selectVideoRoute(
     const checkedRequest = { ...request, maximumCostUsd };
     if (request.qualityTier === 'PREMIUM' && preferred.length === 0) throw new Error('An administrator must set a preferred premium model before premium video generation is available.');
     if (request.qualityTier === 'PREMIUM' && maximumCostUsd === undefined) throw new Error('An administrator must set a premium spending cap before premium video generation is available.');
-    const requests = models.map((model) => ({
+    // Capability and continuity constraints are absolute. A spending cap can
+    // stop the top route, but must never buy a different performance instead.
+    const requests = models.map(model => ({
         model,
-        request: { ...checkedRequest, resolution: checkedRequest.operation === 'UPSCALE' || model.modelId === 'black-forest-labs/flux-video-edit' ? checkedRequest.resolution : checkedRequest.resolution || defaultResolution(model, checkedRequest.aspectRatio) },
+        request: { ...checkedRequest, resolution: routeResolution(model, checkedRequest), maximumCostUsd: undefined },
     }));
-    const capable = requests.filter(({ model, request: candidate }) => videoModelSupportsRequest(model, { ...candidate, maximumCostUsd: undefined }));
-    const eligible = requests.filter(({ model, request: candidate }) => videoModelSupportsRequest(model, candidate));
-    if (!eligible.length && capable.length && maximumCostUsd !== undefined) throw new Error('No compatible video model fits within the configured spending cap.');
-    if (!eligible.length && request.externalHumanPortraitAssetIds?.length && requests.some(({model, request: candidate}) => videoModelSupportsRequest(model, {...candidate, maximumCostUsd: undefined, externalHumanPortraitAssetIds: []}))) throw new Error('RECIPE_HUMAN_REFERENCE_ROUTE_UNAVAILABLE');
-    if (!eligible.length) throw new Error('No available video model supports all requested video controls and limits.');
+    const capable = requests.filter(({ model, request: candidate }) => videoModelSupportsRequest(model, candidate));
+    if (!capable.length && request.externalHumanPortraitAssetIds?.length && requests.some(({model, request: candidate}) => videoModelSupportsRequest(model, {...candidate, externalHumanPortraitAssetIds: []}))) throw new Error('RECIPE_HUMAN_REFERENCE_ROUTE_UNAVAILABLE');
+    if (!capable.length) throw new Error('No available video model supports all requested video controls and limits.');
 
-    if (request.qualityTier === 'PREMIUM' && !eligible.some(({ model }) => preferred.includes(model.modelId))) {
-        throw new Error('No administrator-approved premium model supports all requested controls within the configured spending cap.');
-    }
+    const eligible = request.qualityTier === 'PREMIUM'
+        ? capable.filter(({ model }) => preferred.includes(model.modelId)) : capable;
+    if (!eligible.length) throw new Error('No administrator-approved premium model supports all requested controls.');
 
-    const ordered = [...eligible].sort((left, right) => {
-        const leftIndex = preferred.indexOf(left.model.modelId);
-        const rightIndex = preferred.indexOf(right.model.modelId);
-        if (request.qualityTier !== 'ECONOMY' && (leftIndex !== -1 || rightIndex !== -1)) return (leftIndex === -1 ? Number.MAX_SAFE_INTEGER : leftIndex) - (rightIndex === -1 ? Number.MAX_SAFE_INTEGER : rightIndex);
-        return (estimateVideoCost(left.model, left.request) ?? Infinity) - (estimateVideoCost(right.model, right.request) ?? Infinity);
+    // A studio can rank its own takes for each genre and finish. Otherwise use
+    // the qualified release order. An unranked model cannot win on price alone
+    // over a preferred model or a verifiable higher-resolution native output.
+    const profile = getModelForCapability(request.qualityTier === 'ECONOMY' ? 'VIDEO_PREVIEW' : 'VIDEO_FINAL');
+    const order = [...new Set([...preferred, profile.id, ...(profile.fallbackIds || [])])];
+    const ranked = eligible.map(({ model, request: candidate }) => {
+        const position = order.indexOf(model.modelId);
+        const output = certifyNativeVideoOutput(model, candidate);
+        const shortEdge = output ? Math.min(output.width, output.height)
+            : /^\d+p$/i.test(candidate.resolution ?? '') ? Number.parseInt(candidate.resolution!, 10) : 0;
+        return {
+            model, candidate, output, shortEdge,
+            rank: position < 0 ? order.length : position,
+            cost: estimateVideoCost(model, candidate)!,
+        };
     });
-    const { model: selected, request: selectedRequest } = ordered[0];
-    const preference = preferred.includes(selected.modelId) ? 'administrator preference' : request.qualityTier === 'PREMIUM' ? 'highest quality tier among eligible models' : 'lowest-cost eligible model';
-    const expectedNativeOutput = certifyNativeVideoOutput(selected, selectedRequest);
+    ranked.sort((a, b) => a.rank - b.rank
+        || b.shortEdge - a.shortEdge
+        || Number(Boolean(b.output)) - Number(Boolean(a.output))
+        || a.cost - b.cost
+        || (a.model.modelId < b.model.modelId ? -1 : a.model.modelId > b.model.modelId ? 1 : 0));
+    const { model: selected, candidate: selectedRequest, rank, cost, output: expectedNativeOutput } = ranked[0];
+    if (maximumCostUsd !== undefined && (!Number.isFinite(maximumCostUsd) || cost > maximumCostUsd)) throw new VideoRouteCapError();
+    const preference = preferred.includes(selected.modelId) ? 'studio quality ranking'
+        : rank < order.length ? 'configured finish preference' : 'compatible output quality, with cost breaking ties';
     return {
         provider: selected.provider,
         modelId: selected.modelId,
         path,
         routeReason: (selectedRequest.operation || selectedRequest.task) === 'PERFORMANCE_TRANSFER' ? `Selected by ${preference}; prompt-led source-motion guidance requires output review and does not guarantee frame-exact transfer or original voice.` : `Selected by ${preference}; required controls are supported.`,
-        estimatedCostUsd: estimateVideoCost(selected, selectedRequest),
+        estimatedCostUsd: cost,
         resolution: selectedRequest.resolution,
         policyVersion: policy?.updatedAt,
         ...(selectedRequest.hasImageReferences || selectedRequest.hasAudioReference ? {referenceContract:getReviewedVideoReferenceContract(selected.modelId,selected.canonicalSlug)} : {}),

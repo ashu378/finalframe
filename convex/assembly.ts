@@ -1,4 +1,4 @@
-import { requireStoryActionsPassed } from './storyActionReviews';
+import { requireCutActionsPassed } from './storyActionReviews';
 import { dependencyIsCurrent, dependencyIsSuperseded } from "./productionDependencies";
 import { mutation, query } from "./_generated/server";
 import type { MutationCtx, QueryCtx } from "./_generated/server";
@@ -314,7 +314,7 @@ async function buildSourceItems(ctx: ReadCtx, production: Production, timeline: 
       const scene = shot ? await ctx.db.get(shot.sceneId) : null;
       const sequence = scene ? await ctx.db.get(scene.sequenceId) : null;
       if (!shot || !scene || !sequence || sequence.productionVersionId !== production.currentVersionId) throw new Error("Assembly is blocked because a take belongs to an outdated production version.");
-      await requireStoryActionsPassed(ctx, shotVersion._id);
+      if (shotVersion.assetId !== clip.assetId) throw new Error('The selected picture must match the reviewed take.');
       const approvals = await ctx.db.query("approvals").withIndex("by_resource", (q) => q.eq("resourceType", "shotVersion").eq("resourceId", shotVersion._id.toString())).collect();
       // Retain the first Director review event spelling. New reviews use the
       // canonical APPROVED decision; the owned current state is required above.
@@ -489,6 +489,7 @@ export async function createCanonicalAssembly(ctx:MutationCtx,args:Infer<typeof 
     const version = finishingV5Enabled() ? 5 : 4;
     const items = rendererItems(built.sources, preset.fps, version);
     const audioTracks = rendererAudioTracks(built.sources, preset.fps, version);
+    await requireCutActionsPassed(ctx, production._id, items, preset.fps, audioTracks);
     if(posterSource)built.sourceIds.add(posterSource.assetId);
     const itemById = new Map(items.map(item => [item.id, item]));
     const shots = built.sources.filter((source) => source.shotId && source.shotVersionId && source.assetId && source.sourceUrl).map((source) => ({ shotId: source.shotId as string, shotVersionId: source.shotVersionId as string, assetId: source.assetId as string, orderIndex: source.orderIndex, itemId: source.timelineClipId, startFrame: itemById.get(source.timelineClipId)!.startFrame, durationInFrames: itemById.get(source.timelineClipId)!.durationInFrames, src: source.sourceUrl as string }));

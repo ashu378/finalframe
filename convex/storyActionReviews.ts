@@ -4,7 +4,7 @@ import type { QueryCtx, MutationCtx } from './_generated/server';
 import type { Id } from './_generated/dataModel';
 import { requireProjectRole } from './authorization';
 import { getEffectiveResourceState } from './resourceStates';
-import { parseStoryActions, validateStoryActionObservations } from '../src/lib/production/story-actions';
+import { cutRetainsActions, parseStoryActions, validateStoryActionObservations, type StoryCutItem, type StoryCutAudio } from '../src/lib/production/story-actions';
 import { planActionWindow } from '../renderer/src/media/action-window-contract';
 import { assertActionRegion } from '../renderer/src/media/action-region-contract';
 import { sha256Equal } from '../renderer/src/media/sha256';
@@ -18,22 +18,54 @@ export async function reviewContext(ctx: ReadCtx, takeId: Id<'shotVersions'>) {
     const actions = parseStoryActions(shot.metadata?.storyActions, shot.durationSeconds);
     const requirementKey = JSON.stringify([take._id, take.assetId, asset.checksum, shot.prompt, actions]);
     const latest = await ctx.db.query('storyActionReviews').withIndex('by_take', q => q.eq('takeId', takeId)).order('desc').first();
-    const check = await ctx.db.query('storyActionChecks').withIndex('by_take',q=>q.eq('takeId',takeId)).order('desc').first();
-    const unresolvedCheck = check?.requirementKey===requirementKey && check.completedAt && check.observations?.some(o=>o.result!=='PASS') && (!latest||latest.createdAt<check.completedAt);
-    const passed = !actions.length || Boolean(latest?.requirementKey === requirementKey && latest.passed && !unresolvedCheck);
-    const failedPictureCheck = Boolean(check?.requirementKey === requirementKey && check.completedAt &&
-        check.observations?.some(o => o.result === 'FAIL') &&
-        (latest?.requirementKey !== requirementKey || latest.createdAt < check.completedAt));
-    return { take, shot, asset, actions, requirementKey, latest, passed, failedPictureCheck };
+    // A new quote or later advisory pass cannot erase a concern about this
+    // exact media. Only a subsequent, explicit creator review can clear it.
+    const checks = await ctx.db.query('storyActionChecks').withIndex('by_take', q=>q.eq('takeId',takeId)).order('desc').take(65);
+    const reviewedAt = latest?.requirementKey === requirementKey ? latest.createdAt : -1;
+    const concerns = checks.filter(check => check.requirementKey === requirementKey &&
+        check.completedAt !== undefined && check.completedAt > reviewedAt &&
+        check.observations?.some(o => o.result !== 'PASS'));
+    const failedPictureCheck = concerns.some(check => check.observations?.some(o => o.result === 'FAIL'));
+    const concern = concerns.flatMap(check => check.observations ?? []).find(o => o.result === (failedPictureCheck ? 'FAIL' : 'UNCERTAIN'));
+    let passed = !actions.length;
+    if (actions.length && latest?.requirementKey === requirementKey && latest.passed && !concern) {
+        // Revalidate typed evidence saved on older reviews, too. Let the
+        // reviewer correct incomplete evidence instead of breaking the form.
+        try { passed = validateStoryActionObservations(actions, latest.observations); }
+        catch { passed = false; }
+    }
+    return { take, shot, asset, actions, requirementKey, latest, passed, failedPictureCheck, concern };
 }
 /** Used by both approval and assembly; a prompt or completed file is not evidence. */
-export async function requireStoryActionsPassed(ctx: ReadCtx, takeId: Id<'shotVersions'>) {
+export async function requireStoryActionsPassed(ctx: ReadCtx, takeId: Id<'shotVersions'>,
+    cut?: { items: StoryCutItem[]; audio: StoryCutAudio[]; fps: number; productionId: Id<'productions'> }) {
     const take = await ctx.db.get(takeId);
+    if (cut && take?.productionId !== cut.productionId) throw new Error('This edit includes an unavailable take.');
     const shot = take ? await ctx.db.get(take.shotId) : null;
     if (shot && !parseStoryActions(shot.metadata?.storyActions, shot.durationSeconds).length) return;
     const result = await reviewContext(ctx, takeId);
     if (!result.passed) throw new ConvexError({code:'STORY_ACTION_REVIEW_REQUIRED',message:'Check the visible story actions in Video clips before approving this take. Missing or late actions need a revised take.'});
+    if (cut && !cutRetainsActions(result.latest?.observations ?? [], cut.items, result.asset._id, cut.fps, {
+        native: result.asset.metadata?.technicalProbe?.hasAudio === true, tracks: cut.audio,
+    })) {
+        throw new ConvexError({code:'STORY_ACTION_EDIT_REQUIRED',message:'Restore the reviewed action in “' + (shot?.title || 'this take') + '”. Check the trim, clip order, visible picture and dialogue against the reviewed timestamps.'});
+    }
 }
+
+/** Run after frame rounding, and again when a saved manifest is exported. */
+export async function requireCutActionsPassed(ctx: ReadCtx, productionId: Id<'productions'>, items: StoryCutItem[], fps: number, audio: StoryCutAudio[]) {
+    const byTake = new Map<Id<'shotVersions'>, StoryCutItem[]>();
+    for (const item of items) {
+        if (!item.shotVersionId) continue;
+        const id = ctx.db.normalizeId('shotVersions', item.shotVersionId);
+        if (!id) throw new Error('This edit includes an unavailable take.');
+        const group = byTake.get(id) ?? [];
+        group.push(item);
+        byTake.set(id, group);
+    }
+    for (const [id, clips] of byTake) await requireStoryActionsPassed(ctx, id, { items: clips, fps, productionId, audio });
+}
+
 export const get = query({
     args:{takeId:v.id('shotVersions')},returns:v.any(),
     handler:async(ctx,args)=>{
@@ -42,7 +74,7 @@ export const get = query({
         if(take.status!=='COMPLETED'||!take.assetId)return null;
         const data=await reviewContext(ctx,args.takeId);
         const regionEnabled=process.env.FINALFRAME_ACTION_REGION_REPAIR_ENABLED==='true'&&process.env.FINALFRAME_ACTION_WINDOW_REPAIR_ENABLED==='true';
-        return {generatedRepair:Boolean(data.take.contextSnapshot?.request?.storyRepair?.approachVersion),actions:data.actions,requirementKey:data.requirementKey,passed:data.passed,failedPictureCheck:data.failedPictureCheck,latest:data.latest,regionEnabled,regionSource:regionEnabled?{width:data.asset.width??null,height:data.asset.height??null,url:data.asset.storageId?await ctx.storage.getUrl(data.asset.storageId):null}:null};
+        return {generatedRepair:Boolean(data.take.contextSnapshot?.request?.storyRepair?.approachVersion),actions:data.actions,requirementKey:data.requirementKey,passed:data.passed,failedPictureCheck:data.failedPictureCheck,concern:data.concern??null,latest:data.latest,regionEnabled,regionSource:regionEnabled?{width:data.asset.width??null,height:data.asset.height??null,url:data.asset.storageId?await ctx.storage.getUrl(data.asset.storageId):null}:null};
     },
 });
 
@@ -70,7 +102,7 @@ export const recordRepairRegion = mutation({
 });
 const nullableNumber=v.union(v.number(),v.null());
 export const record = mutation({
-    args:{takeId:v.id('shotVersions'),requirementKey:v.string(),observations:v.array(v.object({actionId:v.string(),result:v.union(v.literal('PASS'),v.literal('FAIL')),observedStartSeconds:nullableNumber,observedEndSeconds:nullableNumber,evidence:v.string()}))},returns:v.any(),
+    args:{takeId:v.id('shotVersions'),requirementKey:v.string(),observations:v.array(v.object({actionId:v.string(),proof:v.optional(v.string()),result:v.union(v.literal('PASS'),v.literal('FAIL')),observedStartSeconds:nullableNumber,observedEndSeconds:nullableNumber,evidence:v.string()}))},returns:v.any(),
     handler:async(ctx,args)=>{
         const data=await reviewContext(ctx,args.takeId),access=await requireProjectRole(ctx,data.take.projectId!,['OWNER','EDITOR','REVIEWER']);
         const state=await getEffectiveResourceState(ctx,data.take.projectId!,'shotVersion',args.takeId,data.take.productionId);

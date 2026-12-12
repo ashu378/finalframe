@@ -4,7 +4,7 @@ import { useState } from 'react';
 import { useMutation, useQuery } from 'convex/react';
 import { api } from '../../../convex/_generated/api';
 import type { Id } from '../../../convex/_generated/dataModel';
-import { validateStoryActionObservations, type StoryAction, type StoryActionObservation } from '@/lib/production/story-actions';
+import { actionProofRule, validateStoryActionObservations, type StoryAction, type StoryActionObservation } from '@/lib/production/story-actions';
 import { Button } from '@/components/ui/button';
 import { StoryActionAssistant } from './story-action-assistant';
 import { PerformanceCutaway } from './performance-cutaway';
@@ -29,6 +29,7 @@ function ReviewActions({ takeId, requirementKey, actions, observations, canRevie
   const answers: Answers = draft ?? Object.fromEntries(observations.map(row => [row.actionId, row]));
   const action = actions[index];
   const answer = answers[action.id];
+  const rule = actionProofRule(action.id);
   const last = index === actions.length - 1;
 
   function update(change: Partial<StoryActionObservation>) {
@@ -55,6 +56,7 @@ function ReviewActions({ takeId, requirementKey, actions, observations, canRevie
       const observation = {
         actionId: item.id,
         result: value?.result,
+        ...(value?.proof && value.result === 'PASS' ? { proof: value.proof } : {}),
         observedStartSeconds: value?.observedStartSeconds ?? null,
         observedEndSeconds: value?.observedEndSeconds ?? null,
         evidence: value?.evidence ?? '',
@@ -66,7 +68,7 @@ function ReviewActions({ takeId, requirementKey, actions, observations, canRevie
       }
       const entry = { ...observation, result: observation.result };
       try {
-        validateStoryActionObservations([item], [entry]);
+        validateStoryActionObservations(actions.slice(0, position + 1), [...entries, entry]);
       } catch (cause) {
         setIndex(position);
         setError(cause instanceof Error ? cause.message : 'Check your answer for this action.');
@@ -100,12 +102,13 @@ function ReviewActions({ takeId, requirementKey, actions, observations, canRevie
         <label className="block text-sm">
           What did you see?
           <select className={inputClass} value={answer?.result ?? ''}
-            onChange={event => update({ result: event.target.value as 'PASS' | 'FAIL' })}>
+            onChange={event => update({ result: event.target.value as 'PASS' | 'FAIL', proof: event.target.value === 'PASS' ? rule?.proof : undefined })}>
             <option value="" disabled>Choose after watching</option>
-            <option value="PASS">Action is clearly visible at the required time</option>
+            <option value="PASS">{rule?.label ?? 'Action is clearly visible at the required time'}</option>
             <option value="FAIL">Missing, unnatural, wrong person or too late</option>
           </select>
         </label>
+        {rule && <p className="text-sm text-muted-foreground">{rule.guidance}</p>}
         {answer?.result === 'PASS' && (
           <div className="grid gap-3 sm:grid-cols-2">
             {(['observedStartSeconds', 'observedEndSeconds'] as const).map(field => (
@@ -153,11 +156,13 @@ export function StoryActionReview({ takeId, canReview, canEdit }: { takeId: stri
       <StoryActionAssistant takeId={id} canEdit={canEdit} humanFailed={current?.passed === false} />
       </details>
       {(current?.passed === false || data.failedPictureCheck) && canEdit && <PerformanceCutaway key={id} takeId={id} />}
+      {data.concern && <p role="status" className="text-sm">Review this moment again. {data.concern.evidence}</p>}
+      {!data.passed && !canReview && canEdit && <p className="text-sm">Request changes to the take before updating the review. Unlock it first if needed.</p>}
       <p role="status" className="text-sm">
         {data.passed ? 'All required actions were reviewed for this exact take.' : 'Approval is blocked until every action is visibly present at the right time.'}
       </p>
-      <ReviewActions key={`${id}:${data.requirementKey}`} takeId={id} requirementKey={data.requirementKey}
-        actions={data.actions} observations={current?.observations ?? []} canReview={canReview} />
+      <ReviewActions key={`${id}:${data.requirementKey}:${data.concern?.actionId ?? ''}`} takeId={id} requirementKey={data.requirementKey}
+        actions={data.actions} observations={(current?.observations ?? []).filter((o: StoryActionObservation) => o.result !== 'PASS' || o.actionId !== data.concern?.actionId)} canReview={canReview} />
     </section>
   );
 }

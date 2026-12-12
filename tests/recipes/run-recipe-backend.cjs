@@ -5,6 +5,60 @@ async function estimate(ctx,runId){const stage=await ctx.call('recipeEstimates',
 async function start(ctx,runId,e){await ctx.call('recipeRunner','start',{runId,estimateId:e.estimateId,quoteHash:e.quoteHash,reviewedProviderCeilingMicros:e.cumulativeProviderCeilingMicros,reviewedCreditCeiling:e.cumulativeCreditCeiling});ctx.scheduled.length=0;}
 async function tick(ctx,runId){await ctx.call('recipeRunner','advance',{runId});const work=ctx.scheduled.splice(0).filter(w=>w.ref==='recipeRunner.dispatchNode');for(const w of work)await ctx.call('recipeRunner','dispatchNode',w.args,false);ctx.scheduled.length=0;}
 (async()=>{
+ await check('planned hands-on use takes priority over speech and a shot of the result',async()=>{
+  const ctx=fixture();
+  const action=id=>({id,subject:'Nneka',action:'Shows the pouch',startSeconds:0,endSeconds:1,beforeSeconds:null});
+  const {runId}=await runFixture(ctx,{generation:true,
+    shotMetadata:{storyActions:[action('speech-reveal'),action('result-closed')]},
+    secondShot:{title:'Demonstration',metadata:{storyActions:[action('use-zip')]}},
+    steps:['wide','detail'].map((key,i)=>({key,operation:'GENERATION',logicalShotKey:'sequence_0_scene_0_shot_'+i,references:[]})),visualOrder:['wide','detail']});
+  assert.equal(ctx.rows.get(runId).canonicalContext.proof.key,'detail');
+ });
+ await check('hardest shot goes first, exact human approval and fresh quote release the rest, revocation blocks admission',async()=>{
+  const ctx=fixture();
+  const {runId}=await runFixture(ctx,{generation:true,secondShot:{prompt:'She zips the pouch closed.',title:'Zip'},
+    steps:['wide','detail'].map((key,i)=>({key,operation:'GENERATION',logicalShotKey:'sequence_0_scene_0_shot_'+i,references:[]})),visualOrder:['wide','detail']});
+  const first=await estimate(ctx,runId);
+  assert.equal(first.proof.title,'Zip');assert.equal(first.deferred,1);assert.equal(first.wholeRunComplete,false);
+  assert.deepEqual(first.stageNodeIds,['detail']);assert.equal(first.lines[0].model,'test/reviewed');
+  await assert.rejects(ctx.call('recipeEstimates','record',{runId,quotes:{wide:{}},blocked:[]}),/PROOF_REVIEW/);
+  await start(ctx,runId,first);await tick(ctx,runId);await tick(ctx,runId);
+  const find=key=>ctx.nodes(runId).find(n=>n.nodeId===key);
+  assert.equal(ctx.count('generationJobs'),1);assert.equal(find('wide').attemptCount,0);
+  const detail=find('detail'),job=ctx.rows.get(detail.linkedGenerationJobId);
+  const take=ctx.rows.get(job.shotVersionId);
+  assert.equal(take.shotId,'shot2');
+  Object.assign(job,{status:'COMPLETED',response:{assetId:'product'}});
+  Object.assign(take,{status:'COMPLETED',assetId:'product'});
+  const checksum='a'.repeat(64);
+  ctx.put('assets',{_id:'product',studioExternalId:'studio',productionId:'production',projectId:'project',scope:'PROJECT',storageId:'film',checksum,mimeType:'video/mp4'});
+  ctx.storageObjects.set('film',{size:100,contentType:'video/mp4',sha256:checksum});
+  await tick(ctx,runId);
+  assert.equal((await estimate(ctx,runId)).stageCreditCeiling,0);
+  for(let i=0;i<5;i++){
+   await ctx.call('recipeRunner','resume',{runId});await tick(ctx,runId);await tick(ctx,runId);
+   assert.equal(ctx.rows.get(runId).status,'WAITING_APPROVAL');
+   assert.equal(ctx.count('generationJobs'),1);
+   assert.equal(find('wide').attemptCount,0);
+  }
+  for(const [type,id] of [['asset','product'],['shotVersion',take._id]]){
+   const state=[...ctx.rows.values()].find(r=>r._table==='resourceStates'&&r.resourceId===id);
+   if(state) state.state='APPROVED';
+   else ctx.put('resourceStates',{_id:type,projectId:'project',resourceType:type,resourceId:id,state:'APPROVED'});
+  }
+  await ctx.call('recipeRunner','resume',{runId});await tick(ctx,runId);await tick(ctx,runId);
+  assert.equal(find('approve:detail').status,'COMPLETED');
+  assert.equal(ctx.rows.get(runId).status,'WAITING_ESTIMATE');
+  assert.equal(ctx.count('generationJobs'),1);assert.equal(find('wide').attemptCount,0);
+  const next=await estimate(ctx,runId);assert.deepEqual(next.stageNodeIds,['wide']);
+  assert.equal(next.cumulativeCreditCeiling,first.stageCreditCeiling+next.stageCreditCeiling);
+  await start(ctx,runId,next);
+  const approval=[...ctx.rows.values()].find(r=>r._table==='resourceStates'&&r.resourceId===take._id);
+  approval.state='REVISION_REQUESTED';await tick(ctx,runId);
+  assert.equal(ctx.rows.get(runId).status,'NEEDS_ATTENTION');assert.equal(ctx.count('generationJobs'),1);
+  approval.state='APPROVED';await ctx.call('recipeRunner','resume',{runId});await tick(ctx,runId);
+  assert.equal(ctx.count('generationJobs'),2);
+ });
  await check('approved uploaded take uses the decoded picture length and rejects stale, unrelated and viewer measurements', async () => {
   const ctx=fixture(),checksum='a'.repeat(64);
   ctx.put('productionVersions',{_id:'version',productionId:'production',status:'APPROVED'});
