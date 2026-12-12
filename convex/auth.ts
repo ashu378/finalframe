@@ -5,7 +5,7 @@ import { query } from "./_generated/server";
 import { ConvexError, v } from "convex/values";
 import { currentStudioForUser } from "./studioMemberships";
 import { sendTransactionalEmail } from "../src/lib/auth/transactional-email";
-import { hasActiveSession } from './authSession';
+import { hasActiveSession, sessionAllowed } from './authSession';
 import { materializePassword } from '../src/lib/auth/password-provider';
 
 import { internal } from "./_generated/api";
@@ -34,6 +34,16 @@ const passwordProvider = {
     if (!emailEnabledFor(email, process.env)) return legacyPassword.authorize(normalized, ctx);
     const flow = params.flow;
     if (params.code !== undefined && (typeof params.code !== 'string' || !/^\d{6}$/.test(params.code))) throw new Error('Enter the six-digit code from your email.');
+    if (flow === 'reset-verification') {
+      if (typeof params.newPassword !== 'string' || params.newPassword.length < 8 || typeof params.code !== 'string') {
+        throw new Error('Check the code and password length.');
+      }
+      const session = await ctx.runMutation(internal.authRecovery.finishReset, {
+        email, code: params.code, newPassword: params.newPassword,
+      });
+      if (!session) throw new ConvexError('RESET_CODE_NOT_ACCEPTED');
+      return session;
+    }
     let sends = flow === 'signUp' || flow === 'reset' || (flow === 'email-verification' && params.code === undefined);
     if (flow === 'signIn') {
       const found = await retrieveAccount(ctx, { provider: 'password', account: { id: email, secret: String(params.password || '') } });
@@ -62,6 +72,17 @@ export const emailAvailability = query({
 export const { auth, signIn, signOut, store } = convexAuth({
   providers: [passwordProvider],
   signIn: { maxFailedAttempsPerHour: 5 },
+  jwt: {
+    customClaims: async (ctx, { userId, sessionId }) => {
+      const session = await ctx.db.get(sessionId);
+      const user = await ctx.db.get(userId);
+      if (!user || user.status === 'disabled' || !session || session.userId !== userId ||
+          session.expirationTime <= Date.now() || !sessionAllowed(session, user.sessionRevocation)) {
+        throw new Error('Session is no longer active.');
+      }
+      return {};
+    },
+  },
   callbacks: {
     // Keep the application user keyed to Convex Auth's verified user id. This
     // is metadata derived from the auth lifecycle, never from request args.

@@ -37,7 +37,7 @@ export const ensureAccount = mutation({
       const base = `studio_${identity.externalId.replace(/[^a-zA-Z0-9_-]/g, "_")}`;
       const previous = await ctx.db.query("studios").withIndex("by_external_id", q => q.eq("externalId", base)).unique();
       const externalId = previous ? `${base}_${timestamp}` : base;
-      const studioId = await ctx.db.insert("studios", { externalId, ownerExternalId: identity.externalId, ownerId: user._id, ownerUserId: user._id, name: `${args.name || identity.name || "My"} Studio`, credits: 0, status: "active", createdAt: timestamp, updatedAt: timestamp });
+      const studioId = await ctx.db.insert("studios", { externalId, ownerExternalId: identity.externalId, ownerId: user._id, ownerUserId: user._id, name: `${args.name || user.name || identity.name || "My"} Studio`, credits: 0, status: "active", createdAt: timestamp, updatedAt: timestamp });
       studio = await ctx.db.get(studioId);
       role = 'owner';
     }
