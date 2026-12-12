@@ -44,6 +44,29 @@ const approve=(ctx,runId,contentHash)=>ctx.call('recipeDirector','approveCutMedi
   const{ctx,runId}=await setup(),node=ctx.nodes(runId).find(row=>row.operation==='GENERATION');node.status='FAILED';const missing=await view(ctx,runId);assert.equal(missing.ready,false);assert(missing.blocked.some(row=>row.code==='PICTURE_NOT_READY'));await assert.rejects(approve(ctx,runId,missing.contentHash),/REVIEW_CHANGED/);
   const graphics=fixture(),made=await runFixture(graphics);const graphic=graphics.nodes(made.runId).find(row=>row.operation==='GRAPHIC');Object.assign(graphic,{status:'COMPLETED',resultId:'graphic-result'});const cut=await view(graphics,made.runId);assert.equal(cut.ready,false);assert(cut.blocked.some(row=>row.code==='GRAPHIC_PREVIEW_REQUIRES_TIMELINE'));assert.equal(graphics.count('approvals'),0);
  });
+ await test('a demo with no explicit audio policy approves only the default silent proof and its visible action',async()=>{
+  const ctx=fixture(),visualOrder=['detail','wide'];
+  const {runId}=await runFixture(ctx,{generation:true,visualOrder,secondShot:{metadata:{}},
+   shotMetadata:{storyActions:[{id:'use-zip',subject:'Presenter',action:'Pulls zipper shut',startSeconds:0,endSeconds:4,beforeSeconds:null}]},
+   steps:visualOrder.map((key,i)=>({key,operation:'GENERATION',logicalShotKey:'sequence_0_scene_0_shot_'+i,references:[]}))});
+  const detail=retainedPicture(ctx,runId);
+  assert.equal(detail.request.shot.nativeAudioPolicy,null);
+  ctx.rows.get('retained-job').request.audioPolicy='SILENT';
+  const cut=await view(ctx,runId);
+  assert.equal(cut.proof.key,'detail');
+  assert.equal(cut.ready,true);
+  assert.equal(cut.clips[0].audioPolicy,'MUTE');
+  await assert.rejects(approve(ctx,runId,cut.contentHash),/STORY_ACTION_REVIEW_REQUIRED/);
+  const {requirementKey}=await ctx.call('storyActionReviews','get',{takeId:'take'});
+  await ctx.call('storyActionReviews','record',{takeId:'take',requirementKey,observations:[{
+   actionId:'use-zip',proof:'USE_VISIBLE',result:'PASS',observedStartSeconds:1,observedEndSeconds:3,
+   evidence:'The presenter pulls the zipper across the pouch until the opening closes.'}]});
+  assert.equal((await approve(ctx,runId,cut.contentHash)).resourceCount,2);
+  assert.equal(ctx.count('generationJobs'),1);
+  ctx.rows.get('retained-job').request.audioPolicy='GENERATE';
+  ctx.rows.get('retained-job').response.technicalProbe.hasAudio=true;
+  await assert.rejects(view(ctx,runId),/BINDING_CHANGED/);
+ });
  await test('review a later proof take with only its bound line before buying any other shots',async()=>{
   const {ctx,runId}=await setup();
   addNarration(ctx,runId);

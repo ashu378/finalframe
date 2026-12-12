@@ -61,7 +61,10 @@ async function cut(ctx:ReadCtx,runId:Id<'recipeRuns'>){
       const source=await media(take.assetId);
       if(!source.asset.mimeType?.startsWith('video/')||object(source.asset.provenance).generationJobId!==job._id)throw new Error('DIRECTOR_CUT_BINDING_CHANGED');
       const nativePolicy=object(job.request).audioPolicy;
-      if(shotInput.nativeAudioPolicy!==undefined&&shotInput.nativeAudioPolicy!==nativePolicy)throw new Error('DIRECTOR_CUT_BINDING_CHANGED');
+      // recipeAuthority records null for an omitted policy. generationJobs
+      // resolves that case to SILENT. Keep the check strict for audible output.
+      const plannedPolicy=shotInput.nativeAudioPolicy===null?'SILENT':shotInput.nativeAudioPolicy;
+      if(plannedPolicy!==undefined&&plannedPolicy!==nativePolicy)throw new Error('DIRECTOR_CUT_BINDING_CHANGED');
       const probe=object(object(job.response).technicalProbe);
       const suppliedSpeech=object(job.request).operation==='LIP_SYNC'&&nativePolicy==='USE_RECORDING';
       const keepNative=['GENERATE','KEEP_SOURCE'].includes(String(nativePolicy))||suppliedSpeech;
