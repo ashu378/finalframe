@@ -44,7 +44,7 @@ if (!state.timeline) {
     { kind: 'GRAPHIC', templateId: 'brand-card', durationSeconds: 2, logoAssetId: state.assets.logo.assetId, props: { title: 'Your production studio', brandName: 'FinalFrame' } },
     { kind: 'ASSET', assetId: state.assets.ui.assetId, durationSeconds: 2 },
     { kind: 'GRAPHIC', templateId: 'feature-callout', durationSeconds: 2, logoAssetId: state.assets.logo.assetId, props: { title: 'Scene by scene', feature: 'Keep every take', detail: 'Plan. Generate. Review.', brandName: 'FinalFrame', index: '01' } },
-    { kind: 'GRAPHIC', templateId: 'end-card', durationSeconds: 2, logoAssetId: state.assets.logo.assetId, props: { title: 'Create your next video', callToAction: 'Start a project', url: 'usefinalframe.xyz', brandName: 'FinalFrame' } },
+    { kind: 'GRAPHIC', templateId: 'end-card', durationSeconds: 2, logoAssetId: state.assets.logo.assetId, props: { title: 'Create your next video', callToAction: 'Start a project', url: 'usefinalframe.com', brandName: 'FinalFrame' } },
   ] : [{ kind: 'ASSET', assetId: state.assets.footage.assetId, durationSeconds: 2 }];
   state.timeline = await client.mutation(api.timeline.createDraft, { productionId: state.plan.productionId, productionVersionId: state.approved.versionId, clips, idempotencyKey: 'composited-timeline:' + state.project.projectId }); save();
 }

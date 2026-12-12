@@ -59,15 +59,15 @@ def campaign(w,h,kind):
     if kind=='wide':
         b+=mark(w*.68,-h*.2,h*1.4,'#191C11')+lockup(w*.055,h*.12,.8)
         b+=text('Imagine it.',w*.055,h*.51,h*.15)+text('Make it a film.',w*.055,h*.72,h*.15,LIME)
-        b+=text('usefinalframe.xyz',w*.055,h*.89,h*.035,GRAY)
+        b+=text('usefinalframe.com',w*.055,h*.89,h*.035,GRAY)
     elif kind=='square':
         b+=lockup(70,60,1.1)+mark(610,330,480,'#202714')
         b+=text('Your next',70,390,110)+text('great story',70,525,110)+text('starts here.',70,660,110,LIME)
-        b+=text('Bring an idea. Shape every scene.',75,850,32,GRAY)+text('usefinalframe.xyz',75,990,26)
+        b+=text('Bring an idea. Shape every scene.',75,850,32,GRAY)+text('usefinalframe.com',75,990,26)
     elif kind=='story':
         b+=lockup(80,220,1.1)+mark(200,500,680,LIME)
         b+=text('Imagine it.',80,1310,112)+text('Make it',80,1440,112)+text('a film.',80,1570,112,LIME)
-        b+=text('usefinalframe.xyz',80,1690,30,GRAY)
+        b+=text('usefinalframe.com',80,1690,30,GRAY)
     return b
 save('03-social','feed-post-1080',1080,1080,campaign(1080,1080,'square'))
 save('03-social','story-reel-cover-1080x1920',1080,1920,campaign(1080,1920,'story'))
@@ -76,12 +76,12 @@ save('03-social','linkedin-cover-1584x396',1584,396,campaign(1584,396,'wide'))
 save('03-social','facebook-cover-1640x624',1640,624,campaign(1640,624,'wide'))
 # YouTube: all essential content kept in centered 1546 x 423 safe area.
 b=rect(0,0,2560,1440,INK)+mark(1250,180,1100,'#171C10')
-b+=lockup(560,540,1)+text('Imagine it. Make it a film.',560,780,86)+text('usefinalframe.xyz',560,884,32,LIME)
+b+=lockup(560,540,1)+text('Imagine it. Make it a film.',560,780,86)+text('usefinalframe.com',560,884,32,LIME)
 save('03-social','youtube-banner-2560x1440',2560,1440,b)
 save('04-marketing','link-preview-1200x630',1200,630,campaign(1200,630,'wide'))
 save('04-marketing','presentation-cover-1920x1080',1920,1080,campaign(1920,1080,'wide'),pdf=True)
 # Print-friendly stationery has no invented address, phone, policies or registration details.
-b=rect(0,0,794,1123,WHITE)+mark(55,50,86,INK)+text('FinalFrame',157,111,44,INK)+rect(60,190,674,2,INK)+text('usefinalframe.xyz',60,1060,16,INK)
+b=rect(0,0,794,1123,WHITE)+mark(55,50,86,INK)+text('FinalFrame',157,111,44,INK)+rect(60,190,674,2,INK)+text('usefinalframe.com',60,1060,16,INK)
 save('04-marketing','letterhead-A4',794,1123,b,png=False,pdf=True)
 
 # Brand reference board.

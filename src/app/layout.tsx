@@ -12,13 +12,10 @@ import { Toaster } from 'sonner';
 import { FinalFrameProviders } from '@/components/providers/convex-auth-provider';
 import { ConvexAuthNextjsServerProvider } from '@convex-dev/auth/nextjs/server';
 
-function siteUrl(value?: string) {
-    const candidate = value?.trim() || 'https://usefinalframe.xyz';
-    return new URL(/^https?:\/\//i.test(candidate) ? candidate : `https://${candidate}`);
-}
+const primaryOrigin = 'https://usefinalframe.com';
 
 export const metadata: Metadata = {
-    metadataBase: siteUrl(process.env.NEXT_PUBLIC_SITE_URL),
+    metadataBase: new URL(primaryOrigin),
     title: {
         default: 'FinalFrame — Make the video in your head',
         template: '%s | FinalFrame',
@@ -30,7 +27,7 @@ export const metadata: Metadata = {
     openGraph: {
         type: 'website',
         locale: 'en_US',
-        url: 'https://usefinalframe.xyz',
+        url: primaryOrigin,
         siteName: 'FinalFrame',
         title: 'FinalFrame — Make the video in your head',
         description: 'Turn an idea, script, or your own media into a finished video with FinalFrame.',

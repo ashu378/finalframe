@@ -3,8 +3,20 @@
 // `pnpm dlx update-browserslist-db@latest` when registry access is available.
 process.env.BROWSERSLIST_IGNORE_OLD_DATA ??= 'true';
 
+const primaryOrigin = 'https://usefinalframe.com';
+
 /** @type {import('next').NextConfig} */
 const nextConfig = {
+    // Both old hosts must redirect. Browsers may already have a permanent
+    // redirect cached from the bare .xyz address to its www variant.
+    async redirects() {
+        return ['usefinalframe.xyz', 'www.usefinalframe.xyz', 'www.usefinalframe.com'].map(host => ({
+            source: '/:path*',
+            has: [{ type: 'host', value: host.replaceAll('.', '\\.') }],
+            destination: primaryOrigin + '/:path*',
+            permanent: true,
+        }));
+    },
     outputFileTracingIncludes: { '/api/website-capture': ['./scripts/website/*.py'], '/dashboard/recut': ['./scripts/footage/*.py', './.media-tools/*.gz', './public/fonts/manrope.ttf'], '/dashboard/presenter': ['./.media-tools/*.gz'], '/api/health/media': ['./.media-tools/*.gz'] },
     serverExternalPackages: ['playwright-core'],
     // Preserve loopback origins during local auth redirects. Next 16.1's
@@ -14,6 +26,9 @@ const nextConfig = {
     // production fallback so a Vercel deployment cannot crash during client
     // hydration when the dashboard environment variable is missing.
     env: {
+        NEXT_PUBLIC_SITE_URL: process.env.VERCEL_ENV === 'production'
+            ? primaryOrigin
+            : process.env.NEXT_PUBLIC_SITE_URL || primaryOrigin,
         NEXT_PUBLIC_CONVEX_URL:
             process.env.NEXT_PUBLIC_CONVEX_URL ||
             'https://knowing-snail-785.convex.cloud',
