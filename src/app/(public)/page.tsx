@@ -6,6 +6,8 @@ import { showcaseItems } from '@/content/marketing';
 import { ShowcaseGallery } from '@/components/finalframe/showcase-gallery';
 import { faqs } from '@/content/marketing';
 
+export const metadata = { alternates: { canonical: '/' } };
+
 const starts = [
   [Sparkles, 'An idea', 'Tell us the story or video you have in mind.'],
   [FileText, 'A script', 'Bring the words. We’ll help plan the pictures.'],

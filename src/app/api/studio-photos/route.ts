@@ -26,7 +26,7 @@ async function catalog(url: URL) {
     const response = await fetch(url, {
         headers: {
             'user-agent':
-                'Final Frame photo search (+https://www.usefinalframe.xyz)',
+                'Final Frame photo search (+https://usefinalframe.com)',
         },
         signal: AbortSignal.timeout(10000),
         next: { revalidate: 1800 },

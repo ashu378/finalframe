@@ -34,7 +34,7 @@ async function review() {
             .getByLabel('Public website')
             .fill(
                 process.env.FINALFRAME_REVIEW_WEBSITE ||
-                    'https://www.usefinalframe.xyz',
+                    'https://usefinalframe.com',
             );
         await page
             .getByRole('button', { name: 'Create storyboard from website' })
