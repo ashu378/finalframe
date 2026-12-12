@@ -28,6 +28,7 @@ function supportedSettings(value: { inputMode: string; workflow: string; outputP
 class UnsupportedSettingsError extends Error {}
 
 export interface SelectedProductionDefaults {
+    timedShotList?: boolean;
     projectExternalId: string;
     productionId: string;
     studioExternalId: string;
@@ -92,6 +93,7 @@ export async function getSelectedProductionDefaults(projectExternalId: string, p
     return {
         projectExternalId: project.externalId, productionId, studioExternalId: production.studioExternalId,
         durationSeconds: settings.requestedDurationSeconds, mode, workflow, language: settings.language,
+        ...(mode === 'SCRIPT' && savedInput.timedShotList === true ? { timedShotList: true } : {}),
         outputPreset, videoType: draftVideoType ?? normalizeVideoType(production.projectType ?? project.projectType), brief: typeof brief === 'string' ? brief : '',
         presenter: savedInput.presenter as SelectedProductionDefaults['presenter'], ugcBrief: parseUgcBrief(savedInput.ugcBrief), creatorIntent: parseCreatorIntent(savedInput.creatorIntent), inputAssets, ...(inputSourcesError?{inputSourcesError}:{}),
     };

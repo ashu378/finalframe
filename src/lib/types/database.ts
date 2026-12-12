@@ -348,6 +348,7 @@ export type ProductionStatus = 'DRAFT' | 'PLANNED' | 'APPROVED' | 'GENERATING' |
 export type GenerationJobStatus = 'QUEUED' | 'PROCESSING' | 'COMPLETED' | 'FAILED' | 'CANCELLED';
 
 export interface CreateIntent {
+    timedShotList?: boolean;
     presenter?: { voice: string; portrait: string; recording: string; clone: boolean };
     ugcBrief?: import('../production/ugc-brief').UgcBrief;
     creatorIntent?: import('../production/creator-intent').CreatorIntent;

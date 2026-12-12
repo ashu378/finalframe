@@ -341,7 +341,7 @@ export async function createCanonicalPlan(ctx: MutationCtx, args: Infer<typeof c
     if (sourceInput.continuityContext && stableSerialize(sourceInput.continuityContext) !== stableSerialize(comparisonContext)) throw new Error("Continuity changed while the plan was being prepared. Refresh its references and create a revised plan.");
     let canonicalInput = continuityContext ? { ...sourceInput, continuityContext } : sourceInput;
     const automaticReceipt=await automaticPlanningReceipt(ctx,project._id,sourceInput,privateBinding?.receiptCreatorUserId ?? access.user._id);
-    if(automaticReceipt){const planningVideoContract=await validateAutomaticVideoPlan(ctx,project,sourceInput,args.outputPreset,args.durationSeconds,args.plan,production._id,continuityContext);canonicalInput={...canonicalInput,planningVideoContract};}
+    if(automaticReceipt || sourceInput.timedShotList === true){const planningVideoContract=await validateAutomaticVideoPlan(ctx,project,sourceInput,args.outputPreset,args.durationSeconds,args.plan,production._id,continuityContext);canonicalInput={...canonicalInput,planningVideoContract};}
     else {const {planningVideoContract:_untrusted,...manualInput}=canonicalInput;canonicalInput=manualInput;}
     for(const sequence of record(args.plan).sequences as Array<{scenes:Array<{shots:Record<string,unknown>[]}>}>){
       for(const scene of sequence.scenes)for(const shot of scene.shots)await validateShotBindings(ctx,project._id,continuityContext,canonicalShotMetadata(shot),Number(shot.durationSeconds));
@@ -442,7 +442,7 @@ export const approvePlan = mutation({
     await requireCastReadiness(ctx, production.projectId, snapshot, version.planningContextSnapshot);
     const planningInput = record(planRecord.input);
     const settings=readPlanSettings(planningInput,production);requirePlanDuration(snapshot,settings);
-    if(await automaticPlanningReceipt(ctx,production.projectId,planningInput,await castReceiptAuthor(ctx,planRecord))){await validateAutomaticVideoPlan(ctx,access.project,planningInput,settings.outputPreset,settings.requestedDurationSeconds,snapshot,production._id,version.planningContextSnapshot);}
+    if(await automaticPlanningReceipt(ctx,production.projectId,planningInput,await castReceiptAuthor(ctx,planRecord)) || planningInput.timedShotList === true){await validateAutomaticVideoPlan(ctx,access.project,planningInput,settings.outputPreset,settings.requestedDurationSeconds,snapshot,production._id,version.planningContextSnapshot);}
     const bibleId = typeof planningInput.continuityBibleId === "string" ? ctx.db.normalizeId("continuityBibles", planningInput.continuityBibleId) : null;
     const currentContinuity = await resolvePlanningContinuity(ctx, production.projectId, production._id, bibleId ?? undefined,String(planningInput.prompt??planningInput.script??'').slice(0,256));
     if (fingerprint(currentContinuity) !== fingerprint(version.planningContextSnapshot ?? null)) throw new Error("Continuity changed. Create a new draft before approving this plan.");
