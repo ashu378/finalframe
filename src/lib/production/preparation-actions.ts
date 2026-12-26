@@ -3,9 +3,10 @@ import { api } from '../../../convex/_generated/api';
 import { getAuthenticatedConvexClient } from '@/lib/convex/server';
 import type { SfxEstimateConsent } from '@/lib/ai/sfx';
 import type { CharacterReferenceEstimateConsent } from '@/lib/ai/character-reference-estimate';
+import type { SeedAudioVersion } from '@/lib/ai/model-registry';
 import type { PreparationKind } from '@/lib/ai/preparation';
 
-export async function queuePreparation(input: { productionId: string; kind: PreparationKind; text: string; voiceId?: string; primaryVoiceSampleAssetId?: string; sourceAssetId?: string; idempotencyKey: string; sfxEstimateConsent?: SfxEstimateConsent; imageEstimateConsent?: CharacterReferenceEstimateConsent }) {
+export async function queuePreparation(input: { choice?:import('../ai/model-registry').PreparationChoice; seedAudioVersion?: SeedAudioVersion; productionId: string; kind: PreparationKind; text: string; voiceId?: string; primaryVoiceSampleAssetId?: string; sourceAssetId?: string; idempotencyKey: string; sfxEstimateConsent?: SfxEstimateConsent; imageEstimateConsent?: CharacterReferenceEstimateConsent }) {
   try {
     const client = await getAuthenticatedConvexClient();
     const job = await client.action(api.preparation.create, { ...input, productionId: input.productionId as any, voiceId: input.voiceId as any, primaryVoiceSampleAssetId: input.primaryVoiceSampleAssetId as any, sourceAssetId: input.sourceAssetId as any });
@@ -16,8 +17,8 @@ export async function queuePreparation(input: { productionId: string; kind: Prep
   }
 }
 
-export async function previewSoundEffect(input:{productionId:string;text:string}) {
-  try {const client=await getAuthenticatedConvexClient();const estimate=await client.action(api.preparation.previewSfx,{productionId:input.productionId as any,text:input.text});return {success:true as const,estimate};}
+export async function previewSoundEffect(input:{productionId:string;text:string;seedAudioVersion?:SeedAudioVersion}) {
+  try {const client=await getAuthenticatedConvexClient();const estimate=await client.action(api.preparation.previewSfx,{productionId:input.productionId as any,text:input.text,seedAudioVersion:input.seedAudioVersion});return {success:true as const,estimate};}
   catch {return {success:false as const,error:'A sound-effect estimate is unavailable. Check project access, the enabled worker and the reviewed route.'};}
 }
 

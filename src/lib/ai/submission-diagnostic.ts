@@ -60,7 +60,7 @@ async function sha256(bytes: Uint8Array): Promise<string> {
 function controls(value: unknown) {
   const duration = own(value, 'duration');
   const aspectRatio = member(own(value, 'aspectRatio'), ['21:9', '2:1', '16:9', '4:3', '1:1', '3:4', '9:16', '9:21'] as const);
-  const resolution = member(own(value, 'resolution'), ['480p', '540p', '720p', '1080p', '1440p', '2160p', '4k'] as const);
+  const resolution = member(own(value, 'resolution'), ['480p', '540p', '720p', '1080p', '1440p', '2160p', '2K', '4K', '4k'] as const);
   const generateAudio = own(value, 'generateAudio');
   const continuation = own(value, 'continuation');
   const count = (key: string) => { const n = own(value, key); return typeof n === 'number' && Number.isInteger(n) && n >= 0 && n <= 32 ? n : undefined; };

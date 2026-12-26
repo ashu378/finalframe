@@ -19,6 +19,58 @@ await check('actual request probes canonical bytes in verified mode before quoti
  state.ctx.runQuery=(_,args)=>state.jobs.preparationContext.handler(state.ctx,args);state.ctx.runMutation=(ref,args)=>ref==='audioCertificates.recordTranscriptProbe'?state.audio.recordTranscriptProbe.handler(state.ctx,args):state.jobs.createPreparation.handler(state.ctx,args);
  const made=await action.create.handler(state.ctx,{productionId:'production',kind:'TRANSCRIPT',sourceAssetId:'audio',idempotencyKey:'transcript-public-contract'});const job=state.rows.get(made._id);assert.equal(probes,1);assert.deepEqual(job.request.transcriptSource,source);assert.equal(job.request.durationSeconds,4.25);assert.equal(job.request.quote.billableInputSeconds,5);assert.equal(job.estimatedProviderCostUsd,.005);
 });
+await check('Scribe v3 and Voxtral Small 3.1 recheck exact endpoint pricing and retain timed captions through one fenced call',async()=>{
+ const {adapter}=require('./run-sfx-contracts.cjs');
+ for (const choice of ['SCRIBE','VOXTRAL_SMALL']) {
+  const model=h.registry.PREPARATION_CHOICES[choice], spec=h.registry.TRANSCRIPTION_UPGRADES[model];
+  const route={name:spec.endpoint,model_id:model,status:0,pricing:{prompt:String(spec.usdPerSecond),completion:'0',discount:0}};
+  const input={kind:'TRANSCRIPT',selectedModel:model,durationSeconds:source.durationSeconds,durationMeasurement:source.durationMeasurement};
+  for (const patch of [{model_id:'other'},{status:-1},{name:'other'},{pricing:{...route.pricing,prompt:'0.003'}},{pricing:{...route.pricing,fee:0.003}}]) {
+   await assert.rejects(h.preparation.quotePreparation(input,async()=>Response.json({data:{id:model,endpoints:[{...route,...patch}]}})));
+  }
+  const state=fixture();
+  const action=h.compile('convex/preparation.ts',{'./_generated/server':definitions,'./_generated/api':{internal:h.api},'convex/values':{v},
+   '../src/lib/ai/preparation':h.preparation,'../src/lib/ai/model-registry':h.registry});
+  let posts=0,fences=0;
+  global.fetch=async(url,init)=>{
+   if (url==='https://renderer.fixture/media/probe') return Response.json(state.probe);
+   if (url==='https://fixture.convex.cloud/api/storage/audio') return new Response(bytes,{headers:{'content-type':'audio/wav'}});
+   if (url==='https://openrouter.ai/api/v1/models/'+model+'/endpoints') return Response.json({data:{id:model,endpoints:[route]}});
+   if (url==='https://openrouter.ai/api/v1/models?output_modalities=transcription') return Response.json({data:[{id:model}]});
+   assert.equal(url,'https://openrouter.ai/api/v1/audio/transcriptions');
+   assert.equal(init.method,'POST');assert.equal(fences,1);
+   const body=JSON.parse(init.body);
+   assert.equal(body.model,model);
+   assert.equal(body.response_format,'verbose_json');
+   assert.deepEqual(body.timestamp_granularities,['segment']);
+   assert.deepEqual(body.input_audio,{data:bytes.toString('base64'),format:'wav'});
+   posts++;
+   return Response.json({text:'Welcome.',segments:[{text:'Welcome.',start:.3,end:1.5}],usage:{cost:.0002}});
+  };
+  state.ctx.runQuery=(_,args)=>state.jobs.preparationContext.handler(state.ctx,args);
+  state.ctx.runMutation=(ref,args)=>ref==='audioCertificates.recordTranscriptProbe'?state.audio.recordTranscriptProbe.handler(state.ctx,args):state.jobs.createPreparation.handler(state.ctx,args);
+  const made=await action.create.handler(state.ctx,{choice,productionId:'production',kind:'TRANSCRIPT',sourceAssetId:'audio',idempotencyKey:'new-caption-model'});
+  const job=state.rows.get(made._id);
+  assert.equal(job.model,model);
+  assert.equal(job.request.quote.billableInputSeconds,5);
+  assert.equal(job.estimatedProviderCostUsd,Math.ceil(5*spec.usdPerSecond*1e6)/1e6);
+  await assert.rejects(state.fence(made._id,{livePreparationQuote:await quote()}));
+  Object.assign(state.rows.get(made._id),{status:'PROCESSING',leaseId:'lease',leaseExpiresAt:Date.now()+60000});
+  const lease={jobId:made._id,leaseId:'lease'};
+  const worker=h.compile('convex/preparationWorker.ts',{'./_generated/api':{internal:h.api},'../src/lib/ai/preparation':h.preparation,
+   './generationWorkerContracts':h.contracts,'../src/lib/adapters/openrouter-adapter':{
+    transcribeAudio:(data,options)=>adapter.transcribeAudio(data,{...options,apiKey:'fixture',fetch:global.fetch})}});
+  const runMutation=async(_,args)=>state.jobs.completePreparation.handler(state.ctx,args);
+  await worker.runPreparation({runMutation},await state.jobs.getWorkerInput.handler(state.ctx,lease),lease,async live=>{
+   assert.equal(live.model,model);
+   await state.fence(made._id,{livePreparationQuote:live});fences++;
+  });
+  assert.equal(fences,1);assert.equal(posts,1);
+  const result=state.rows.get(made._id);
+  assert.equal(result.status,'COMPLETED');
+  assert.equal(result.response.transcriptAlignment.status,'TIMED_SEGMENTS');
+ }
+});
 await check('metadata-only/forged duration, unmeasured source, >60 seconds and stale quotes cannot reserve',async()=>{
  for(const patch of [{durationMeasurement:undefined},{durationSeconds:.25},{durationSeconds:60.01,decodedSampleCount:960160},{checksum:'wrong'}]){const state=fixture();await assert.rejects(state.measure(patch));assert.equal(state.writes.length,0);}
  const missing=fixture();await assert.rejects(missing.prepare(),/Measure/);assert.equal(missing.writes.length,0);

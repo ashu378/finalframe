@@ -1,5 +1,5 @@
 import type { QualityTier } from '../types/database';
-import { getModelForCapability, REVIEWED_OPERATION_CONTRACTS, getReviewedVideoReferenceContract, getReviewedVideoOutputGrid, type VideoReferenceContract } from './model-registry';
+import { getModelForCapability, reviewedAvatar6, REVIEWED_OPERATION_CONTRACTS, getReviewedVideoReferenceContract, getReviewedVideoOutputGrid, type VideoReferenceContract } from './model-registry';
 import { normalizeSha256 } from '../../../renderer/src/media/sha256';
 import { quotePromptMotionTransfer, type MotionSourceCertificate, type MotionQuoteCertificate } from './video-reference-contracts';
 export { quotePromptMotionTransfer, type MotionSourceCertificate, type MotionQuoteCertificate } from './video-reference-contracts';
@@ -78,8 +78,10 @@ export interface VideoRoutingRequest {
     creativity?: number;
     upscaleSource?: UpscaleSourceCertificate;
     editSource?: VideoEditSourceCertificate;
+    sourceRepair?: boolean;
     lipSyncSource?: LipSyncAudioCertificate;
     lipSyncPortrait?: LipSyncPortraitCertificate;
+    avatarPerformance?: AvatarPerformance;
     motionSource?: MotionSourceCertificate;
     qualityTier: QualityTier;
     durationSeconds: number;
@@ -120,6 +122,7 @@ export interface VideoRouteSelection {
     policyVersion?: number;
     referenceContract?: VideoReferenceContract;
     expectedNativeOutput?: NativeVideoOutputCertificate;
+    generationQuoteFingerprint?: string;
     upscaleQuote?: UpscaleQuoteCertificate;
     editQuote?: VideoEditQuoteCertificate;
     continuationQuote?: ContinuationQuoteCertificate;
@@ -155,6 +158,7 @@ export function buildVideoRouteMetadata(
         policyVersion: selection.policyVersion,
         ...(selection.referenceContract ? {referenceContract:selection.referenceContract} : {}),
         ...(selection.expectedNativeOutput ? {expectedNativeOutput:selection.expectedNativeOutput} : {}),
+        ...(selection.generationQuoteFingerprint ? {generationQuoteFingerprint:selection.generationQuoteFingerprint} : {}),
         modelVersion: options.modelVersion,
         estimatedProviderCostUsd: selection.estimatedCostUsd,
         ...(selection.upscaleQuote ? { upscaleQuote: selection.upscaleQuote } : {}),
@@ -202,6 +206,8 @@ export interface UpscaleSourceCertificate {
     width: number;
     height: number;
     durationSeconds: number;
+    fps?: number;
+    hasAudio?: boolean;
 }
 export interface UpscaleQuoteCertificate {
     version: typeof UPSCALE_BILLING_VERSION;
@@ -217,33 +223,101 @@ export interface UpscaleQuoteCertificate {
 }
 
 export const VIDEO_EDIT_BILLING_VERSION = 'FLUX_SOURCE_VIDEO_EDIT_V1' as const;
+const ALEPH_EDIT_BILLING_VERSION = 'ALEPH_SOURCE_VIDEO_EDIT_V1' as const;
+function sourceEditModel(id: string): boolean {
+    return id === 'black-forest-labs/flux-video-edit' || id === 'runway/aleph-2';
+}
 export interface LipSyncAudioCertificate { assetId: string; storageId: string; checksum: string; byteSize: number; durationSeconds: number; audioCodec: string; audioFormat?: string; durationMeasurement?: 'DECODED_PCM_SAMPLES_V1'; sampleRate: number; channels: number; hasVideo: boolean }
 export interface LipSyncPortraitCertificate { assetId: string; storageId: string; checksum: string; byteSize: number; width: number; height: number; imageCodec: string; mimeType: string }
-export interface LipSyncQuoteCertificate { version: string; canonicalSlug: string; catalogFingerprint: string; endpointFingerprint: string; source: LipSyncAudioCertificate; portrait: LipSyncPortraitCertificate; billableDurationSeconds: number; sku: string; rateUsdPerSecond: number; costUsd: number }
-export function certifyAvatarEndpointCatalog(value: unknown): string {
+export interface AvatarPerformance {
+    profile: 'avatar6' | 'avatar6Turbo';
+    resolution: '1080p' | '2K';
+    permissionConfirmed: true;
+    motionPrompt?: string;
+    portraitAssetId: string;
+    recordingAssetId: string;
+}
+export interface LipSyncQuoteCertificate {
+    version: string;
+    canonicalSlug: string;
+    catalogFingerprint: string;
+    endpointFingerprint: string;
+    source: LipSyncAudioCertificate;
+    portrait: LipSyncPortraitCertificate;
+    billableDurationSeconds: number;
+    sku: string;
+    rateUsdPerSecond: number;
+    costUsd: number;
+    resolution?: AvatarPerformance['resolution'];
+    modelId?: string;
+    motionExpressiveness?: 'less';
+}
+
+const avatarIV = REVIEWED_OPERATION_CONTRACTS.suppliedAudioAvatar;
+type AvatarContract = typeof avatarIV | NonNullable<ReturnType<typeof reviewedAvatar6>>;
+function avatarInputModalities(c: AvatarContract) {
+    return 'rates' in c ? ['audio', 'image', 'text', 'video'] : ['audio', 'image', 'text'];
+}
+function avatarEndpointFingerprint(c: AvatarContract) {
+    return JSON.stringify([c.version, c.canonicalSlug, c.endpointName, c.providerTag, c.modelId, 0,
+        [['completion', 0], ['discount', 0], ['prompt', 0]], [false, false, false, false], avatarInputModalities(c), ['video']]);
+}
+export function certifyAvatarEndpointCatalog(value: unknown, expectedModelId?: string): string {
     const root = value && typeof value === 'object' ? value as Record<string, unknown> : {};
     const catalog = root.data && typeof root.data === 'object' ? root.data as Record<string, unknown> : root;
-    const contract = REVIEWED_OPERATION_CONTRACTS.suppliedAudioAvatar;
+    const id = typeof catalog.id === 'string' ? catalog.id : '';
+    const contract = id === avatarIV.modelId ? avatarIV : reviewedAvatar6(id);
+    if (!contract || expectedModelId && id !== expectedModelId) throw new Error('Avatar model changed.');
     const endpoints = Array.isArray(catalog.endpoints) ? catalog.endpoints : [];
     const endpoint = endpoints[0] as Record<string, unknown> | undefined; const prices = endpoint?.pricing as Record<string, unknown> | undefined;
     const architecture = catalog.architecture && typeof catalog.architecture === 'object' ? catalog.architecture as Record<string, unknown> : {};
-    if (JSON.stringify(Array.isArray(architecture.input_modalities) ? [...architecture.input_modalities].sort() : []) !== JSON.stringify(['audio','image','text']) || JSON.stringify(architecture.output_modalities) !== JSON.stringify(['video'])) throw new Error('Avatar source modalities changed.');
-    if (catalog.id !== contract.modelId || endpoints.length !== 1 || endpoint?.name !== contract.endpointName || endpoint.tag !== contract.providerTag || endpoint.model_id !== contract.modelId || endpoint.status !== 0 || !prices || Object.keys(prices).length !== 3 || Object.keys(prices).some(key => !['prompt','completion','discount'].includes(key) || prices[key] !== 0 && prices[key] !== '0') || ['supports_voice_cloning','supports_multiple_audio_references','supports_image_reference','supports_diarization'].some(key=>endpoint[key] !== false)) throw new Error('Avatar endpoint version, provider or controls changed.');
-    return avatarEndpointFingerprint();
+    if (JSON.stringify(Array.isArray(architecture.input_modalities) ? [...architecture.input_modalities].sort() : []) !== JSON.stringify(avatarInputModalities(contract)) || JSON.stringify(architecture.output_modalities) !== JSON.stringify(['video'])) throw new Error('Avatar source modalities changed.');
+    if (endpoints.length !== 1 || endpoint?.name !== contract.endpointName || endpoint.tag !== contract.providerTag || endpoint.model_id !== contract.modelId || endpoint.status !== 0 || !prices || Object.keys(prices).length !== 3 || Object.keys(prices).some(key => !['prompt','completion','discount'].includes(key) || prices[key] !== 0 && prices[key] !== '0') || ['supports_voice_cloning','supports_multiple_audio_references','supports_image_reference','supports_diarization'].some(key=>endpoint[key] !== false)) throw new Error('Avatar endpoint version, provider or controls changed.');
+    return avatarEndpointFingerprint(contract);
 }
-function avatarEndpointFingerprint() { const c = REVIEWED_OPERATION_CONTRACTS.suppliedAudioAvatar; return JSON.stringify([c.version,c.canonicalSlug,c.endpointName,c.providerTag,c.modelId,0,[['completion',0],['discount',0],['prompt',0]],[false,false,false,false],['audio','image','text'],['video']]); }
+export function avatarPortraitMatchesRatio(portrait: LipSyncPortraitCertificate, ratio: string): boolean {
+    // The portrait controls framing. Allow only rounding to the nearest pixel.
+    const [w, h] = ratio.split(':').map(Number);
+    return /^\d+:\d+$/.test(ratio) && w > 0 && h > 0 &&
+        Math.abs(portrait.width * h - portrait.height * w) <= Math.max(w, h);
+}
 export function quoteSuppliedAudioAvatar(model: VideoModelCapabilities, request: VideoRoutingRequest): LipSyncQuoteCertificate | undefined {
-    const contract = REVIEWED_OPERATION_CONTRACTS.suppliedAudioAvatar; const source = request.lipSyncSource; const portrait = request.lipSyncPortrait;
-    if ((request.operation || request.task) !== 'LIP_SYNC' || model.provider !== 'openrouter' || model.modelId !== contract.modelId || model.canonicalSlug !== contract.canonicalSlug || request.audioPolicy !== 'USE_RECORDING' || !request.hasImageReferences || request.imageReferenceCount !== 1 || !request.hasAudioReference || request.hasVideoReference || request.requiresFirstFrame || request.requiresLastFrame || request.requiresAudio || request.requiresMask || request.previousJobId || request.upscaleFactor !== undefined || request.creativity !== undefined) return undefined;
-    if (!source || !source.assetId || !source.storageId || !normalizeSha256(source.checksum) || !Number.isSafeInteger(source.byteSize) || source.byteSize <= 0 || source.byteSize > contract.maxSourceBytes || !Number.isFinite(source.durationSeconds) || source.durationSeconds <= 0 || source.durationSeconds > contract.maxSourceSeconds || source.hasVideo !== false || !Number.isInteger(source.sampleRate) || source.sampleRate <= 0 || !Number.isInteger(source.channels) || source.channels <= 0 || !(contract.audioCodecs as readonly string[]).includes(source.audioCodec)) return undefined;
+    const profile = request.avatarPerformance;
+    const contract = profile === undefined ? avatarIV :
+        profile?.profile === 'avatar6' || profile?.profile === 'avatar6Turbo' ? REVIEWED_OPERATION_CONTRACTS[profile.profile] : undefined;
+    const source = request.lipSyncSource, portrait = request.lipSyncPortrait;
+    if (!contract || (request.operation || request.task) !== 'LIP_SYNC' || model.provider !== 'openrouter' || model.modelId !== contract.modelId || model.canonicalSlug !== contract.canonicalSlug || request.audioPolicy !== 'USE_RECORDING' || !request.hasImageReferences || request.imageReferenceCount !== 1 || !request.hasAudioReference || request.hasVideoReference || request.requiresFirstFrame || request.requiresLastFrame || request.requiresAudio || request.requiresMask || request.previousJobId || request.upscaleFactor !== undefined || request.creativity !== undefined) return undefined;
+    // Use the existing measured-file limits for every supported presenter.
+    if (!source || !source.assetId || !source.storageId || !normalizeSha256(source.checksum) || !Number.isSafeInteger(source.byteSize) || source.byteSize <= 0 || source.byteSize > avatarIV.maxSourceBytes || !Number.isFinite(source.durationSeconds) || source.durationSeconds <= 0 || source.durationSeconds > avatarIV.maxSourceSeconds || source.hasVideo !== false || !Number.isInteger(source.sampleRate) || source.sampleRate <= 0 || !Number.isInteger(source.channels) || source.channels <= 0 || !(avatarIV.audioCodecs as readonly string[]).includes(source.audioCodec)) return undefined;
     if (source.durationMeasurement !== 'DECODED_PCM_SAMPLES_V1' || !(source.audioFormat === 'wav' && source.audioCodec.startsWith('pcm_') || source.audioFormat === 'mp3' && source.audioCodec === 'mp3')) return undefined;
-    if (source.durationSeconds > contract.applicationMaxSourceSeconds) return undefined;
-    if (!portrait || !portrait.assetId || !portrait.storageId || !normalizeSha256(portrait.checksum) || !Number.isSafeInteger(portrait.byteSize) || portrait.byteSize <= 0 || portrait.byteSize > contract.maxPortraitBytes || !Number.isInteger(portrait.width) || portrait.width <= 0 || portrait.width >= contract.maxPortraitDimension || !Number.isInteger(portrait.height) || portrait.height <= 0 || portrait.height >= contract.maxPortraitDimension || !(portrait.mimeType === 'image/png' && portrait.imageCodec === 'png' || portrait.mimeType === 'image/jpeg' && portrait.imageCodec === 'mjpeg')) return undefined;
-    if (Object.keys(model.pricingSkus || {}).length !== 1 || model.pricingSkus?.[contract.sku] !== contract.rateUsdPerSecond || model.supportedDurations.length || JSON.stringify([...model.supportedResolutions].sort()) !== JSON.stringify(['1080p','720p']) || JSON.stringify([...model.supportedAspectRatios].sort()) !== JSON.stringify(['16:9','1:1','9:16'].sort()) || JSON.stringify([...model.supportedParameters].sort()) !== JSON.stringify([...contract.passthrough].sort())) return undefined;
+    if (source.durationSeconds > avatarIV.applicationMaxSourceSeconds) return undefined;
+    if (!portrait || !portrait.assetId || !portrait.storageId || !normalizeSha256(portrait.checksum) || !Number.isSafeInteger(portrait.byteSize) || portrait.byteSize <= 0 || portrait.byteSize > avatarIV.maxPortraitBytes || !Number.isInteger(portrait.width) || portrait.width <= 0 || portrait.width >= avatarIV.maxPortraitDimension || !Number.isInteger(portrait.height) || portrait.height <= 0 || portrait.height >= avatarIV.maxPortraitDimension || !(portrait.mimeType === 'image/png' && portrait.imageCodec === 'png' || portrait.mimeType === 'image/jpeg' && portrait.imageCodec === 'mjpeg')) return undefined;
+    if (model.supportedDurations.length || JSON.stringify([...model.supportedParameters].sort()) !== JSON.stringify([...contract.passthrough].sort())) return undefined;
+    const prices = model.pricingSkus || {};
+    let sku: string, rateUsdPerSecond: number;
+    if ('rates' in contract) {
+        if (profile?.motionPrompt !== undefined && (typeof profile.motionPrompt !== 'string' || profile.motionPrompt.length > 600)) return undefined;
+        if (!profile || profile.permissionConfirmed !== true || profile.portraitAssetId !== portrait.assetId || profile.recordingAssetId !== source.assetId) return undefined;
+        if (!['1080p','2K'].includes(profile.resolution) || request.resolution !== undefined && request.resolution !== profile.resolution) return undefined;
+        if (model.supportedAspectRatios.length || model.supportedSizes?.length || JSON.stringify([...model.supportedResolutions].sort()) !== JSON.stringify(['1080p','2K'])) return undefined;
+        if (!avatarPortraitMatchesRatio(portrait, request.aspectRatio) || Object.keys(prices).length !== 2 ||
+            Object.entries(contract.rates).some(([key, rate]) => prices[key] !== rate)) return undefined;
+        sku = profile.resolution === '2K' ? 'duration_seconds_2k' : 'duration_seconds_1080p';
+        rateUsdPerSecond = prices[sku];
+    } else {
+        if (Object.keys(prices).length !== 1 || prices[contract.sku] !== contract.rateUsdPerSecond || JSON.stringify([...model.supportedResolutions].sort()) !== JSON.stringify(['1080p','720p']) || JSON.stringify([...model.supportedAspectRatios].sort()) !== JSON.stringify(['16:9','1:1','9:16'].sort())) return undefined;
+        sku = contract.sku;
+        rateUsdPerSecond = contract.rateUsdPerSecond;
+    }
     // Playback keeps the exact decoded duration. A separate one-sample upper
-    // bound accounts for16kHz resampling quantization before whole-second ceil.
+    // bound accounts for 16 kHz resampling before whole-second rounding.
     const billableDurationSeconds = Math.ceil(source.durationSeconds + 1 / 16000);
-    return { version: contract.version, canonicalSlug: contract.canonicalSlug, catalogFingerprint: videoCatalogFingerprint(model), endpointFingerprint: avatarEndpointFingerprint(), source, portrait, billableDurationSeconds, sku: contract.sku, rateUsdPerSecond: contract.rateUsdPerSecond, costUsd: Math.ceil(billableDurationSeconds * contract.rateUsdPerSecond * 1e6) / 1e6 };
+    return { version: contract.version, canonicalSlug: contract.canonicalSlug, catalogFingerprint: videoCatalogFingerprint(model),
+        endpointFingerprint: avatarEndpointFingerprint(contract), source, portrait, billableDurationSeconds, sku, rateUsdPerSecond,
+        // Multiply the pinned, whole-microdollar rate before converting back
+        // to dollars. A floating-point ceiling can reject an exact spending cap.
+        costUsd: billableDurationSeconds * Math.round(rateUsdPerSecond * 1e6) / 1e6,
+        ...('rates' in contract ? { resolution: profile!.resolution, modelId: model.modelId, motionExpressiveness: contract.motionExpressiveness } : {}) };
 }
 /** Provider mode limits narrow a generic model catalog only for that operation.
  * OpenRouter advertises FLUX3's aggregate5..20s; native v2v is5..15s. */
@@ -279,7 +353,8 @@ export function quoteVideoContinuation(model: VideoModelCapabilities, request: V
 }
 export interface VideoEditSourceCertificate extends UpscaleSourceCertificate { hasAudio: boolean }
 export interface VideoEditQuoteCertificate {
-    version: typeof VIDEO_EDIT_BILLING_VERSION;
+    version: typeof VIDEO_EDIT_BILLING_VERSION | typeof ALEPH_EDIT_BILLING_VERSION;
+    minimumCostUsd?: number;
     catalogFingerprint: string;
     source: VideoEditSourceCertificate;
     billableDurationSeconds: number;
@@ -295,8 +370,29 @@ export function validVideoEditSource(source: VideoEditSourceCertificate | undefi
  * audio. The documented 15s/50MiB bounds and output-second SKU are separate
  * from the null generation-duration/resolution lists in its live catalog. */
 export function quoteVideoEdit(model: VideoModelCapabilities, request: VideoRoutingRequest): VideoEditQuoteCertificate | undefined {
-    if (model.modelId !== 'black-forest-labs/flux-video-edit' || !isSourceVideoEdit(request.operation || request.task) || !validVideoEditSource(request.editSource) || request.audioPolicy !== 'KEEP_SOURCE' || !request.hasVideoReference || request.hasImageReferences || request.hasAudioReference || request.requiresFirstFrame || request.requiresLastFrame || request.requiresAudio || request.resolution || request.requiresMask || request.previousJobId || request.upscaleFactor !== undefined || request.creativity !== undefined) return undefined;
+    if (!sourceEditModel(model.modelId) || !isSourceVideoEdit(request.operation || request.task) || !validVideoEditSource(request.editSource) || request.audioPolicy !== 'KEEP_SOURCE' || !request.hasVideoReference || request.hasImageReferences || request.hasAudioReference || request.requiresFirstFrame || request.requiresLastFrame || request.requiresAudio || request.resolution || request.requiresMask || request.previousJobId || request.upscaleFactor !== undefined || request.creativity !== undefined) return undefined;
     const entries = Object.entries(model.pricingSkus || {});
+    if (model.modelId === 'runway/aleph-2') {
+        // No source-audio guarantee for Aleph. Limit it to silent, full-clip
+        // edits within our shared 15s envelope. Repair windows remain on FLUX.
+        const source = request.editSource;
+        const { cents_per_second_output: cents, minimum_cents_per_generation: minimum } = model.pricingSkus ?? {};
+        if (model.provider !== 'openrouter' || model.canonicalSlug !== 'runway/aleph-2-20260729' ||
+            request.sourceRepair || request.requiresSourceAudioPreservation || source.hasAudio ||
+            (request.videoReferenceCount ?? 1) !== 1 || source.durationSeconds < 2 ||
+            Math.max(source.width, source.height) > 1920 || Math.min(source.width, source.height) > 1080 ||
+            !model.supportedAspectRatios.some(ratio => {
+                const [x, y] = ratio.split(':').map(Number);
+                return x > 0 && y > 0 && x * source.height === y * source.width;
+            }) || entries.length !== 2 || !Number.isFinite(cents) || !Number.isFinite(minimum) ||
+            !(cents > 0) || !(minimum > 0)) return undefined;
+        const billableDurationSeconds = Math.ceil(source.durationSeconds);
+        const costUsd = Math.ceil(Math.max(minimum, cents * billableDurationSeconds) * 10_000) / 1_000_000;
+        if (!Number.isFinite(costUsd)) return undefined;
+        return { version: ALEPH_EDIT_BILLING_VERSION, catalogFingerprint: videoCatalogFingerprint(model),
+            source: { ...source }, billableDurationSeconds, sku: 'cents_per_second_output',
+            rateUsdPerSecond: cents / 100, minimumCostUsd: minimum / 100, costUsd };
+    }
     if (entries.length !== 1 || entries[0][0] !== 'cents_per_second_output' || !Number.isFinite(entries[0][1]) || entries[0][1] <= 0) return undefined;
     const billableDurationSeconds = Math.ceil(request.editSource.durationSeconds);
     const rateUsdPerSecond = entries[0][1] / 100;
@@ -304,18 +400,22 @@ export function quoteVideoEdit(model: VideoModelCapabilities, request: VideoRout
 }
 
 export function validUpscaleSource(source: UpscaleSourceCertificate | undefined): source is UpscaleSourceCertificate {
-    return Boolean(source && typeof source.assetId === 'string' && source.assetId && typeof source.storageId === 'string' && source.storageId && typeof source.checksum === 'string' && source.checksum && Number.isSafeInteger(source.byteSize) && source.byteSize > 0 && source.byteSize <= 50_000_000 && Number.isInteger(source.width) && Number.isInteger(source.height) && source.width > 0 && source.height > 0 && Math.max(source.width, source.height) <= 2560 && Math.min(source.width, source.height) <= 1440 && source.width * source.height <= 2560 * 1440 && Number.isFinite(source.durationSeconds) && source.durationSeconds > 0 && source.durationSeconds <= 20);
+    return Boolean(source && typeof source.assetId === 'string' && source.assetId && typeof source.storageId === 'string' && source.storageId && typeof source.checksum === 'string' && source.checksum && Number.isSafeInteger(source.byteSize) && source.byteSize > 0 && source.byteSize <= 50_000_000 && Number.isInteger(source.width) && Number.isInteger(source.height) && source.width > 0 && source.height > 0 && Math.max(source.width, source.height) <= 2560 && Math.min(source.width, source.height) <= 1440 && source.width * source.height <= 2560 * 1440 && Number.isFinite(source.durationSeconds) && source.durationSeconds > 0 && source.durationSeconds <= 60);
 }
 
 export const VIDEO_CATALOG_MAX_AGE_MS = 24 * 60 * 60 * 1000;
 
 export function videoCatalogFingerprint(model: { provider: string; modelId: string; canonicalSlug?: string; supportedDurations: number[]; supportedResolutions: string[]; supportedAspectRatios: string[]; supportedSizes?: string[]; supportedParameters: string[]; upscaleFactor?: { min: number; max: number }; creativityLevels?: number[]; pricingSkus?: Record<string, number> }) {
     const controls = [model.provider, model.modelId, [...model.supportedDurations].sort((a, b) => a - b), [...model.supportedResolutions].sort(), [...model.supportedAspectRatios].sort(), [...(model.supportedSizes || [])].sort(), [...model.supportedParameters].sort()];
-    // These BFL source/continuation contracts depend on the upstream version as
+    // These source/continuation contracts depend on the upstream version as
     // well as controls/prices. Preserve unrelated models' historical fingerprints.
-    const versionedControls = ['black-forest-labs/flux-3-video', 'black-forest-labs/flux-video-edit', 'black-forest-labs/flux-video-upscale'].includes(model.modelId) ? [...controls, model.canonicalSlug ?? null] : controls;
-    if (model.modelId === REVIEWED_OPERATION_CONTRACTS.suppliedAudioAvatar.modelId) return JSON.stringify([...controls, model.canonicalSlug ?? null, Object.entries(model.pricingSkus || {}).sort(([a],[b])=>a.localeCompare(b)), REVIEWED_OPERATION_CONTRACTS.suppliedAudioAvatar.version]);
-    if (model.modelId === 'black-forest-labs/flux-video-edit') return JSON.stringify([...versionedControls, Object.entries(model.pricingSkus || {}).sort(([a], [b]) => a.localeCompare(b)), VIDEO_EDIT_BILLING_VERSION]);
+    const versionedControls = ['black-forest-labs/flux-3-video', 'black-forest-labs/flux-video-edit', 'black-forest-labs/flux-video-upscale', 'runway/aleph-2'].includes(model.modelId) ? [...controls, model.canonicalSlug ?? null] : controls;
+    if (seedance26.has(model.modelId) || generatedSoundtrack.has(model.modelId)) {
+        return JSON.stringify([...controls, model.canonicalSlug ?? null, Object.entries(model.pricingSkus ?? {}).sort(([a], [b]) => a.localeCompare(b))]);
+    }
+    const avatar = model.modelId === avatarIV.modelId ? avatarIV : reviewedAvatar6(model.modelId);
+    if (avatar) return JSON.stringify([...controls, model.canonicalSlug ?? null, Object.entries(model.pricingSkus || {}).sort(([a],[b])=>a.localeCompare(b)), avatar.version]);
+    if (sourceEditModel(model.modelId)) return JSON.stringify([...versionedControls, Object.entries(model.pricingSkus || {}).sort(([a], [b]) => a.localeCompare(b)), model.modelId === 'runway/aleph-2' ? ALEPH_EDIT_BILLING_VERSION : VIDEO_EDIT_BILLING_VERSION]);
     if (model.modelId === 'black-forest-labs/flux-3-video' || Object.keys(model.pricingSkus || {}).some(sku => sku.includes('video_continuation'))) return JSON.stringify([...versionedControls, Object.entries(model.pricingSkus || {}).sort(([a], [b]) => a.localeCompare(b)), CONTINUATION_BILLING_VERSION]);
     return JSON.stringify(model.upscaleFactor || model.creativityLevels ? [...versionedControls, model.upscaleFactor ? [model.upscaleFactor.min, model.upscaleFactor.max] : null, [...(model.creativityLevels || [])].sort(), Object.entries(model.pricingSkus || {}).sort(([a], [b]) => a.localeCompare(b)), UPSCALE_BILLING_VERSION] : versionedControls);
 }
@@ -331,10 +431,21 @@ export function videoCatalogQuoteFingerprint(model: Parameters<typeof videoCatal
 
 export function quoteVideoUpscale(model: VideoModelCapabilities, request: VideoRoutingRequest): UpscaleQuoteCertificate | undefined {
     if ((request.operation || request.task) !== 'UPSCALE' || model.provider !== 'openrouter' || model.modelId !== 'black-forest-labs/flux-video-upscale' || !validUpscaleSource(request.upscaleSource)) return undefined;
-    if (model.upscaleFactor?.min !== 1.5 || model.upscaleFactor.max !== 3 || !Array.isArray(model.creativityLevels) || model.creativityLevels.length !== 2 || !model.creativityLevels.includes(0) || !model.creativityLevels.includes(1)) return undefined;
+    // V2 retains the original slug and output pixel ceiling. Its aggregate
+    // range includes Creative settings that Precise does not accept.
+    // https://docs.bfl.ai/api-reference/models/upscale-a-video-with-flux-3-v2
+    const range = model.upscaleFactor;
+    if (!range) return undefined;
+    const legacy = range.min === 1.5 && range.max === 3 && request.upscaleSource.durationSeconds <= 20;
+    const v2 = range.min === 1 && range.max === 5 && model.canonicalSlug === 'black-forest-labs/flux-video-upscale-20260819';
+    const fps = request.upscaleSource.fps;
+    if (v2 && (typeof fps !== 'number' || !Number.isFinite(fps) || fps <= 0 || fps > 30 ||
+        typeof request.upscaleSource.hasAudio !== 'boolean' ||
+        request.upscaleSource.hasAudio && (request.audioPolicy !== 'KEEP_SOURCE' || !model.supportsSourceAudioPreservation))) return undefined;
+    if ((!legacy && !v2) || !Array.isArray(model.creativityLevels) || model.creativityLevels.length !== 2 || !model.creativityLevels.includes(0) || !model.creativityLevels.includes(1)) return undefined;
     const factor = request.upscaleFactor;
     const creativity = request.creativity;
-    if (!Number.isFinite(factor) || factor! < model.upscaleFactor.min || factor! > model.upscaleFactor.max || (creativity !== 0 && creativity !== 1)) return undefined;
+    if (!Number.isFinite(factor) || factor! < range.min || factor! > range.max || (creativity === 0 && factor! > 3) || (creativity !== 0 && creativity !== 1)) return undefined;
     const expectedSkus = ['cents_per_megapixel_second_precise', 'cents_per_megapixel_second_creative'];
     const prices = model.pricingSkus || {};
     if (Object.keys(prices).length !== expectedSkus.length || expectedSkus.some(sku => !Number.isFinite(prices[sku]) || prices[sku] <= 0) || Object.keys(prices).some(sku => !expectedSkus.includes(sku))) return undefined;
@@ -344,21 +455,39 @@ export function quoteVideoUpscale(model: VideoModelCapabilities, request: VideoR
     // No output alignment rule is documented. Use the hard 13.75MP output cap
     // rather than assuming width*factor is an exact billed pixel count.
     const billableDurationSeconds = Math.ceil(request.upscaleSource.durationSeconds);
-    const costUsd = Math.ceil(UPSCALE_MAX_OUTPUT_PIXELS / 1_000_000 * billableDurationSeconds * rateUsdPerMegapixelSecond * 1_000_000) / 1_000_000;
+    const costUsd = Math.ceil(UPSCALE_MAX_OUTPUT_PIXELS * billableDurationSeconds * prices[sku] / 100) / 1_000_000;
     if (!Number.isFinite(costUsd) || costUsd <= 0) return undefined;
     return { version: UPSCALE_BILLING_VERSION, catalogFingerprint: videoCatalogFingerprint(model), source: { ...request.upscaleSource }, factor: factor!, creativity, maximumOutputPixels: UPSCALE_MAX_OUTPUT_PIXELS, billableDurationSeconds, sku, rateUsdPerMegapixelSecond, costUsd };
+}
+
+const seedance26 = new Set(['bytedance/seedance-2.6', 'bytedance/seedance-2.6-flash']);
+const generatedSoundtrack = new Set(['meta/muse-video-2', 'black-forest-labs/flux-3-1-video']);
+
+function requiresLiveGenerationQuote(model: VideoModelCapabilities, request: VideoRoutingRequest): boolean {
+    if (!['GENERATE', 'FRAME_TO_VIDEO'].includes(request.operation ?? request.task)) return false;
+    return seedance26.has(model.modelId) || generatedSoundtrack.has(model.modelId) ||
+        (model.modelId === 'bytedance/seedance-2.5' && request.resolution === '1080p');
 }
 
 export function videoModelSupportsRequest(model: VideoModelCapabilities, request: VideoRoutingRequest): boolean {
     if (!model.available) return false;
     const operation = request.operation || request.task;
+    if (requiresLiveGenerationQuote(model, request)) {
+        if (request.audioPolicy === 'SILENT' && request.requiresAudio) return false;
+        if (operation === 'FRAME_TO_VIDEO' && !request.requiresFirstFrame) return false;
+        if (request.requiresLastFrame && !request.requiresFirstFrame) return false;
+    }
+    if (generatedSoundtrack.has(model.modelId) && (!request.requiresAudio || request.audioPolicy === 'SILENT')) return false;
+    if (model.modelId === 'meta/muse-video-2' && (request.requiresFirstFrame || request.requiresLastFrame || operation !== 'GENERATE')) return false;
+    if (model.modelId === 'black-forest-labs/flux-3-1-video' && (request.requiresLastFrame || request.hasAudioReference)) return false;
+    if (operation !== 'LIP_SYNC' && (model.modelId === avatarIV.modelId || reviewedAvatar6(model.modelId))) return false;
     // The reviewed Seedance first/last-frame route is scoped to cartoon repair.
     // Existing text and reference-image generation keep their own capabilities.
     if (model.modelId === 'bytedance/seedance-2.5' && (operation === 'FRAME_TO_VIDEO' || request.requiresFirstFrame || request.requiresLastFrame)) {
         if (request.certifiedActionMotionRepair !== true || operation !== 'FRAME_TO_VIDEO' || !request.requiresFirstFrame || !request.requiresLastFrame || !model.reviewedOperations?.includes('FRAME_TO_VIDEO')) return false;
     }
     if (request.externalHumanPortraitAssetIds?.length && getReviewedVideoReferenceContract(model.modelId, model.canonicalSlug)?.humanPortraitPolicy?.mode === 'TRUSTED_PROVIDER_ASSET_REQUIRED') return false;
-    const sourceEdit = isSourceVideoEdit(operation) && model.modelId === 'black-forest-labs/flux-video-edit';
+    const sourceEdit = isSourceVideoEdit(operation) && sourceEditModel(model.modelId);
     // Flags alone cannot certify a motion reference, its decoded source bounds,
     // full input billing, or a supplied-audio output-duration billing bound.
     if (operation === 'PERFORMANCE_TRANSFER' && (!model.supportsPerformanceTransfer || !quotePromptMotionTransfer(model,request,videoCatalogQuoteFingerprint(model))) || operation === 'LIP_SYNC' && (!model.supportsLipSync || !quoteSuppliedAudioAvatar(model, request)) || isSourceVideoEdit(operation) && !sourceEdit) return false;
@@ -393,7 +522,9 @@ export function videoModelSupportsRequest(model: VideoModelCapabilities, request
         // source. Null generation catalog lists are not unsupported controls.
         if (request.resolution || request.requiresFirstFrame || request.requiresLastFrame || request.hasImageReferences || request.hasAudioReference || request.requiresAudio) return false;
     } else if (operation === 'LIP_SYNC') {
-        if (request.resolution && !model.supportedResolutions.includes(request.resolution) || !model.supportedAspectRatios.includes(request.aspectRatio)) return false;
+        // Avatar 6 inherits shape from the measured portrait, checked in its quote.
+        if (request.resolution && !model.supportedResolutions.includes(request.resolution)) return false;
+        if (!request.avatarPerformance && !model.supportedAspectRatios.includes(request.aspectRatio)) return false;
     } else if (sourceEdit) {
         if (!quoteVideoEdit(model, request)) return false;
     } else {
@@ -454,7 +585,7 @@ export function estimateVideoCost(model: VideoModelCapabilities, request: VideoR
     if ((request.operation || request.task) === 'PERFORMANCE_TRANSFER') return quotePromptMotionTransfer(model,request,videoCatalogQuoteFingerprint(model))?.estimatedCostUsd;
     if ((request.operation || request.task) === 'LIP_SYNC') return quoteSuppliedAudioAvatar(model, request)?.costUsd;
     if ((request.operation || request.task) === 'UPSCALE') return quoteVideoUpscale(model, request)?.costUsd;
-    if (model.modelId === 'black-forest-labs/flux-video-edit') return quoteVideoEdit(model, request)?.costUsd;
+    if (sourceEditModel(model.modelId)) return quoteVideoEdit(model, request)?.costUsd;
     if ((request.operation || request.task) === 'EXTEND') {
         return quoteVideoContinuation(model, request)?.costUsd;
     }
@@ -467,6 +598,37 @@ export function estimateVideoCost(model: VideoModelCapabilities, request: VideoR
     if(durationGrid){const resolution=request.resolution??defaultResolution(model,request.aspectRatio);if(!resolution||!durationGrid[resolution]?.includes(request.durationSeconds))return undefined;}
     if (model.supportedSizes?.length && !resolveVideoOutputSize(model, request.aspectRatio, request.resolution)) return undefined;
     const skus = Object.entries(model.pricingSkus || {}).filter(([, value]) => Number.isFinite(value) && value >= 0);
+    // https://openrouter.ai/api/v1/videos/models publishes dedicated SKUs for
+    // these routes. An old estimate or generic per-second rate cannot price them.
+    if (generatedSoundtrack.has(model.modelId)) {
+        if (!request.requiresAudio || request.audioPolicy === 'SILENT') return undefined;
+        const tier = (request.resolution ?? defaultResolution(model, request.aspectRatio))?.toLowerCase();
+        if (model.provider !== 'openrouter' || !getReviewedVideoReferenceContract(model.modelId, model.canonicalSlug) ||
+            !tier || !model.supportedDurations.includes(request.durationSeconds)) return undefined;
+        const prices = model.pricingSkus ?? {};
+        if (Object.values(prices).some(rate => !Number.isFinite(rate) || rate <= 0)) return undefined;
+        if (model.modelId === 'meta/muse-video-2') {
+            if (tier !== '720p' || request.requiresFirstFrame || request.requiresLastFrame ||
+                Object.keys(prices).length !== 2 || !prices.video_input_seconds || !prices.video_output_seconds_720p) return undefined;
+            // Video inputs need separately measured seconds and were rejected above.
+            return request.durationSeconds * prices.video_output_seconds_720p;
+        }
+        if (request.hasAudioReference || request.requiresLastFrame ||
+            Object.keys(prices).length !== 16 || Object.keys(prices).some(sku => !/^cents_per_second_(output|reference)_(high|low)_(720p|1080p|2k|4k)$/.test(sku))) return undefined;
+        // FLUX 3.1 defaults to high quality. Reserve the reference tier even
+        // for first-frame inputs to bound the full submission.
+        const mode = request.hasImageReferences || request.requiresFirstFrame || request.task === 'FRAME_TO_VIDEO' ? 'reference' : 'output';
+        const cents = prices[`cents_per_second_${mode}_high_${tier}`];
+        return cents > 0 ? cents * request.durationSeconds / 100 : undefined;
+    }
+    const seed26 = seedance26.has(model.modelId);
+    const seedHD = model.modelId === 'bytedance/seedance-2.5' && request.resolution?.toLowerCase() === '1080p';
+    if (seed26 || seedHD) {
+        if (model.provider !== 'openrouter' || !getReviewedVideoOutputGrid(model.modelId, model.canonicalSlug) ||
+            !model.supportedSizes?.length || !model.supportedDurations.includes(request.durationSeconds) ||
+            !skus.length || skus.length !== Object.keys(model.pricingSkus ?? {}).length ||
+            skus.some(([key, price]) => price <= 0 || !/^video_tokens(?:_without_audio|(?:_(?:1080p|4k))?(?:_with_video_input)?)$/.test(key))) return undefined;
+    }
     const resolution = request.resolution?.toLowerCase();
     const taskPrefix = request.task === 'FRAME_TO_VIDEO' ? 'image_to_video_' : request.task === 'GENERATE' ? 'text_to_video_' : '';
     const audioMarker = request.requiresAudio ? 'with_audio' : 'without_audio';
@@ -509,11 +671,16 @@ export function estimateVideoCost(model: VideoModelCapabilities, request: VideoR
     } else {
         // Token-priced models publish output sizes; OpenRouter documents video
         // tokens as (width × height × seconds × 24 fps) / 1024.
-        const tokenPrice = find(request.requiresAudio
+        const selectedSize = resolveVideoOutputSize(model, request.aspectRatio, request.resolution);
+        const tier = selectedSize?.resolution.toLowerCase();
+        // Both audio choices share the published per-resolution rate. Never
+        // fall back to a base 720p price when the higher tier is missing.
+        const highTier = model.modelId.startsWith('bytedance/seedance-') && (tier === '1080p' || tier === '4k');
+        const tokenPrice = highTier ? find([`video_tokens_${tier}`]) : find(request.requiresAudio
             ? ['video_tokens', 'video_tokens_with_audio', 'per-video-token']
             : ['video_tokens_without_audio', 'video_tokens', 'per-video-token']);
+        if ((seed26 || highTier) && (!tokenPrice || tokenPrice.value <= 0 || !selectedSize)) return undefined;
         if (tokenPrice && model.supportedSizes?.length) {
-            const selectedSize = resolveVideoOutputSize(model, request.aspectRatio, request.resolution);
             if (!selectedSize) return undefined;
             const videoTokens = (selectedSize.width * selectedSize.height * request.durationSeconds * 24) / 1024;
             videoCost = tokenPrice.value * videoTokens;
@@ -535,21 +702,21 @@ export function estimateVideoCost(model: VideoModelCapabilities, request: VideoR
     return videoCost;
 }
 
+function nominalShortEdge(resolution?: string): number {
+    const label = resolution?.toLowerCase();
+    if (label === '2k') return 1440;
+    if (label === '4k') return 2160;
+    return label && /^\d+p$/.test(label) ? Number.parseInt(label, 10) : 0;
+}
+
 function defaultResolution(model: VideoModelCapabilities, aspectRatio: string): string | undefined {
     if (model.supportedSizes?.length) return resolveVideoOutputSize(model, aspectRatio)?.resolution;
     const requestedRatio = aspectRatio.split(':').map(Number);
     if (requestedRatio.length !== 2 || requestedRatio.some((value) => !Number.isFinite(value) || value <= 0)) return undefined;
-    const sizes = (model.supportedSizes || []).map((label) => {
-        const match = /^(\d+)x(\d+)$/i.exec(label);
-        return match ? { width: Number(match[1]), height: Number(match[2]) } : null;
-    }).filter((size): size is { width: number; height: number } => size !== null)
-        .filter((size) => Math.abs(size.width / size.height - requestedRatio[0] / requestedRatio[1]) < 0.02);
-    const listed = model.supportedResolutions.map((resolution) => ({ resolution, height: Number.parseInt(resolution, 10) }))
-        .filter((item) => Number.isFinite(item.height) && item.height > 0);
-    if (!listed.length) return undefined;
-    const minimumHeight = sizes.length ? Math.min(...sizes.map((size) => size.height)) : undefined;
-    const compatible = minimumHeight === undefined ? listed : listed.filter((item) => item.height <= minimumHeight);
-    return [...(compatible.length ? compatible : listed)].sort((a, b) => a.height - b.height)[0]?.resolution;
+    // A bare parseInt would rank 2K below 720p, unexpectedly charging a
+    // high-resolution rate for a preview on models without an exact size grid.
+    return model.supportedResolutions.filter(label => nominalShortEdge(label) > 0)
+        .sort((a, b) => nominalShortEdge(a) - nominalShortEdge(b))[0];
 }
 
 export class VideoRouteCapError extends Error {
@@ -562,7 +729,8 @@ export class VideoRouteCapError extends Error {
  * resolution or infer dimensions for a source-dependent operation. */
 function routeResolution(model: VideoModelCapabilities, request: VideoRoutingRequest): string | undefined {
     const operation = request.operation || request.task;
-    if (request.resolution || operation === 'UPSCALE' || model.modelId === 'black-forest-labs/flux-video-edit') return request.resolution;
+    if (operation === 'LIP_SYNC' && request.avatarPerformance) return request.resolution ?? request.avatarPerformance.resolution;
+    if (request.resolution || operation === 'UPSCALE' || sourceEditModel(model.modelId)) return request.resolution;
     if (request.qualityTier !== 'ECONOMY' && (operation === 'GENERATE' || operation === 'FRAME_TO_VIDEO')) {
         const targets = request.qualityTier === 'PREMIUM' ? ['1080p', '720p'] : ['720p'];
         const grid = getReviewedVideoOutputGrid(model.modelId, model.canonicalSlug)?.durationsByResolution;
@@ -614,7 +782,7 @@ export function selectVideoRoute(
         const position = order.indexOf(model.modelId);
         const output = certifyNativeVideoOutput(model, candidate);
         const shortEdge = output ? Math.min(output.width, output.height)
-            : /^\d+p$/i.test(candidate.resolution ?? '') ? Number.parseInt(candidate.resolution!, 10) : 0;
+            : nominalShortEdge(candidate.resolution);
         return {
             model, candidate, output, shortEdge,
             rank: position < 0 ? order.length : position,
@@ -640,8 +808,9 @@ export function selectVideoRoute(
         policyVersion: policy?.updatedAt,
         ...(selectedRequest.hasImageReferences || selectedRequest.hasAudioReference ? {referenceContract:getReviewedVideoReferenceContract(selected.modelId,selected.canonicalSlug)} : {}),
         ...(expectedNativeOutput ? {expectedNativeOutput} : {}),
+        ...(requiresLiveGenerationQuote(selected, selectedRequest) ? {generationQuoteFingerprint: videoCatalogQuoteFingerprint(selected)} : {}),
         ...(selectedRequest.operation === 'UPSCALE' ? { upscaleQuote: quoteVideoUpscale(selected, selectedRequest) } : {}),
-        ...(selected.modelId === 'black-forest-labs/flux-video-edit' ? { editQuote: quoteVideoEdit(selected, selectedRequest) } : {}),
+        ...(sourceEditModel(selected.modelId) ? { editQuote: quoteVideoEdit(selected, selectedRequest) } : {}),
         ...((selectedRequest.operation || selectedRequest.task) === 'EXTEND' ? { continuationQuote: quoteVideoContinuation(selected, selectedRequest) } : {}),
         ...((selectedRequest.operation || selectedRequest.task) === 'LIP_SYNC' ? { lipSyncQuote: quoteSuppliedAudioAvatar(selected, selectedRequest) } : {}),
         ...((selectedRequest.operation || selectedRequest.task) === 'PERFORMANCE_TRANSFER' ? { motionQuote: quotePromptMotionTransfer(selected, selectedRequest,videoCatalogQuoteFingerprint(selected)) } : {}),

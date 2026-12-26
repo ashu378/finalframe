@@ -108,7 +108,7 @@ function workspaceActionFixture() {
   const client = {
     query: async ref => {
       if (ref === 'projects.getByExternalId') return { _id: 'project' };
-      if (ref === 'scenes.getShot') return { _id: 'shot', projectId: 'project', productionId: 'production', prompt: 'Continue the scene.', metadata: { previousJobId: 'obsolete', upscaleFactor: 3, creativity: 1 } };
+      if (ref === 'scenes.getShot') return { _id: 'shot', projectId: 'project', productionId: 'production', prompt: 'Continue the scene.', durationSeconds: 7, metadata: { previousJobId: 'obsolete', upscaleFactor: 3, creativity: 1, resolution: '1080p' } };
       if (ref === 'assetStorage.listProjectAssets') return assets.map(asset => ({ _id: asset.id, mimeType: asset.mimeType }));
       if (ref === 'generationJobs.list') return [{ _id: 'source-job', projectId: 'project', productionId: 'production', provider: 'openrouter', modality: 'VIDEO', operation: 'SHOT_GENERATION', providerJobId, model: 'test/reviewed', shotVersionId: 'source-take', assetId: 'video' }];
       if (ref === 'approvals.get') return { currentState: 'APPROVED', resource: { projectId: 'project', productionId: 'production', provider: 'openrouter', model: 'test/reviewed', status: 'COMPLETED', assetId: 'video', versionNumber: 1 } };
@@ -290,7 +290,7 @@ async function main() {
   await check('authoring requires a selected approved history source and validates upscale controls', () => {
     assert.throws(() => controls.validateShotOperationControls({ ...baseControls, operation: 'EXTEND', previousJobId }, assets), /approved completed/);
     assert.deepEqual(controls.validateShotOperationControls({ ...baseControls, operation: 'EXTEND', previousJobId }, assets, [{ providerJobId, model: 'test/reviewed' }]), []);
-    for (const factor of [undefined, NaN, Infinity, 1, 3.1]) assert.throws(() => controls.validateShotOperationControls({ ...baseControls, operation: 'UPSCALE', referenceAssetIds: ['video'], upscaleFactor: factor, upscaleMode: 'PRECISE' }, assets), /factor/);
+    for (const factor of [undefined, NaN, Infinity, .99, 3.1]) assert.throws(() => controls.validateShotOperationControls({ ...baseControls, operation: 'UPSCALE', referenceAssetIds: ['video'], upscaleFactor: factor, upscaleMode: 'PRECISE' }, assets), /factor/);
     assert.deepEqual(controls.validateShotOperationControls({ ...baseControls, operation: 'UPSCALE', referenceAssetIds: ['video'], upscaleFactor: 2, upscaleMode: 'CREATIVE' }, assets), ['video']);
     assert.equal(controls.supportsCatalogUpscaleControls({ upscale_factor: { min: 1.5, max: 3 }, creativity: [0, 1] }, 2, 1), true);
     for (const catalog of [{}, { upscale_factor: { min: 1.5, max: 3 } }, { upscale_factor: { min: 1.5, max: 3 }, creativity: [0] }]) assert.equal(controls.supportsCatalogUpscaleControls(catalog, 2, 1), false);
@@ -301,11 +301,25 @@ async function main() {
     assert.equal(fixture.mutations[0].args.metadata.previousModelId, 'test/reviewed');
     assert.equal(fixture.mutations[0].args.metadata.upscaleFactor, null);
     assert.equal((await fixture.save({ ...baseControls, operation: 'UPSCALE', referenceAssetIds: ['video'], upscaleFactor: 2.5, upscaleMode: 'CREATIVE' })).success, true);
+    assert.equal(fixture.mutations[1].args.metadata.resolution, null);
     assert.equal(fixture.mutations[1].args.metadata.upscaleFactor, 2.5); assert.equal(fixture.mutations[1].args.metadata.creativity, 1);
     assert.equal(fixture.mutations[1].args.metadata.previousJobId, null); assert.equal(fixture.mutations[1].args.metadata.previousModelId, null);
     const forged = workspaceActionFixture();
     assert.equal((await forged.save({ ...baseControls, operation: 'EXTEND', previousJobId: 'gen-vid-123-xxxxxxxxxxxxxxxxxxxx' })).success, false);
     assert.equal(forged.mutations.length, 0);
+  });
+  await check('motion authoring binds the reviewed grid and requires consent before altering a draft duration', async () => {
+    const fixture = workspaceActionFixture();
+    const draft = { ...baseControls, operation: 'PERFORMANCE_TRANSFER', referenceAssetIds: ['video', 'image'] };
+    assert.equal((await fixture.save(draft)).success, false);
+    assert.equal(fixture.mutations.length, 0);
+    assert.equal((await fixture.save({ ...draft, confirmMotionDurationChange: true })).success, true);
+    const { metadata, durationSeconds } = fixture.mutations[0].args;
+    assert.equal(metadata.audioPolicy, 'SILENT');
+    assert.equal(metadata.resolution, '480p');
+    assert.equal(metadata.aspectRatio, '16:9');
+    assert.equal(metadata.confirmMotionDurationChange, undefined);
+    assert.equal(durationSeconds, 5);
   });
   await check('named media authoring saves normalized role intent and denies foreign aliases before writes', async () => {
     const fixture = workspaceActionFixture();

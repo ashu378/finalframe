@@ -8,8 +8,8 @@ import { GENERATION_FINISH_OPTIONS, GENERATION_RESOLUTIONS, type GenerationResol
 import type { QualityTier } from '@/lib/types/database';
 import type { ShotGenerationEstimate } from '@/lib/generation/shot-estimate';
 
-export function GenerateShotButton({ productionId, shotId, disabled, label = 'Generate' }: {
-    productionId: string; shotId: string; disabled?: boolean; label?: string;
+export function GenerateShotButton({ productionId, shotId, disabled, label = 'Generate', showResolution = true }: {
+    productionId: string; shotId: string; disabled?: boolean; label?: string; showResolution?: boolean;
 }) {
     const [loading, setLoading] = useState(false);
     const [error, setError] = useState('');
@@ -43,7 +43,7 @@ export function GenerateShotButton({ productionId, shotId, disabled, label = 'Ge
                 return;
             }
             requestId.current ??= crypto.randomUUID();
-            const result = await previewShotGeneration({ productionId, shotId,qualityTier,...(resolution?{generationResolution:resolution}:{}), requestId: requestId.current });
+            const result = await previewShotGeneration({ productionId, shotId,qualityTier,...(showResolution&&resolution?{generationResolution:resolution}:{}), requestId: requestId.current });
             if (!result.success || !result.quote) {
                 const message = result.error || 'Could not estimate this take.';
                 setError(message);
@@ -63,8 +63,10 @@ export function GenerateShotButton({ productionId, shotId, disabled, label = 'Ge
 
     return <div className="max-w-sm space-y-2">
         <label className="block text-sm">Take finish<select aria-label="Take finish" className="mt-1 min-h-11 w-full rounded-lg border border-border bg-background p-2" disabled={loading||disabled||confirmationPending} value={qualityTier} onChange={event=>changeChoice(()=>setQualityTier(event.target.value as QualityTier))}>{GENERATION_FINISH_OPTIONS.map(option=><option key={option.value} value={option.value}>{option.label}</option>)}</select></label>
+        {showResolution && <>
         <label className="block text-sm">Generation resolution<select aria-label="Take generation resolution" className="mt-1 min-h-11 w-full rounded-lg border border-border bg-background p-2" disabled={loading||disabled||confirmationPending} value={resolution} onChange={event=>changeChoice(()=>setResolution(event.target.value as GenerationResolution|''))}><option value="">Use the approved shot / reviewed route</option>{GENERATION_RESOLUTIONS.map(value=><option key={value} value={value}>{value}</option>)}</select></label>
         <p className="text-xs text-muted-foreground">For new footage and frame animation only. Preview plus 480p is a deliberate lower-cost choice. Final canvas, approved content and saved takes stay unchanged. Unsupported settings stop before purchase.</p>
+        </>}
         <button type="button" onClick={() => run(false)} disabled={loading || disabled || confirmationPending} className="min-w-11 ff-button-quiet min-h-11 border border-border">
             {loading ? <Loader2 className="size-4 animate-spin" /> : <Play className="size-4" />}
             {quote ? 'Refresh estimate' : `${label} · Review cost`}

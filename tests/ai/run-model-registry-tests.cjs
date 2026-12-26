@@ -37,7 +37,7 @@ for (const [task, model] of Object.entries(expected)) {
   assert.ok(config.inputModalities.length && config.outputModalities.length && config.costTier, task);
 }
 assert.ok(active.getFallbackModelsForLogicalCapability('planner').includes('anthropic/claude-fable-5.2'));
-assert.deepEqual(active.getFallbackModelsForLogicalCapability('vision_qc'), ['google/gemini-3.8-flash']);
+assert.deepEqual(active.getFallbackModelsForLogicalCapability('vision_qc'), ['google/gemini-helium', 'google/gemini-3.8-flash']);
 assert.ok(active.getModelForLogicalCapability('vision_qc').inputModalities.includes('video'));
 assert.ok(!active.getModelForLogicalCapability('planner').inputModalities.includes('video'));
 assert.ok(active.getFallbackModelsForLogicalCapability('image').includes('openai/gpt-image-2'));
@@ -53,12 +53,15 @@ const amended = registry({
   OPENROUTER_PLANNER_MODEL: 'test/approved-planner',
   OPENROUTER_PLANNER_FALLBACK_MODELS: 'openrouter/auto-beta,test/allowed-fallback',
   OPENROUTER_VALIDATION_MODEL: 'openrouter/auto',
-  OPENROUTER_VIDEO_FINAL_FALLBACK_MODELS: 'openai/sora-2-pro,google/veo-3.1',
+  OPENROUTER_VIDEO_FINAL_FALLBACK_MODELS: 'openai/sora-2-pro,google/veo-3.1,kwaivgi/kling-v3.0-pro',
+  OPENROUTER_VIDEO_PREVIEW_FALLBACK_MODELS: 'kwaivgi/kling-v3.0-std',
 });
 assert.equal(amended.getModelForLogicalCapability('planner').id, 'test/approved-planner');
 assert.deepEqual(amended.getFallbackModelsForLogicalCapability('planner'), ['test/allowed-fallback']);
 assert.equal(amended.getModelForLogicalCapability('vision_qc').id, expected.vision_qc);
-assert.deepEqual(amended.getFallbackModelsForLogicalCapability('video_final'), ['kwaivgi/kling-v3.0-pro']);
+assert.deepEqual(amended.getFallbackModelsForLogicalCapability('video_final'), ['bytedance/seedance-2.6']);
+assert.deepEqual(amended.getFallbackModelsForLogicalCapability('video_preview'), ['bytedance/seedance-2.6-flash']);
+assert.equal(amended.videoModelEnabled('kwaivgi/kling-v3.0-pro'), false);
 for (const id of ['google/veo-3.1', 'google/veo-3.1-fast', 'google/veo-3.1-lite']) assert.equal(amended.videoModelEnabled(id), false);
 assert.equal(amended.videoModelEnabled('bytedance/seedance-2.5'), true);
 console.log('PASS active model defaults, task modalities, separate preview/final and operation contracts, compatible fallbacks and administrator overrides');

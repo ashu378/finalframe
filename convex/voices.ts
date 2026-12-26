@@ -4,7 +4,7 @@ import type { QueryCtx, MutationCtx } from "./_generated/server";
 import type { Doc, Id } from "./_generated/dataModel";
 import { requireProjectAccess, requireProjectRole } from "./authorization";
 import { ensureResourceState, requireEditable } from "./resourceStates";
-import { PREPARATION_MODELS } from "../src/lib/ai/model-registry";
+import { isStockNarrationModel, STOCK_NARRATION_MODELS } from "../src/lib/ai/model-registry";
 import { sha256Equal } from '../renderer/src/media/sha256';
 
 const voiceKind = v.union(v.literal("CLONED"), v.literal("STOCK"), v.literal("RECORDED"));
@@ -30,7 +30,11 @@ function requireIdempotencyKey(value: string) {
 }
 
 function publicVoice(voice: Doc<"voices">, includePrivateProjectFields: boolean) {
+  const id = (voice.settingsSnapshot as { modelId?: string } | undefined)?.modelId;
+  const stock = voice.kind === 'STOCK' && isStockNarrationModel(id) ? STOCK_NARRATION_MODELS[id] : undefined;
   return {
+    stockModelName: stock?.label,
+    stockUsdPerCharacter: stock?.usdPerCharacter,
     _id: voice._id,
     projectId: voice.projectId,
     productionId: voice.productionId,
@@ -329,7 +333,7 @@ export async function validateVoiceForApproval(ctx: QueryCtx | MutationCtx, proj
   await checkOriginPermission(ctx, voice);
   if (!voice || voice.projectId !== projectId || voice.deletedAt || voice.revokedAt || voice.status !== "READY") throw new Error("Voice must have ready recordings and current consent before approval.");
   if (voice.kind === "STOCK") {
-    if (voice.provider !== "openrouter" || !voice.providerVoiceId || (voice.settingsSnapshot as { modelId?: string } | undefined)?.modelId !== PREPARATION_MODELS.narration.id) throw new Error("Select a verified stock voice for the configured narration model before approval.");
+    if (voice.provider !== "openrouter" || !voice.providerVoiceId || !isStockNarrationModel((voice.settingsSnapshot as { modelId?: string } | undefined)?.modelId)) throw new Error("Select a verified stock voice for the configured narration model before approval.");
     return;
   }
   if (voice.kind === "CLONED") {
@@ -355,7 +359,7 @@ async function resolveMutableVoiceSynthesisInput(ctx: QueryCtx | MutationCtx, ar
   if (!state || (state.state !== "APPROVED" && state.state !== "LOCKED")) throw new Error("VOICE_APPROVAL_REQUIRED");
   if (voice.kind === "STOCK") {
     if (args.primaryVoiceSampleAssetId) throw new Error('Stock voices do not use a reference recording.');
-    if (voice.provider !== "openrouter" || !voice.providerVoiceId || (voice.settingsSnapshot as { modelId?: string } | undefined)?.modelId !== PREPARATION_MODELS.narration.id) throw new Error("VOICE_PROVIDER_REQUIRED");
+    if (voice.provider !== "openrouter" || !voice.providerVoiceId || !isStockNarrationModel((voice.settingsSnapshot as { modelId?: string } | undefined)?.modelId)) throw new Error("VOICE_PROVIDER_REQUIRED");
     return { projectId: project._id, voiceId: voice._id, mode: "STOCK" as const, provider: voice.provider, providerVoiceId: voice.providerVoiceId, references: [], consentId: undefined };
   }
   let consentId: Id<"voiceConsents"> | undefined;
@@ -453,7 +457,7 @@ export async function resolveFrozenVoiceSynthesisInput(ctx: QueryCtx | MutationC
       || consent.expiresAt !== undefined && consent.expiresAt <= Date.now() || revoked) throw new Error('VOICE_CONSENT_REQUIRED');
   }
   if (snapshot.kind === 'STOCK') {
-    if (args.primaryVoiceSampleAssetId || snapshot.provider !== 'openrouter' || !snapshot.providerVoiceId || (snapshot.settingsSnapshot as { modelId?: string })?.modelId !== PREPARATION_MODELS.narration.id) throw new Error('VOICE_PROVIDER_REQUIRED');
+    if (args.primaryVoiceSampleAssetId || snapshot.provider !== 'openrouter' || !snapshot.providerVoiceId || !isStockNarrationModel((snapshot.settingsSnapshot as { modelId?: string })?.modelId)) throw new Error('VOICE_PROVIDER_REQUIRED');
   } else if (!snapshot.sampleProofs.length || snapshot.sampleProofs.length > 3 || args.primaryVoiceSampleAssetId && (snapshot.kind !== 'CLONED' || !snapshot.sampleAssetIds.includes(args.primaryVoiceSampleAssetId))) throw new Error('VOICE_SAMPLE_REQUIRED');
   const references = [];
   for (const proof of snapshot.sampleProofs) {
@@ -585,13 +589,13 @@ export const bindStockSelection = internalMutation({
   handler: async (ctx, args) => {
     const access = await requireProjectRole(ctx, args.projectId, ["OWNER", "EDITOR"]);
     const name = cleanText(args.name, "Voice name", 160); const key = requireIdempotencyKey(args.idempotencyKey);
-    if (!name || args.modelId !== PREPARATION_MODELS.narration.id || !/^[A-Za-z0-9_.:-]{1,200}$/.test(args.providerVoiceId) || !/^[a-f0-9]{64}$/.test(args.selectionKey) || !/^[a-f0-9]{64}$/.test(args.fingerprint) || !Number.isFinite(args.checkedAt) || args.checkedAt > Date.now() + 30_000 || Date.now() - args.checkedAt > 5 * 60_000) throw new Error("A current verified stock voice selection is required.");
+    if (!name || !isStockNarrationModel(args.modelId) || !/^[A-Za-z0-9_.:-]{1,200}$/.test(args.providerVoiceId) || !/^[a-f0-9]{64}$/.test(args.selectionKey) || !/^[a-f0-9]{64}$/.test(args.fingerprint) || !Number.isFinite(args.checkedAt) || args.checkedAt > Date.now() + 30_000 || Date.now() - args.checkedAt > 5 * 60_000) throw new Error("A current verified stock voice selection is required.");
     const existing = args.voiceId ? await ctx.db.get(args.voiceId) : await ctx.db.query("voices").withIndex("by_idempotency", q => q.eq("idempotencyKey", key)).unique();
     if (existing) {
       if (existing.projectId !== args.projectId || existing.deletedAt || existing.kind !== "STOCK") throw new Error("Stock voice does not belong to this project.");
       if (existing.revokedAt || existing.status === "REVOKED") throw new Error("Revoked voices cannot be rebound.");
       if (!args.voiceId) {
-        if (existing.createdByUserId !== access.user._id || existing.name !== name || existing.provider !== "openrouter" || existing.providerVoiceId !== args.providerVoiceId) throw new Error("Idempotency key is already in use for another stock selection.");
+        if (existing.createdByUserId !== access.user._id || existing.name !== name || existing.provider !== "openrouter" || existing.providerVoiceId !== args.providerVoiceId || (existing.settingsSnapshot as { modelId?: string } | undefined)?.modelId !== args.modelId) throw new Error("Idempotency key is already in use for another stock selection.");
         return { voiceId: existing._id, status: existing.status, replayed: true };
       }
       await requireEditable(ctx, args.projectId, "voice", existing._id.toString());

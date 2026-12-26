@@ -76,6 +76,8 @@ async function main() {
   for (const limit_source of ['openrouter_guardrail_budget', 'openrouter_workspace_budget', 'openrouter_key_limit']) {
     assert.equal(adapter.classifyOpenRouterError(403, { error: { metadata: { limit_source } } }).code, 'PROVIDER_PAYMENT_REQUIRED');
   }
+  assert.deepEqual(adapter.classifyOpenRouterError(402), { code: 'PROVIDER_PAYMENT_REQUIRED', retryable: false });
+  assert.match(workerContract.safeGenerationError('PROVIDER_PAYMENT_REQUIRED', false), /other jobs to finish/);
   assert.equal(adapter.classifyOpenRouterError(401).code, 'PROVIDER_AUTHENTICATION');
   assert.equal(adapter.classifyOpenRouterError(403).code, 'PROVIDER_ERROR');
   assert.equal(adapter.classifyOpenRouterError(403, { error: { message: 'private content_policy_violation text' } }).code, 'PROVIDER_ERROR');

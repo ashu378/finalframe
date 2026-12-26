@@ -7,7 +7,7 @@ import { estimateProductionCost } from '@/lib/credits/service';
 import { selectGenerationDuration } from './duration-bridge';
 import { generationFinish, generationResolution, type GenerationResolution } from './finish-options';
 import type { QualityTier } from '@/lib/types/database';
-import { VideoRouteCapError, buildVideoRouteMetadata, normalizeVideoType, videoCatalogFingerprint, videoCatalogQuoteFingerprint, VIDEO_CATALOG_MAX_AGE_MS, VIDEO_OPERATIONS, isSourceVideoEdit, type VideoOperation, type VideoModelCapabilities, type VideoTask, type UpscaleSourceCertificate, type VideoEditSourceCertificate, type MotionSourceCertificate, type LipSyncAudioCertificate, type LipSyncPortraitCertificate } from '@/lib/ai/video-routing';
+import { avatarPortraitMatchesRatio, VideoRouteCapError, buildVideoRouteMetadata, normalizeVideoType, videoCatalogFingerprint, videoCatalogQuoteFingerprint, VIDEO_CATALOG_MAX_AGE_MS, VIDEO_OPERATIONS, isSourceVideoEdit, type VideoOperation, type VideoModelCapabilities, type VideoTask, type UpscaleSourceCertificate, type VideoEditSourceCertificate, type MotionSourceCertificate, type LipSyncAudioCertificate, type LipSyncPortraitCertificate } from '@/lib/ai/video-routing';
 import { discoverOpenRouterVideoModels } from '@/lib/ai/model-discovery';
 import { isFeatureEnabled } from '@/lib/config/feature-flags';
 import { supportsCatalogUpscaleControls, validateVideoOperationRequirements, videoTaskForOperation, type ShotOperationControls } from '@/lib/production/workspace-controls';
@@ -70,7 +70,7 @@ export async function previewShotGeneration(input: { productionId: string; shotI
         const shotMetadata = object(shot.metadata);
         const operation: VideoOperation = (VIDEO_OPERATIONS as readonly unknown[]).includes(shotMetadata.operation) ? shotMetadata.operation as VideoOperation : generationTask(shotMetadata.videoTask);
         const requestedTask = videoTaskForOperation(operation);
-        const operationControls = { operation, audioPolicy: (typeof shotMetadata.audioPolicy === 'string' ? shotMetadata.audioPolicy : 'SILENT') as ShotOperationControls['audioPolicy'], upscaleFactor: operation === 'UPSCALE' && typeof shotMetadata.upscaleFactor === 'number' ? shotMetadata.upscaleFactor : undefined, creativity: operation === 'UPSCALE' && typeof shotMetadata.creativity === 'number' ? shotMetadata.creativity : undefined, previousJobId: typeof shotMetadata.previousJobId === 'string' ? shotMetadata.previousJobId : undefined, previousModelId: typeof shotMetadata.previousModelId === 'string' ? shotMetadata.previousModelId : undefined, requiresSourceAudioPreservation: shotMetadata.audioPolicy === 'KEEP_SOURCE' || shotMetadata.requiresSourceAudioPreservation === true, requiresMask: shotMetadata.requiresMask === true };
+        const operationControls = { operation, ...(operation === 'LIP_SYNC' && shotMetadata.avatarPerformance ? { avatarPerformance: shotMetadata.avatarPerformance as ShotOperationControls['avatarPerformance'] } : {}), audioPolicy: (typeof shotMetadata.audioPolicy === 'string' ? shotMetadata.audioPolicy : shotMetadata.generateAudio === true ? 'GENERATE' : 'SILENT') as ShotOperationControls['audioPolicy'], upscaleFactor: operation === 'UPSCALE' && typeof shotMetadata.upscaleFactor === 'number' ? shotMetadata.upscaleFactor : undefined, creativity: operation === 'UPSCALE' && typeof shotMetadata.creativity === 'number' ? shotMetadata.creativity : undefined, previousJobId: typeof shotMetadata.previousJobId === 'string' ? shotMetadata.previousJobId : undefined, previousModelId: typeof shotMetadata.previousModelId === 'string' ? shotMetadata.previousModelId : undefined, requiresSourceAudioPreservation: shotMetadata.audioPolicy === 'KEEP_SOURCE' || shotMetadata.requiresSourceAudioPreservation === true, requiresMask: shotMetadata.requiresMask === true };
         const videoType = normalizeVideoType(production.projectType || shotContext.project?.projectType || production.preset || production.workflow);
         const outputPreset = String(production.outputPreset || 'LANDSCAPE');
         const typeRoutingEnabled = isFeatureEnabled('videoTypeRouting');
@@ -81,7 +81,8 @@ export async function previewShotGeneration(input: { productionId: string; shotI
         const lastFrameAssetId = typeof shotMetadata.lastFrameAssetId === 'string' ? shotMetadata.lastFrameAssetId : undefined;
         const requiresFirstFrame = shotMetadata.requiresFirstFrame === true || requestedTask === 'FRAME_TO_VIDEO' || Boolean(firstFrameAssetId);
         const requiresLastFrame = shotMetadata.requiresLastFrame === true || Boolean(lastFrameAssetId);
-        const requiresAudio = shotMetadata.generateAudio === true || shotMetadata.audioPolicy === 'GENERATE';
+        if (operationControls.audioPolicy === 'SILENT' && shotMetadata.generateAudio === true) return { success: false, error: 'This shot asks for both silent footage and generated audio. Save a single audio policy before reviewing the cost.' };
+        const requiresAudio = operationControls.audioPolicy === 'GENERATE';
         const references = shotContext.referenceAssets || [];
         const frameAssetIds = new Set([firstFrameAssetId, lastFrameAssetId].filter((value): value is string => Boolean(value)));
         const hasImageReferences = references.some((asset) => String(asset.mimeType).startsWith('image/') && !frameAssetIds.has(asset.assetId));
@@ -109,17 +110,26 @@ export async function previewShotGeneration(input: { productionId: string; shotI
         if (operation === 'LIP_SYNC') {
             lipSyncSource = await convex.action(api.audioCertificates.prepareSource, { productionId: input.productionId as any, shotId: input.shotId as any });
             lipSyncPortrait = await convex.action((api as any).imageCertificates.prepareSource, { productionId: input.productionId as any, shotId: input.shotId as any });
+            if (operationControls.avatarPerformance && !avatarPortraitMatchesRatio(lipSyncPortrait!, aspectRatio)) return { success: false as const, error: `Avatar 6 takes its framing from the portrait. Choose a ${aspectRatio} portrait for this shot.` };
             durationSeconds = lipSyncSource!.durationSeconds;
+        }
+        if ((operation === 'UPSCALE' || isSourceVideoEdit(operation)) && (references.length !== 1 || !hasVideoReference || requiresFirstFrame || requiresLastFrame)) {
+            return { success: false, error: 'Select one source video and remove other references and frame selections before estimating this operation.' };
         }
         if (operation === 'UPSCALE') {
             if (requestedResolution) return { success: false, error: 'Upscale output dimensions come from the source and factor. Remove the resolution constraint first.' };
             upscaleSource = await convex.action(api.videoRouting.prepareUpscaleSource, { productionId: input.productionId as any, shotId: input.shotId as any });
+            if (typeof upscaleSource!.hasAudio === 'boolean') {
+                if (upscaleSource!.hasAudio && operationControls.audioPolicy !== 'KEEP_SOURCE') return { success: false, error: 'Upscaling preserves original audio. Choose Keep original source audio.' };
+                operationControls.requiresSourceAudioPreservation = upscaleSource!.hasAudio;
+            }
             durationSeconds = upscaleSource!.durationSeconds;
             aspectRatio = `${upscaleSource!.width}:${upscaleSource!.height}`;
         }
         if (isSourceVideoEdit(operation)) {
             if (requestedResolution) return { success: false, error: 'Video edit dimensions come from the source. Remove the resolution constraint first.' };
             editSource = await convex.action(api.videoRouting.prepareEditSource, { productionId: input.productionId as any, shotId: input.shotId as any });
+            operationControls.requiresSourceAudioPreservation = editSource!.hasAudio;
             durationSeconds = editSource!.durationSeconds;
             aspectRatio = `${editSource!.width}:${editSource!.height}`;
         }

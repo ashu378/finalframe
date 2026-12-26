@@ -1,38 +1,45 @@
 import { sha256Equal } from '../../../renderer/src/media/sha256';
-import { REVIEWED_OPERATION_CONTRACTS } from './model-registry';
+import { SEED_AUDIO_10, SEED_AUDIO_15, seedAudioContracts } from './model-registry';
 
 const row = (value: unknown): Record<string, any> => value && typeof value === 'object' && !Array.isArray(value) ? value as Record<string, any> : {};
 const stable = (value: unknown): string => JSON.stringify(value, (_key, item) => item && typeof item === 'object' && !Array.isArray(item) ? Object.fromEntries(Object.keys(item).sort().map(key => [key, item[key]])) : item);
-export const SFX_LIMITS = { maxBytes: 8 * 1024 * 1024, maxOriginalSeconds: 120, maxPromptCharacters: 3000, timeoutMs: 180000, maxCatalogBytes: 1024 * 1024, maxQcRetries: 24 } as const;
+export const SFX_LIMITS = { maxBytes: 8 * 1024 * 1024, maxPromptCharacters: 3000, timeoutMs: 180000, maxCatalogBytes: 1024 * 1024, maxQcRetries: 24 } as const;
 export function sfxError(code: string) { return Object.assign(new Error(code), { code }); }
 export function validateSfxPrompt(value: unknown): string {
     if (typeof value !== 'string' || !value.trim() || value.length > SFX_LIMITS.maxPromptCharacters || /@Audio\d+/i.test(value)) throw sfxError('SFX_REQUEST_INVALID');
     return value.trim();
 }
 export function buildSoundEffectRequest(input: unknown) {
-    const request = row(input), contract = REVIEWED_OPERATION_CONTRACTS.sfx;
+    const request = row(input), contract = seedAudioContracts(request.model).sfx;
     if (Object.keys(request).some(key => !['model', 'prompt'].includes(key)) || request.model !== contract.modelId) throw sfxError('SFX_REQUEST_INVALID');
     return { model: contract.modelId, input: validateSfxPrompt(request.prompt), response_format: 'mp3' as const };
 }
 export interface SfxQuoteCertificate {
     version: string; model: string; canonicalSlug: string; providerTag: string; endpointName: string;
-    endpointFingerprint: string; sku: 'original_duration_seconds'; maximumOriginalSeconds: 120;
+    endpointFingerprint: string; sku: 'original_duration_seconds'; maximumOriginalSeconds: 120 | 360;
     rateUsdPerSecond: number; baseProviderCeilingUsd: number; reservedProviderUsd: number; format: 'mp3'; checkedAt: number;
 }
 /** The policy calculation matches videoBudgetReservationUsd; canonical create
  * and fence independently require that shared reservation helper's result. */
 function reservation(base: number) { return Math.ceil((base * 1.05 + .01) * 1_000_000) / 1_000_000; }
 export function certifySfxQuote(models: unknown, endpoints: unknown, checkedAt = Date.now()): SfxQuoteCertificate {
-    const contract = REVIEWED_OPERATION_CONTRACTS.sfx;
     const list = row(models).data, detail = row(row(endpoints).data);
+    const contract = seedAudioContracts(detail.id).sfx;
     const model = row(Array.isArray(list) ? list.find((entry: any) => entry.id === contract.modelId) : undefined);
     const values = Array.isArray(detail.endpoints) ? detail.endpoints : [], endpoint = row(values[0]);
     const architecture = row(model.architecture), pricing = row(model.pricing), cost = row(endpoint.pricing);
     const numeric = (value: unknown, expected: number) => (typeof value === 'string' && value.trim() !== '' || typeof value === 'number') && Number(value) === expected;
-    if (model.id !== contract.modelId || model.canonical_slug !== contract.canonicalSlug || stable(architecture.input_modalities) !== stable(['text']) || stable(architecture.output_modalities) !== stable(['speech']) || model.supported_voices !== null || stable(model.supported_parameters) !== '[]' || stable(model.endpoints) !== stable(['/api/v1/audio/speech']) || detail.id !== contract.modelId || values.length !== 1 || endpoint.name !== contract.endpointName || endpoint.tag !== contract.providerTag || endpoint.provider_name !== 'Seed' || endpoint.model_id !== contract.modelId || endpoint.status !== 0 || endpoint.supports_voice_cloning !== true || endpoint.supports_multiple_audio_references !== true || endpoint.supports_image_reference !== true || endpoint.supports_diarization !== false || stable(endpoint.supported_parameters) !== '[]' || stable(Object.keys(pricing).sort()) !== stable(['completion', 'prompt']) || !numeric(pricing.prompt, 0) || !numeric(pricing.completion, contract.rateUsdPerSecond) || stable(Object.keys(cost).sort()) !== stable(['completion', 'discount', 'prompt']) || !numeric(cost.prompt, 0) || !numeric(cost.completion, contract.rateUsdPerSecond) || !numeric(cost.discount, 0) || !Number.isFinite(checkedAt)) throw sfxError('SFX_CATALOG_CHANGED');
+    // 1.5 advertises optional video input and preset voices. Only the text-only
+    // request builder above is eligible for this original-audio price.
+    const is15 = contract.modelId === SEED_AUDIO_15;
+    const inputs = is15 ? ['text', 'image', 'audio', 'video'] : ['text'];
+    const voicesValid = is15
+        ? Array.isArray(model.supported_voices) && model.supported_voices.length > 0 && model.supported_voices.length <= 500 && model.supported_voices.every((id: unknown) => typeof id === 'string' && id.length <= 200)
+        : model.supported_voices === null;
+    if (model.id !== contract.modelId || model.canonical_slug !== contract.canonicalSlug || stable(architecture.input_modalities) !== stable(inputs) || stable(architecture.output_modalities) !== stable(['speech']) || !voicesValid || stable(model.supported_parameters) !== '[]' || stable(model.endpoints) !== stable(['/api/v1/audio/speech']) || detail.id !== contract.modelId || values.length !== 1 || endpoint.name !== contract.endpointName || endpoint.tag !== contract.providerTag || endpoint.provider_name !== 'Seed' || endpoint.model_id !== contract.modelId || endpoint.status !== 0 || endpoint.supports_voice_cloning !== true || endpoint.supports_multiple_audio_references !== true || endpoint.supports_image_reference !== true || endpoint.supports_diarization !== false || stable(endpoint.supported_parameters) !== '[]' || stable(Object.keys(pricing).sort()) !== stable(['completion', 'prompt']) || !numeric(pricing.prompt, 0) || !numeric(pricing.completion, contract.rateUsdPerSecond) || stable(Object.keys(cost).sort()) !== stable(['completion', 'discount', 'prompt']) || !numeric(cost.prompt, 0) || !numeric(cost.completion, contract.rateUsdPerSecond) || !numeric(cost.discount, 0) || !Number.isFinite(checkedAt)) throw sfxError('SFX_CATALOG_CHANGED');
     const facts = { model: { id: model.id, canonical_slug: model.canonical_slug, architecture: { input_modalities: architecture.input_modalities, output_modalities: architecture.output_modalities }, supported_voices: model.supported_voices, supported_parameters: model.supported_parameters, endpoints: model.endpoints, pricing }, endpoints: { id: detail.id, endpoints: [{ name: endpoint.name, tag: endpoint.tag, provider_name: endpoint.provider_name, model_id: endpoint.model_id, status: endpoint.status, supports_voice_cloning: endpoint.supports_voice_cloning, supports_multiple_audio_references: endpoint.supports_multiple_audio_references, supports_image_reference: endpoint.supports_image_reference, supports_diarization: endpoint.supports_diarization, supported_parameters: endpoint.supported_parameters, pricing: cost }] } };
     const base = contract.maxOriginalOutputSeconds * contract.rateUsdPerSecond;
-    return { version: contract.version, model: contract.modelId, canonicalSlug: contract.canonicalSlug, providerTag: contract.providerTag, endpointName: contract.endpointName, endpointFingerprint: stable(facts), sku: 'original_duration_seconds', maximumOriginalSeconds: 120, rateUsdPerSecond: contract.rateUsdPerSecond, baseProviderCeilingUsd: base, reservedProviderUsd: reservation(base), format: 'mp3', checkedAt };
+    return { version: contract.version, model: contract.modelId, canonicalSlug: contract.canonicalSlug, providerTag: contract.providerTag, endpointName: contract.endpointName, endpointFingerprint: stable(facts), sku: 'original_duration_seconds', maximumOriginalSeconds: contract.maxOriginalOutputSeconds, rateUsdPerSecond: contract.rateUsdPerSecond, baseProviderCeilingUsd: base, reservedProviderUsd: reservation(base), format: 'mp3', checkedAt };
 }
 export function assertSfxQuote(value: unknown): SfxQuoteCertificate {
     const quote = row(value);
@@ -61,16 +68,20 @@ async function boundedJson(response: Response) {
     const bytes = new Uint8Array(size); let at = 0; for (const part of chunks) { bytes.set(part, at); at += part.length; }
     try { return JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(bytes)); } catch { throw sfxError('SFX_CATALOG_INVALID'); }
 }
-export async function quoteSfx(fetcher: typeof fetch = fetch) {
-    const model = REVIEWED_OPERATION_CONTRACTS.sfx.modelId;
+export async function quoteSfx(fetcher: typeof fetch = fetch, model: string = SEED_AUDIO_10) {
+    seedAudioContracts(model);
     const responses = await Promise.all([fetcher('https://openrouter.ai/api/v1/models?output_modalities=speech', { redirect: 'error', signal: AbortSignal.timeout(15000) }), fetcher(`https://openrouter.ai/api/v1/models/${model}/endpoints`, { redirect: 'error', signal: AbortSignal.timeout(15000) })]);
-    const values = await Promise.all(responses.map(boundedJson)); return certifySfxQuote(values[0], values[1]);
+    const values = await Promise.all(responses.map(boundedJson));
+    const quote = certifySfxQuote(values[0], values[1]);
+    if (quote.model !== model) throw sfxError('SFX_CATALOG_CHANGED');
+    return quote;
 }
-export function assertSfxOutputProbe(value: unknown, savedValue: unknown) {
+export function assertSfxOutputProbe(value: unknown, savedValue: unknown, model: string = SEED_AUDIO_10) {
+    const limit = seedAudioContracts(model).sfx.maxOriginalOutputSeconds;
     const proof = row(value), saved = row(savedValue);
     const fields=['durationSeconds','hasAudio','hasVideo','audioCodec','audioFormat','sampleRate','channels','byteSize','checksum','durationMeasurement','decodedSampleCount','decodedSampleRate'];
     if(Object.keys(proof).some(key=>!fields.includes(key)))throw sfxError('SFX_OUTPUT_INVALID');
-    if (proof.hasAudio !== true || proof.hasVideo !== false || proof.audioCodec !== 'mp3' || proof.audioFormat !== 'mp3' || ![1, 2].includes(proof.channels) || !Number.isSafeInteger(proof.sampleRate) || proof.sampleRate < 8000 || proof.sampleRate > 48000 || proof.durationMeasurement !== 'DECODED_PCM_SAMPLES_V1' || proof.decodedSampleRate !== 16000 || !Number.isSafeInteger(proof.decodedSampleCount) || proof.decodedSampleCount <= 0 || proof.decodedSampleCount > SFX_LIMITS.maxOriginalSeconds * 16000 || proof.durationSeconds !== proof.decodedSampleCount / 16000 || !Number.isSafeInteger(saved.byteSize) || saved.byteSize <= 0 || saved.byteSize > SFX_LIMITS.maxBytes || proof.byteSize !== saved.byteSize || !sha256Equal(proof.checksum, saved.checksum)) throw sfxError('SFX_OUTPUT_INVALID');
+    if (proof.hasAudio !== true || proof.hasVideo !== false || proof.audioCodec !== 'mp3' || proof.audioFormat !== 'mp3' || ![1, 2].includes(proof.channels) || !Number.isSafeInteger(proof.sampleRate) || proof.sampleRate < 8000 || proof.sampleRate > 48000 || proof.durationMeasurement !== 'DECODED_PCM_SAMPLES_V1' || proof.decodedSampleRate !== 16000 || !Number.isSafeInteger(proof.decodedSampleCount) || proof.decodedSampleCount <= 0 || proof.decodedSampleCount > limit * 16000 || proof.durationSeconds !== proof.decodedSampleCount / 16000 || !Number.isSafeInteger(saved.byteSize) || saved.byteSize <= 0 || saved.byteSize > SFX_LIMITS.maxBytes || proof.byteSize !== saved.byteSize || !sha256Equal(proof.checksum, saved.checksum)) throw sfxError('SFX_OUTPUT_INVALID');
     return proof.durationSeconds as number;
 }
 export function retryableSfxQc(code: string) { return ['SFX_QC_UNAVAILABLE', 'SFX_QC_LEASE_EXPIRED'].includes(code); }

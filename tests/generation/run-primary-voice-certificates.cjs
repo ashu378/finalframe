@@ -47,6 +47,40 @@ async function main(){process.env.FINALFRAME_PREPARATION_ENABLED='true';
   await worker.runPreparation(ctx,{job,request:job.request},{jobId:made._id,leaseId:'lease'},async live=>{fences++;await state.fence(made._id,{livePreparationQuote:live});});
   assert.equal(calls,1);assert.equal(fences,1);assert.deepEqual(captured.inputReferences,[{url:'https://fixture.convex.cloud/api/storage/storage'}]);assert.equal(captured.voice,undefined);
  });
+ await check('Seed Audio 1.5 uses the higher cap and still rechecks consent before dispatch',async()=>{
+  const {seed15,catalog}=require('../voice/run-upgraded-audio.cjs');
+  const seed=seed15();
+  const q=await h.preparation.quotePreparation({kind:'NARRATION',clone:true,seedModel:seed.id,text:'Original synthetic narrator.'},catalog(seed));
+  for (const expired of [false,true]) {
+   const state=fixture();await state.measure();
+   const made=await state.prepare({model:q.model,quote:q,estimatedProviderCostUsd:q.estimatedProviderCostUsd});
+   assert.equal(state.rows.get(made._id).estimatedProviderCostUsd,.9);
+   if (expired) {
+    state.rows.get('consent').expiresAt=Date.now()-1;
+    await assert.rejects(state.fence(made._id,{livePreparationQuote:q}));
+    assert.equal(state.rows.get(made._id).submissionStartedAt,undefined);
+   } else assert.equal((await state.fence(made._id,{livePreparationQuote:q})).allowed,true);
+  }
+ });
+ await check('Eleven v4 and Voxtral 3.1 preserve approved stock model through reservation and dispatch',async()=>{
+  const {preset,catalog}=require('../voice/run-upgraded-audio.cjs');
+  for (const engine of ['ELEVEN','VOXTRAL']) {
+   const state=fixture(), fixtureVoice=preset(engine);
+   Object.assign(state.rows.get('voice'),fixtureVoice.voiceConfigSnapshot,{sampleAssetIds:[],currentConsentId:undefined});
+   const {voiceVersionId,voiceConfigSnapshot,voiceConfigHash}=await state.resolve({primaryVoiceSampleAssetId:undefined});
+   const text='Welcome to Lagos.';
+   const q=await h.preparation.quotePreparation({kind:'NARRATION',text,voiceConfigSnapshot},catalog(fixtureVoice));
+   const submit=patch=>state.jobs.createPreparation.handler(state.ctx,{productionId:'production',kind:'NARRATION',text,targetVoiceId:'voice',clone:false,
+    model:q.model,capability:'TEXT_TO_SPEECH',estimatedProviderCostUsd:q.estimatedProviderCostUsd,quote:q,idempotencyKey:'stock-fixture',
+    voiceVersionId,voiceConfigSnapshot,voiceConfigHash,...patch});
+   await assert.rejects(submit({model:contract.modelId}));
+   await assert.rejects(submit({estimatedProviderCostUsd:.000001}));
+   const made=await submit({});
+   assert.equal(state.rows.get(made._id).model,fixtureVoice.id);
+   await assert.rejects(state.fence(made._id,{livePreparationQuote:{...q,checkedAt:0}}));
+   assert.equal((await state.fence(made._id,{livePreparationQuote:q})).allowed,true);
+  }
+ });
  console.log(`Primary voice certificates: PASS (${checks}); actual resolvers/create/fence/worker, in-memory storage and mocked provider only. No paid or database calls.`);
 }
 main().catch(error=>{console.error(error);process.exitCode=1;}).finally(()=>{if(old===undefined)delete process.env.FINALFRAME_PREPARATION_ENABLED;else process.env.FINALFRAME_PREPARATION_ENABLED=old;h.cleanup();});

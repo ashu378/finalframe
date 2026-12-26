@@ -57,10 +57,11 @@ export const run = internalAction({
           if (!frame) throw new Error('A required frame is missing from this project.');
           frameImages.push({ url: frame.url, frameType: index === 0 ? 'first_frame' : 'last_frame' });
         }
+        const inheritPortraitFraming = object(request.lipSyncQuote).version === 'AVATAR_6_PORTRAIT_SECONDS_V1';
         const videoRequest = {
           model: job.model,
           prompt: String(request.prompt),
-          ...(request.operation === 'LIP_SYNC' ? { aspectRatio: String(request.ratio || '16:9'), resolution: typeof constraints.resolution === 'string' ? constraints.resolution : undefined } : request.operation === 'UPSCALE' || isSourceVideoEdit(request.operation) ? {} : { duration: Number(request.duration), aspectRatio: String(request.ratio || '16:9'), resolution: typeof constraints.resolution === 'string' ? constraints.resolution : undefined }),
+          ...(request.operation === 'LIP_SYNC' ? { ...(inheritPortraitFraming ? {} : { aspectRatio: String(request.ratio || '16:9') }), resolution: typeof constraints.resolution === 'string' ? constraints.resolution : undefined } : request.operation === 'UPSCALE' || isSourceVideoEdit(request.operation) ? {} : { duration: Number(request.duration), aspectRatio: String(request.ratio || '16:9'), resolution: typeof constraints.resolution === 'string' ? constraints.resolution : undefined }),
           ...(request.operation === 'LIP_SYNC' ? {} : { generateAudio: constraints.requiresAudio === true }),
           ...(request.operation === 'LIP_SYNC' || request.operation === 'UPSCALE' || isSourceVideoEdit(request.operation) ? {} : { frameImages }),
           inputReferences: references.filter((asset) => !frameIds.includes(asset.assetId)).map((asset) => ({ url: asset.url, kind: asset.kind })),
@@ -69,16 +70,17 @@ export const run = internalAction({
           ...(typeof request.previousJobId === 'string' ? { previousJobId: request.previousJobId } : {}),
         };
         let liveCatalog: { liveCatalogFingerprint: string; liveCatalogCheckedAt: number; liveEndpointFingerprint?: string } | undefined;
-        if (motionRepair || request.operation === 'LIP_SYNC' || request.operation === 'UPSCALE' || isSourceVideoEdit(request.operation) || request.operation === 'EXTEND' || request.operation === 'PERFORMANCE_TRANSFER') {
+        const liveGeneration = typeof request.generationQuoteFingerprint === 'string';
+        if (liveGeneration || motionRepair || request.operation === 'LIP_SYNC' || request.operation === 'UPSCALE' || isSourceVideoEdit(request.operation) || request.operation === 'EXTEND' || request.operation === 'PERFORMANCE_TRANSFER') {
           const current = (await discoverOpenRouterVideoModels({ force: true, staleIfError: false, fetch: (url, init) => fetch(url, { ...init, redirect: 'error', signal: AbortSignal.timeout(15_000) }) })).find(model => model.id === job.model);
-          if (!current) throw Object.assign(new Error('The upscale model is no longer available.'), { code: 'ROUTE_CHANGED' });
-          const fingerprint = request.operation === 'PERFORMANCE_TRANSFER' || motionRepair ? videoCatalogQuoteFingerprint : videoCatalogFingerprint;
+          if (!current) throw Object.assign(new Error('The selected video model is no longer available.'), { code: 'ROUTE_CHANGED' });
+          const fingerprint = liveGeneration || request.operation === 'PERFORMANCE_TRANSFER' || motionRepair ? videoCatalogQuoteFingerprint : videoCatalogFingerprint;
           liveCatalog = { liveCatalogFingerprint: fingerprint({ provider: 'openrouter', modelId: current.id, ...current, supportedParameters: current.allowedPassthroughParameters }), liveCatalogCheckedAt: Date.now() };
         }
         if (request.operation === 'LIP_SYNC') {
           const response = await fetch(`https://openrouter.ai/api/v1/models/${job.model}/endpoints`, { redirect: 'error', signal: AbortSignal.timeout(15_000) });
           if (!response.ok || !liveCatalog) throw new Error('Avatar endpoint certification unavailable.');
-          liveCatalog.liveEndpointFingerprint = certifyAvatarEndpointCatalog(await response.json());
+          liveCatalog.liveEndpointFingerprint = certifyAvatarEndpointCatalog(await response.json(), job.model);
           liveCatalog.liveCatalogCheckedAt = Date.now();
         }
         buildVideoGenerationRequest(videoRequest, { allowDiscoveredModel: true });

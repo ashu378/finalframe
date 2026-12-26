@@ -1,18 +1,11 @@
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
-const os = require('node:os');
-const ts = require('typescript');
-
 const root = path.resolve(__dirname, '../..');
-const temp = fs.mkdtempSync(path.join(os.tmpdir(), 'ff-worker-policy-'));
-const source = fs.readFileSync(path.join(root, 'convex/generationWorkerContracts.ts'), 'utf8');
-const file = path.join(temp, 'policy.cjs');
-fs.writeFileSync(file, ts.transpileModule(source, { compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.CommonJS } }).outputText);
-const policy = require(file);
+const policy = require('../recipes/backend-fixture.cjs').load('convex/generationWorkerContracts.ts');
 let checked = 0;
 function check(name, fn) { fn(); checked += 1; console.log(`PASS ${name}`); }
-try {
+function main() {
   check('video budget holds cover small charges above a catalog-only quote', () => {
     // Observed live Seedance receipt: $0.3024945 on a $0.3024 video quote.
     assert(policy.videoBudgetReservationUsd(0.3024) >= 0.3024945);
@@ -104,4 +97,5 @@ try {
     assert.match(actions, /api\.generationJobs\.createReviewedTake/);
   });
   console.log(`Worker policy/contract checks: PASS (${checked}); no database process or provider request started.`);
-} finally { fs.rmSync(temp, { recursive: true, force: true }); }
+}
+main();

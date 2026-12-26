@@ -2,15 +2,17 @@ import { action,query } from './_generated/server';
 import { internal } from './_generated/api';
 import { v } from 'convex/values';
 import type { FunctionReference } from 'convex/server';
+import { PREPARATION_CHOICES, seedAudioModel } from '../src/lib/ai/model-registry';
 import { quotePreparation, type PreparationKind } from '../src/lib/ai/preparation';
 import { characterReferenceRequestHash, assertCharacterReferenceConsent } from '../src/lib/ai/character-reference-estimate';
 import {assertSfxConsent,sfxRequestHash,validateSfxPrompt} from '../src/lib/ai/sfx';
+const seedAudioVersion = v.optional(v.union(v.literal('1.0'), v.literal('1.5')));
 const imageConsentValidator=v.object({requestHash:v.string(),model:v.string(),maximumProviderCostUsd:v.number(),expiresAt:v.number()});
 const sfxConsentValidator=v.object({requestHash:v.string(),quoteFingerprint:v.string(),maximumProviderHoldUsd:v.number()});
 const jobs: Record<string, FunctionReference<any, 'internal', any, any>> = (internal as unknown as { generationJobs: Record<string, FunctionReference<any, 'internal', any, any>> }).generationJobs;
 
 export const create = action({
-  args: { productionId: v.id('productions'), kind: v.union(v.literal('CHARACTER_REFERENCE'), v.literal('NARRATION'), v.literal('VOICE_PREVIEW'), v.literal('TRANSCRIPT'),v.literal('MUSIC'),v.literal('SFX')), text: v.optional(v.string()), voiceId: v.optional(v.id('voices')),voiceVersionId:v.optional(v.id('voiceVersions')), primaryVoiceSampleAssetId: v.optional(v.id('assets')), sourceAssetId: v.optional(v.id('assets')), idempotencyKey: v.string(), sfxEstimateConsent:v.optional(sfxConsentValidator), imageEstimateConsent:v.optional(imageConsentValidator) },
+  args: { choice: v.optional(v.union(v.literal('CLIP'),v.literal('SCORE'),v.literal('ORIGINAL'),v.literal('SCRIBE'),v.literal('VOXTRAL_SMALL'))), seedAudioVersion, productionId: v.id('productions'), kind: v.union(v.literal('CHARACTER_REFERENCE'), v.literal('NARRATION'), v.literal('VOICE_PREVIEW'), v.literal('TRANSCRIPT'),v.literal('MUSIC'),v.literal('SFX')), text: v.optional(v.string()), voiceId: v.optional(v.id('voices')),voiceVersionId:v.optional(v.id('voiceVersions')), primaryVoiceSampleAssetId: v.optional(v.id('assets')), sourceAssetId: v.optional(v.id('assets')), idempotencyKey: v.string(), sfxEstimateConsent:v.optional(sfxConsentValidator), imageEstimateConsent:v.optional(imageConsentValidator) },
   returns: v.any(),
   handler: async (ctx, args): Promise<any> => {
     if(args.kind==='SFX'&&process.env.FINALFRAME_SFX_PREPARATION_ENABLED!=='true')throw new Error('Sound effect generation is not enabled.');
@@ -24,6 +26,7 @@ export const create = action({
     const text = (args.text || '').trim();
     if (text.length > 4000 || (args.kind !== 'TRANSCRIPT' && !text)) throw new Error('Use between one and 4000 characters.');
     const clone = context.voice?.mode === 'REFERENCE_CLONE';
+    if (args.seedAudioVersion && !clone && args.kind !== 'SFX') throw new Error('Seed Audio is only used for sound effects or a consented voice recording.');
     if (context.voice?.mode === 'RECORDED') throw new Error('Use the original recording directly; recorded voices do not enable cloning.');
     if (clone) {
       if (!args.voiceId || !args.primaryVoiceSampleAssetId) throw new Error('Choose an explicit primary recording for narration.');
@@ -44,7 +47,7 @@ export const create = action({
       durationSeconds=measured.durationSeconds;durationMeasurement=measured.durationMeasurement;
     }
     if(args.kind==='SFX')validateSfxPrompt(args.text);
-    const quote = await quotePreparation({ kind: args.kind as PreparationKind, text, clone, durationSeconds,durationMeasurement });
+    const quote = await quotePreparation({ kind: args.kind as PreparationKind, selectedModel: args.choice && PREPARATION_CHOICES[args.choice], text, clone, voiceConfigSnapshot: context.voice?.voiceConfigSnapshot, seedModel: seedAudioModel(args.seedAudioVersion), durationSeconds,durationMeasurement });
     if(args.imageEstimateConsent)await assertCharacterReferenceConsent(args.imageEstimateConsent,String(args.productionId),text,quote);
     if(args.kind==='SFX'){const consent=assertSfxConsent(args.sfxEstimateConsent,String(args.productionId),text,quote.sfxQuote);Object.assign(quote,{sfxEstimateConsent:consent});}
     return ctx.runMutation(jobs.createPreparation, { productionId: args.productionId, kind: args.kind, text, targetVoiceId: args.voiceId,
@@ -57,14 +60,14 @@ export const musicAvailability=query({args:{},returns:v.object({music:v.boolean(
 
 /** Explicit estimate button only: no job, reservation, scheduling or inference. */
 export const previewSfx=action({
-  args:{productionId:v.id('productions'),text:v.string()},
-  returns:v.object({requestHash:v.string(),quoteFingerprint:v.string(),expiresAt:v.number(),maximumOriginalSeconds:v.literal(120),baseProviderCeilingUsd:v.number(),providerHoldUsd:v.number()}),
+  args:{seedAudioVersion,productionId:v.id('productions'),text:v.string()},
+  returns:v.object({requestHash:v.string(),quoteFingerprint:v.string(),expiresAt:v.number(),maximumOriginalSeconds:v.union(v.literal(120),v.literal(360)),baseProviderCeilingUsd:v.number(),providerHoldUsd:v.number()}),
   handler:async(ctx,args)=>{
     if(process.env.FINALFRAME_PREPARATION_ENABLED!=='true'||process.env.FINALFRAME_GENERATION_WORKER_ENABLED!=='true'||process.env.FINALFRAME_SFX_PREPARATION_ENABLED!=='true')throw new Error('SFX_DISABLED');
     const text=validateSfxPrompt(args.text);
     await ctx.runQuery(jobs.preparationContext,{productionId:args.productionId});
-    const prepared=await quotePreparation({kind:'SFX',text}),quote=prepared.sfxQuote!;
-    return {requestHash:sfxRequestHash(String(args.productionId),text,quote),quoteFingerprint:quote.endpointFingerprint,expiresAt:quote.checkedAt+30000,maximumOriginalSeconds:120 as const,baseProviderCeilingUsd:quote.baseProviderCeilingUsd,providerHoldUsd:quote.reservedProviderUsd};
+    const prepared=await quotePreparation({kind:'SFX',text,seedModel:seedAudioModel(args.seedAudioVersion)}),quote=prepared.sfxQuote!;
+    return {requestHash:sfxRequestHash(String(args.productionId),text,quote),quoteFingerprint:quote.endpointFingerprint,expiresAt:quote.checkedAt+30000,maximumOriginalSeconds:quote.maximumOriginalSeconds,baseProviderCeilingUsd:quote.baseProviderCeilingUsd,providerHoldUsd:quote.reservedProviderUsd};
   }
 });
 

@@ -14,7 +14,7 @@ import { resolveShotReferencePrompt } from '../src/lib/production/workspace-cont
 import { resolveGenerationContinuity } from './generationContinuity';
 import { requireAdmin, requireMember, requireProjectRole } from "./authorization";
 import type { ActionCtx, MutationCtx, QueryCtx } from "./_generated/server";
-import { REVIEWED_OPERATION_CONTRACTS, videoModelEnabled } from '../src/lib/ai/model-registry';
+import { REVIEWED_OPERATION_CONTRACTS, reviewedAvatar6, videoModelEnabled } from '../src/lib/ai/model-registry';
 import { discoverOpenRouterVideoModels } from '../src/lib/ai/model-discovery';
 import { videoCatalogFingerprint, videoCatalogQuoteFingerprint, validUpscaleSource, validVideoEditSource, isSourceVideoEdit, VIDEO_CATALOG_MAX_AGE_MS, VIDEO_OPERATIONS, normalizeVideoType, type VideoOperation, type VideoModelCapabilities, type VideoRoutingRequest, type UpscaleSourceCertificate, type VideoEditSourceCertificate } from "../src/lib/ai/video-routing";
 
@@ -42,7 +42,8 @@ const catalogInput = v.object({
 function validateCatalogInput(item: { upscaleFactor?: { min: number; max: number }; creativityLevels?: number[]; provider: string; modelId: string; supportedDurations: number[]; supportedResolutions: string[]; supportedAspectRatios: string[]; supportedSizes?: string[]; supportedParameters: string[]; estimatedCostPerSecond?: number; pricingSkus?: Record<string, number> }) {
   if (item.provider !== "openrouter") throw new Error("Only models discovered through the configured provider can be saved.");
   if (!item.modelId.trim() || item.modelId.length > 200) throw new Error("Invalid model identifier.");
-    if (item.supportedDurations.length > 32 || item.supportedResolutions.length > 32 || item.supportedAspectRatios.length > 32 || (item.supportedSizes?.length ?? 0) > 64 || item.supportedParameters.length > 100) throw new Error("Model capability data exceeds the allowed size.");
+  // Some video routes now publish all 44 durations from two through 45 seconds.
+  if (item.supportedDurations.length > 64 || item.supportedResolutions.length > 32 || item.supportedAspectRatios.length > 32 || (item.supportedSizes?.length ?? 0) > 64 || item.supportedParameters.length > 100) throw new Error("Model capability data exceeds the allowed size.");
   if (item.upscaleFactor && (!Number.isFinite(item.upscaleFactor.min) || !Number.isFinite(item.upscaleFactor.max) || item.upscaleFactor.min <= 0 || item.upscaleFactor.max < item.upscaleFactor.min)) throw new Error('Invalid upscale factor range.');
   if (item.creativityLevels && (item.creativityLevels.length > 10 || item.creativityLevels.some(value => !Number.isInteger(value) || value < 0) || new Set(item.creativityLevels).size !== item.creativityLevels.length)) throw new Error('Invalid upscale creativity levels.');
   if (item.estimatedCostPerSecond !== undefined && (!Number.isFinite(item.estimatedCostPerSecond) || item.estimatedCostPerSecond < 0)) throw new Error("Invalid model cost.");
@@ -58,7 +59,12 @@ export const listForAdmin = query({
       ctx.db.query("videoModelCatalog").withIndex("by_studio", (q) => q.eq("studioExternalId", args.studioExternalId)).take(200),
       ctx.db.query("videoRoutePolicies").withIndex("by_studio", (q) => q.eq("studioExternalId", args.studioExternalId)).take(100),
     ]);
-    return { catalog, policies };
+    const oldestAllowed = Date.now() - VIDEO_CATALOG_MAX_AGE_MS;
+    return { catalog: catalog.map(model => {
+      const current = Boolean(model.catalogFingerprint && model.catalogFingerprint === catalogFingerprint(model) && model.lastSeenAt >= oldestAllowed);
+      return { ...model, current, rankable: current && model.available && videoModelEnabled(model.modelId) &&
+        model.platformQuarantinedAt === undefined && Boolean(model.reviewedAt) && model.reviewedCatalogFingerprint === model.catalogFingerprint };
+    }), policies };
   },
 });
 
@@ -78,11 +84,15 @@ export const refreshCatalog = mutation({
         supportedDurations: model.supportedDurations, supportedResolutions: model.supportedResolutions,
         supportedAspectRatios: model.supportedAspectRatios, supportedSizes: model.supportedSizes, supportedParameters: model.supportedParameters,
         upscaleFactor: model.upscaleFactor, creativityLevels: model.creativityLevels,
-        estimatedCostPerSecond: model.estimatedCostPerSecond, pricingSkus: model.pricingSkus, available: true, lastSeenAt: timestamp,
+        estimatedCostPerSecond: model.estimatedCostPerSecond, pricingSkus: model.pricingSkus,
+        // Refresh is a discovery step. A disabled route still needs explicit
+        // studio activation, including a model returning after an outage.
+        available: existing?.available ?? !reviewedAvatar6(model.modelId), lastSeenAt: timestamp,
         catalogFingerprint: catalogFingerprint(model),
       };
       if (existing) {
-        const changed = catalogFingerprint(existing) !== discovered.catalogFingerprint;
+        const changed = videoCatalogQuoteFingerprint(existing) !== videoCatalogQuoteFingerprint(discovered) ||
+          Boolean(existing.reviewedCatalogFingerprint && existing.reviewedCatalogFingerprint !== discovered.catalogFingerprint);
         await ctx.db.patch(existing._id, { ...discovered,
           ...(changed ? { reviewedAt: undefined, reviewedCatalogFingerprint: undefined, reviewedOperations: [],
             supportsTextToVideo: false, supportsImageReferences: false, supportsVideoReferences: false,
@@ -94,14 +104,16 @@ export const refreshCatalog = mutation({
       }
       else await ctx.db.insert("videoModelCatalog", {
         studioExternalId: args.studioExternalId, ...discovered,
-        supportsTextToVideo: true, supportsImageReferences: false, supportsVideoReferences: false,
+        supportsTextToVideo: !reviewedAvatar6(model.modelId), supportsImageReferences: false, supportsVideoReferences: false,
         supportsFirstFrame: false, supportsLastFrame: false, supportsVideoEdit: false,
         supportsVideoExtension: false, supportsAudio: false,
       });
     }
     const seen = new Set(args.models.map((model) => model.modelId));
     const known = await ctx.db.query("videoModelCatalog").withIndex("by_studio", (q) => q.eq("studioExternalId", args.studioExternalId)).take(200);
-    for (const model of known) if (!seen.has(model.modelId)) await ctx.db.patch(model._id, { available: false });
+    for (const model of known) if (!seen.has(model.modelId)) await ctx.db.patch(model._id, {
+      available: false, catalogFingerprint: undefined, reviewedAt: undefined, reviewedCatalogFingerprint: undefined, reviewedOperations: [],
+    });
     return { count: args.models.length, refreshedAt: timestamp };
   },
 });
@@ -124,7 +136,14 @@ export const reviewModelCapabilities = mutation({
       .withIndex("by_studio_model", (q) => q.eq("studioExternalId", args.studioExternalId).eq("modelId", args.modelId)).unique();
     if (!model) throw new Error("Refresh the model catalog before reviewing its capabilities.");
     const reviewedAt = Date.now();
+    if (args.available && (!videoModelEnabled(model.modelId) || model.platformQuarantinedAt !== undefined ||
+      model.catalogFingerprint !== catalogFingerprint(model) || model.lastSeenAt < reviewedAt - VIDEO_CATALOG_MAX_AGE_MS)) {
+      throw new Error('Only current and enabled catalog entries can be activated. Refresh and review this model first.');
+    }
     const operations = args.reviewedOperations || [];
+    if (reviewedAvatar6(args.modelId) && (operations.some(operation => operation !== 'LIP_SYNC') || operations.includes('LIP_SYNC') && !args.supportsImageReferences)) {
+      throw new Error("Avatar 6 needs a reviewed portrait and supplied-audio lip sync.");
+    }
     for (const operation of operations) {
       if (!(VIDEO_OPERATIONS as readonly string[]).includes(operation)) throw new Error("Unknown reviewed operation.");
       if (["EDIT", "APPEARANCE_EDIT", "OBJECT_REPLACE"].includes(operation) && (!args.supportsVideoEdit || !args.supportsVideoReferences)) throw new Error("Editing requires reviewed source video support.");
@@ -163,7 +182,7 @@ export const savePolicy = mutation({
     for (const modelId of args.preferredModelIds) {
       const model = await ctx.db.query("videoModelCatalog")
         .withIndex("by_studio_model", (q) => q.eq("studioExternalId", args.studioExternalId).eq("modelId", modelId)).unique();
-      if (!model || !videoModelEnabled(model.modelId) || model.platformQuarantinedAt !== undefined || !model.available || !model.reviewedAt || model.lastSeenAt < Date.now() - VIDEO_CATALOG_MAX_AGE_MS) throw new Error(`Model ${modelId} must be refreshed from the live catalog and capability-reviewed before activation.`);
+      if (!model || !videoModelEnabled(model.modelId) || model.platformQuarantinedAt !== undefined || !model.available || !model.reviewedAt || model.reviewedCatalogFingerprint !== catalogFingerprint(model) || model.lastSeenAt < Date.now() - VIDEO_CATALOG_MAX_AGE_MS) throw new Error(`Model ${modelId} must be refreshed from the live catalog and capability-reviewed before activation.`);
       if (args.path !== "MOTION_GRAPHICS" && !model.supportsTextToVideo && !model.reviewedOperations?.length) throw new Error(`Model ${modelId} is not reviewed for any supported video operation.`);
     }
     const updatedAt = Date.now();
@@ -275,9 +294,10 @@ export async function validateReviewedVideoJob(ctx: QueryCtx | MutationCtx, args
     requiresMask: raw.requiresMask === true, requiresSourceAudioPreservation: raw.requiresSourceAudioPreservation === true,
     upscaleFactor: typeof raw.upscaleFactor === 'number' ? raw.upscaleFactor : undefined, creativity: typeof raw.creativity === 'number' ? raw.creativity : undefined,
     upscaleSource: raw.upscaleSource as UpscaleSourceCertificate | undefined,
-    editSource: raw.editSource as VideoEditSourceCertificate | undefined,
+    editSource: raw.editSource as VideoEditSourceCertificate | undefined, sourceRepair: Boolean(args.request.storyRepair),
     motionSource: raw.motionSource as MotionSourceCertificate | undefined,
     videoReferenceCount: typeof raw.videoReferenceCount === 'number' ? raw.videoReferenceCount : undefined,
+    avatarPerformance: raw.avatarPerformance as VideoRoutingRequest['avatarPerformance'],
     lipSyncSource: raw.lipSyncSource as VideoRoutingRequest['lipSyncSource'],
     lipSyncPortrait: raw.lipSyncPortrait as VideoRoutingRequest['lipSyncPortrait'],
     audioPolicy: raw.audioPolicy as VideoRoutingRequest['audioPolicy'],
@@ -308,7 +328,11 @@ export async function resolveUpscaleSourceCertificate(ctx: ReadCtx, args: { proj
   const storage = await ctx.db.system.get('_storage', asset.storageId);
   const probe = await ctx.db.query('verifiedMediaProbes').withIndex('by_asset', q => q.eq('assetId', asset._id)).unique();
   if (!storage || !probe || probe.projectId !== args.projectId || probe.storageId !== asset.storageId || probe.checksum !== storage.sha256 || probe.byteSize !== storage.size || !storage.contentType?.startsWith('video/')) throw new Error('Measure the current stored video before requesting an upscale.');
-  const source = { assetId: asset._id, storageId: asset.storageId, checksum: storage.sha256, byteSize: storage.size, width: probe.width, height: probe.height, durationSeconds: probe.durationSeconds };
+  const timing = probe.videoTiming && probe.videoTimingSourceStorageId === asset.storageId &&
+    sha256Equal(probe.videoTimingSourceChecksum, storage.sha256) ? decodedVideoTiming(probe.videoTiming) : undefined;
+  const source = { assetId: asset._id, storageId: asset.storageId, checksum: storage.sha256, byteSize: storage.size,
+    width: probe.width, height: probe.height, durationSeconds: probe.durationSeconds,
+    ...(timing ? { fps: timing.fpsNumerator / timing.fpsDenominator, hasAudio: probe.hasAudio } : {}) };
   if (!validUpscaleSource(source) || !probe.videoCodec) throw new Error('Upscale source exceeds the certified duration, size or dimension limits.');
   return source;
 }
@@ -322,7 +346,7 @@ export async function resolveVideoEditSourceCertificate(ctx: ReadCtx, args: { pr
   const probe = await ctx.db.query('verifiedMediaProbes').withIndex('by_asset', q => q.eq('assetId', asset._id)).unique();
   if (!storage || !probe || probe.projectId !== args.projectId || probe.storageId !== asset.storageId || probe.checksum !== storage.sha256 || probe.byteSize !== storage.size || !storage.contentType?.startsWith('video/')) throw new Error('Measure the current stored video before editing.');
   const source = { assetId: asset._id, storageId: asset.storageId, checksum: storage.sha256, byteSize: storage.size, width: probe.width, height: probe.height, durationSeconds: probe.durationSeconds, hasAudio: probe.hasAudio };
-  if (!validVideoEditSource(source) || !probe.videoCodec) throw new Error('Edit source exceeds the documented15-second/50MiB limits.');
+  if (!validVideoEditSource(source) || !probe.videoCodec) throw new Error('Edit source exceeds the documented 15-second/50MiB limits.');
   return source;
 }
 
@@ -349,8 +373,13 @@ export const upscaleSourceContext = internalQuery({ args: upscaleShotArgs, retur
   const context = await upscaleProbeContext(ctx, args);
   const url = await ctx.storage.getUrl(context.asset.storageId!);
   if (!url) throw new Error('The source video is unavailable.');
-  const cached = context.cached && context.cached.storageId === context.asset.storageId && context.cached.checksum === context.storage.sha256 && context.cached.byteSize === context.storage.size;
-  return { projectId: context.project._id, assetId: context.asset._id, storageId: context.asset.storageId, checksum: context.storage.sha256, byteSize: context.storage.size, url, ...(cached ? { source: await resolveUpscaleSourceCertificate(ctx, { projectId: context.project._id, referenceAssetIds: [context.asset._id] }) } : {}) };
+  const route = await ctx.db.query('videoModelCatalog').withIndex('by_studio_model', q =>
+    q.eq('studioExternalId', context.production.studioExternalId).eq('modelId', 'black-forest-labs/flux-video-upscale')).unique();
+  const verifyVideoTiming = route?.upscaleFactor?.max === 5;
+  const cached = context.cached && context.cached.storageId === context.asset.storageId && context.cached.checksum === context.storage.sha256 &&
+    context.cached.byteSize === context.storage.size && (!verifyVideoTiming || (context.cached.videoTiming &&
+      context.cached.videoTimingSourceStorageId === context.asset.storageId && sha256Equal(context.cached.videoTimingSourceChecksum, context.storage.sha256)));
+  return { projectId: context.project._id, assetId: context.asset._id, storageId: context.asset.storageId, checksum: context.storage.sha256, byteSize: context.storage.size, url, verifyVideoTiming, ...(cached ? { source: await resolveUpscaleSourceCertificate(ctx, { projectId: context.project._id, referenceAssetIds: [context.asset._id] }) } : {}) };
 } });
 
 export const recordUpscaleSourceProbe = internalMutation({
@@ -361,9 +390,16 @@ export const recordUpscaleSourceProbe = internalMutation({
     const probe = object(args.probe);
     const source = { assetId: args.assetId, storageId: args.storageId, checksum: args.checksum, byteSize: args.byteSize, width: Number(probe.width), height: Number(probe.height), durationSeconds: Number(probe.durationSeconds) };
     if (!validUpscaleSource(source) || typeof probe.videoCodec !== 'string' || !probe.videoCodec || probe.byteSize !== args.byteSize) throw new Error('Upscale source exceeds the certified duration, size or dimension limits.');
-    const value = { projectId: context.project._id, ...source, videoCodec: probe.videoCodec, hasAudio: probe.hasAudio === true, ...(typeof probe.audioCodec === 'string' ? { audioCodec: probe.audioCodec } : {}), probedAt: Date.now() };
+    const timing = probe.videoTiming ? decodedVideoTiming(probe.videoTiming) : undefined;
+    if (timing && (typeof probe.hasAudio !== 'boolean' || !sha256Equal(probe.checksum, args.checksum) || timing.fpsNumerator / timing.fpsDenominator > 30 ||
+        timing.firstFrameSeconds + timing.durationSeconds > source.durationSeconds + .001)) {
+      throw new Error('Choose a video with a verified frame rate of 30 fps or less.');
+    }
+    const value = { projectId: context.project._id, ...source,
+      ...(timing ? { videoTiming: timing, videoTimingSourceStorageId: args.storageId, videoTimingSourceChecksum: args.checksum } : {}),
+      videoCodec: probe.videoCodec, hasAudio: probe.hasAudio === true, ...(typeof probe.audioCodec === 'string' ? { audioCodec: probe.audioCodec } : {}), probedAt: Date.now() };
     if (context.cached) await ctx.db.patch(context.cached._id, value); else await ctx.db.insert('verifiedMediaProbes', value);
-    return source;
+    return timing ? { ...source, fps: timing.fpsNumerator / timing.fpsDenominator, hasAudio: probe.hasAudio === true } : source;
   },
 });
 
@@ -376,7 +412,9 @@ export const prepareUpscaleSource = action({ args: upscaleShotArgs, returns: v.a
   const base = process.env.RENDER_WORKER_URL?.trim();
   const secret = process.env.RENDER_WORKER_SHARED_SECRET?.trim();
   if (!base || !secret) throw new Error('Source video measurement is not configured.');
-  const response = await fetch(base.replace(/\/$/, '') + '/media/probe', { method: 'POST', headers: { 'content-type': 'application/json', 'x-finalframe-worker-secret': secret }, body: JSON.stringify({ url: context.url, kind: 'video' }), redirect: 'error', signal: AbortSignal.timeout(45_000) });
+  const response = await fetch(base.replace(/\/$/, '') + '/media/probe', { method: 'POST', headers: { 'content-type': 'application/json', 'x-finalframe-worker-secret': secret }, body: JSON.stringify({
+    url: context.url, kind: 'video', ...(context.verifyVideoTiming ? { verifyVideoTiming: true, checksum: context.checksum, byteSize: context.byteSize } : {}),
+  }), redirect: 'error', signal: AbortSignal.timeout(70_000) });
   if (!response.ok) throw new Error('The source video could not be measured.');
   return ctx.runMutation(refs.recordUpscaleSourceProbe, { ...args, assetId: context.assetId, storageId: context.storageId, checksum: context.checksum, byteSize: context.byteSize, probe: await response.json() });
 } });

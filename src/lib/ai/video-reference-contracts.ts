@@ -80,9 +80,12 @@ export function quotePromptMotionTransfer(model: VideoModelCapabilities, request
         !validMotionSource(request.motionSource)) return undefined;
     // Any pricing addition/change needs review. Never price video references as
     // output-only, nor assume an unrecognized audio/image SKU is free.
-    const expected = Object.entries(c.expectedPricingSkus).sort(([a],[b])=>a.localeCompare(b));
-    const actual = Object.entries(model.pricingSkus ?? {}).sort(([a],[b])=>a.localeCompare(b));
-    if (JSON.stringify(expected) !== JSON.stringify(actual)) return undefined;
+    // The December catalog adds two 1080p rates. Both reviewed sets retain
+    // the same 480p input rate. Reject partial sets and unknown charge types.
+    const actual = model.pricingSkus ?? {};
+    const matches = (expected: Record<string, number>) => Object.keys(actual).length === Object.keys(expected).length &&
+        Object.entries(expected).every(([sku, price]) => actual[sku] === price);
+    if (!matches(c.expectedPricingSkus) && !matches({...c.expectedPricingSkus, ...c.additionalHdSkus})) return undefined;
     // The primary formula uses output dimensions/fps for input duration too.
     // Also retain the larger native-source grid as an application safety bound;
     // this extra bound is not a claim that the provider bills native input pixels.
