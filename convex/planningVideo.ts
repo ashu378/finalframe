@@ -51,10 +51,11 @@ async function routeContext(ctx:ReadCtx,project:Doc<'projects'>,input:unknown,ou
     ]);
     const rendererReason=videoType==='MOTION_GRAPHICS'||policy?.path==='MOTION_GRAPHICS'?'GRAPHIC':'UPLOADED_MEDIA';
     if(policy?.path==='MOTION_GRAPHICS')mode='RENDERER';
-    const audioPolicy=source.audioPolicy??'SILENT';
+    if (source.audioPolicy === 'SILENT' && (source.generateAudio === true || source.requiresAudio === true)) throw new Error('Choose either silent footage or generated audio.');
+    const audioPolicy=source.audioPolicy??(source.generateAudio===true||source.requiresAudio===true?'GENERATE':'SILENT');
     if(!['SILENT','GENERATE','KEEP_SOURCE','USE_RECORDING'].includes(audioPolicy))throw new Error('Choose a supported planning audio policy.');
     const subjectImages=source.mode==='IMAGES'&&assets.length>0&&assets.every(asset=>asset.mimeType?.startsWith('image/'));
-    const request:PlanningVideoRequest={videoType,task:'GENERATE',operation:'GENERATE',qualityTier:tier,aspectRatio:getOutputPreset(outputPreset).aspectRatio,audioPolicy,requiresAudio:audioPolicy==='GENERATE'||source.generateAudio===true||source.requiresAudio===true,
+    const request:PlanningVideoRequest={videoType,task:'GENERATE',operation:'GENERATE',qualityTier:tier,aspectRatio:getOutputPreset(outputPreset).aspectRatio,audioPolicy,requiresAudio:audioPolicy==='GENERATE',
         // These are conditional edit-length suggestions, never an approval of
         // an unseen shot. Actual validation requires an explicit SILENT policy.
         durationBridgeAllowed:subjectImages&&[undefined,'GENERATE'].includes(source.operation)&&[undefined,'GENERATE'].includes(source.videoTask),
@@ -127,6 +128,7 @@ async function validateAutomaticVideoPlanImpl(ctx:ReadCtx,project:Doc<'projects'
         for(const frame of [first,last])if(frame&&!assets.some(asset=>asset._id===frame&&asset.mimeType?.startsWith('image/')))throw new Error('First and last frames must be selected project images.');
         if((metadata.requiresFirstFrame===true||scope.request.requiresFirstFrame)&&!first||(metadata.requiresLastFrame===true||scope.request.requiresLastFrame)&&!last)throw new ShotDurationPlanningError('SHOT_NOT_SUPPORTED','Select each required project frame before approving its shot.');
         const referenceAssets=assets.filter(asset=>asset._id!==first&&asset._id!==last);
+        if (metadata.audioPolicy === 'SILENT' && metadata.generateAudio === true) throw new ShotDurationPlanningError('SHOT_NOT_SUPPORTED', 'Choose either silent footage or generated audio.');
         const audioPolicy=metadata.audioPolicy??(metadata.generateAudio===true?'GENERATE':'SILENT');
         if(metadata.operation==='LIP_SYNC'){
             const images=referenceAssets.filter(asset=>asset.mimeType?.startsWith('image/')),audio=referenceAssets.filter(asset=>asset.mimeType?.startsWith('audio/'));
@@ -134,7 +136,7 @@ async function validateAutomaticVideoPlanImpl(ctx:ReadCtx,project:Doc<'projects'
             const lipSyncSource=await resolveAudioSourceCertificate(ctx,{projectId:project._id,assetId:audio[0]._id});
             const lipSyncPortrait=await resolvePortraitSourceCertificate(ctx,{projectId:project._id,assetId:images[0]._id});
             if(Math.abs(lipSyncSource.durationSeconds-Number(shot.durationSeconds))>1/30)throw new Error('Match the talking shot to the complete measured recording before approval.');
-            shots.push({durationSeconds:Number(shot.durationSeconds),request:{...scope.request,operation:'LIP_SYNC' as const,task:'EDIT' as const,aspectRatio,audioPolicy:'USE_RECORDING' as const,hasImageReferences:true,imageReferenceCount:1,hasAudioReference:true,hasVideoReference:false,requiresAudio:false,requiresFirstFrame:false,requiresLastFrame:false,durationBridgeAllowed:false,lipSyncSource,lipSyncPortrait}});continue;
+            shots.push({durationSeconds:Number(shot.durationSeconds),request:{...scope.request,operation:'LIP_SYNC' as const,task:'EDIT' as const,aspectRatio,audioPolicy:'USE_RECORDING' as const,hasImageReferences:true,imageReferenceCount:1,hasAudioReference:true,hasVideoReference:false,requiresAudio:false,requiresFirstFrame:false,requiresLastFrame:false,durationBridgeAllowed:false,lipSyncSource,lipSyncPortrait,avatarPerformance:metadata.avatarPerformance??undefined,resolution:metadata.resolution??undefined}});continue;
         }
         if(![undefined,'GENERATE','FRAME_TO_VIDEO'].includes(metadata.operation)||![undefined,'GENERATE','FRAME_TO_VIDEO'].includes(metadata.videoTask))throw new Error('Plan source edits or continuation through their certified operation workflow.');
         if(audioPolicy==='KEEP_SOURCE'&&!referenceAssets.some(asset=>asset.mimeType?.startsWith('video/')))throw new ShotDurationPlanningError('SHOT_NOT_SUPPORTED','Preserving source audio requires an explicit project video. Revise the shot source before approval.');
@@ -143,7 +145,7 @@ async function validateAutomaticVideoPlanImpl(ctx:ReadCtx,project:Doc<'projects'
             durationBridgeAllowed:metadata.audioPolicy==='SILENT'&&resolved.dialogueSegments.length===0,hasPlannedDialogue:resolved.dialogueSegments.length>0||scope.request.hasPlannedDialogue===true,
             hasImageReferences:referenceAssets.some(asset=>asset.mimeType?.startsWith('image/')),imageReferenceCount:referenceAssets.filter(asset=>asset.mimeType?.startsWith('image/')).length,
             hasVideoReference:referenceAssets.some(asset=>asset.mimeType?.startsWith('video/')),hasAudioReference:referenceAssets.some(asset=>asset.mimeType?.startsWith('audio/')),
-            requiresFirstFrame:!!first||metadata.requiresFirstFrame===true||scope.request.requiresFirstFrame,requiresLastFrame:!!last||metadata.requiresLastFrame===true||scope.request.requiresLastFrame,requiresAudio:audioPolicy==='GENERATE'||metadata.generateAudio===true||scope.request.requiresAudio,audioPolicy,requiresMask:metadata.requiresMask===true||scope.request.requiresMask,requiresSourceAudioPreservation:audioPolicy==='KEEP_SOURCE'||metadata.requiresSourceAudioPreservation===true||scope.request.requiresSourceAudioPreservation,
+            requiresFirstFrame:!!first||metadata.requiresFirstFrame===true||scope.request.requiresFirstFrame,requiresLastFrame:!!last||metadata.requiresLastFrame===true||scope.request.requiresLastFrame,requiresAudio:audioPolicy==='GENERATE'||metadata.audioPolicy==null&&scope.request.requiresAudio,audioPolicy,requiresMask:metadata.requiresMask===true||scope.request.requiresMask,requiresSourceAudioPreservation:audioPolicy==='KEEP_SOURCE'||metadata.requiresSourceAudioPreservation===true||scope.request.requiresSourceAudioPreservation,
             previousJobId:typeof metadata.previousJobId==='string'?metadata.previousJobId:scope.request.previousJobId,previousModelId:typeof metadata.previousModelId==='string'?metadata.previousModelId:scope.request.previousModelId,
             upscaleFactor:metadata.upscaleFactor??scope.request.upscaleFactor,creativity:metadata.creativity??scope.request.creativity};
         shots.push({durationSeconds:Number(shot.durationSeconds),request});

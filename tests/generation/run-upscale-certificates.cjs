@@ -81,7 +81,7 @@ async function main() {
       await assert.rejects(state.certify({ checksum: 'storage-checksum', byteSize: 999 }), /changed|stored project|source|limits/);
       assert.equal(state.writes.length, 0);
     }
-    const state = certifiedFixture(); await assert.rejects(state.certify({ durationSeconds: 21 }), /limits/); assert.equal(state.writes.length, 0);
+    const state = certifiedFixture(); await assert.rejects(state.certify({ durationSeconds: 60.01 }), /limits/); assert.equal(state.writes.length, 0);
   });
   await check('authenticated no-inference action probes the canonical URL and caches only internally written measurements', async () => {
     const state = certifiedFixture();
@@ -96,6 +96,27 @@ async function main() {
       assert.deepEqual(await state.routing.prepareUpscaleSource.handler(state.ctx, args), source);
       assert.deepEqual(await state.routing.prepareUpscaleSource.handler(state.ctx, args), source); assert.equal(calls, 1);
     } finally { global.fetch = previousFetch; if (previousUrl === undefined) delete process.env.RENDER_WORKER_URL; else process.env.RENDER_WORKER_URL = previousUrl; if (previousSecret === undefined) delete process.env.RENDER_WORKER_SHARED_SECRET; else process.env.RENDER_WORKER_SHARED_SECRET = previousSecret; }
+  });
+  await check('V2 measures the source frame rate against its immutable bytes and refuses unsupported frame rates', async () => {
+    const state = certifiedFixture();
+    const catalog = state.rows.get('catalog');
+    Object.assign(catalog, { canonicalSlug: 'black-forest-labs/flux-video-upscale-20260819', upscaleFactor: { min: 1, max: 5 } });
+    catalog.reviewedCatalogFingerprint = h.routing.videoCatalogFingerprint(catalog);
+    state.storage.sha256 = 'a'.repeat(64);
+    const args = { productionId: 'production', shotId: 'shot' };
+    const getContext = () => state.routing.upscaleSourceContext.handler(state.ctx, args);
+    assert.equal((await getContext()).verifyVideoTiming, true);
+    const videoTiming = { version: 'DECODED_VIDEO_FRAMES_V1', fpsNumerator: 25, fpsDenominator: 1,
+      frameCount: 101, durationSeconds: source.durationSeconds, firstFrameSeconds: 0 };
+    await assert.rejects(state.certify({ videoTiming, checksum: 'b'.repeat(64) }), /verified frame rate/);
+    await assert.rejects(state.certify({ videoTiming: { ...videoTiming, frameCount: 202, fpsNumerator: 50 }, checksum: state.storage.sha256 }), /30 fps/);
+    await state.certify({ videoTiming, checksum: state.storage.sha256 });
+    assert.equal((await getContext()).source.fps, 25);
+    const made = await state.create();
+    assert.equal(state.rows.get(made._id).request.upscaleSource.fps, 25);
+    state.storage.sha256 = 'c'.repeat(64);
+    assert.equal((await getContext()).source, undefined);
+    await assert.rejects(state.fence(made._id, state.live()), error => error.code === 'ROUTE_CHANGED');
   });
   await check('platform quarantine overrides studio availability at discovery, creation and submission fence', async () => {
     const before = certifiedFixture(); await before.certify(); before.rows.get('catalog').platformQuarantinedAt = 0;

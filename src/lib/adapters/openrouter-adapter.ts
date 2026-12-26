@@ -1,6 +1,6 @@
 import type OpenAI from 'openai';
 import { assertCapabilityRequest } from '../ai/capabilities';
-import { NANO_BANANA_3, videoModelEnabled, getFallbackModelsForCapability, getModelForCapability, isCatalogSelectionModel, REVIEWED_OPERATION_CONTRACTS, type AICapability } from '../ai/model-registry';
+import { NANO_BANANA_3, SEED_AUDIO_10, SEED_AUDIO_15, videoModelEnabled, getFallbackModelsForCapability, getModelForCapability, isCatalogSelectionModel, reviewedAvatar6, REVIEWED_OPERATION_CONTRACTS, type AICapability } from '../ai/model-registry';
 import { discoverOpenRouterVideoModels, selectOpenRouterModel } from '../ai/model-discovery';
 import {
     AICapabilityError,
@@ -797,24 +797,32 @@ export function buildVideoGenerationRequest(input: VideoGenerationRequest, optio
     if (input.previousJobId && !/^gen-vid-\d+-[0-9A-Za-z]{20}$/.test(input.previousJobId)) throw new AICapabilityError({ code: 'INVALID_REQUEST', message: 'A valid completed provider job is required for continuation.', provider: 'openrouter', retryable: false });
     if (input.upscaleFactor !== undefined) assertFiniteRange(input.upscaleFactor, 'upscaleFactor', Number.EPSILON);
     if (input.creativity !== undefined && (!Number.isInteger(input.creativity) || input.creativity < 0)) throw new AICapabilityError({ code: 'INVALID_REQUEST', message: 'Upscale creativity must be a non-negative integer.', provider: 'openrouter', retryable: false });
-    const sourceDerived = ['black-forest-labs/flux-video-edit', 'black-forest-labs/flux-video-upscale'].includes(input.model);
-    const suppliedAudioAvatar = input.model === REVIEWED_OPERATION_CONTRACTS.suppliedAudioAvatar.modelId;
+    const fixedAudio = input.model === 'black-forest-labs/flux-3-1-video' || input.model === 'meta/muse-video-2';
+    if (fixedAudio && input.generateAudio !== true) throw new AICapabilityError({ code: 'INVALID_REQUEST', message: 'This video route includes a generated soundtrack.', provider: 'openrouter', retryable: false });
+    const sourceDerived = ['runway/aleph-2', 'black-forest-labs/flux-video-edit', 'black-forest-labs/flux-video-upscale'].includes(input.model);
+    const avatar6 = reviewedAvatar6(input.model);
+    if (avatar6 && (input.providerOptions !== undefined || input.aspectRatio !== undefined || !['1080p', '2K'].includes(input.resolution ?? '') || input.prompt.length > 1200)) {
+        throw new AICapabilityError({ code: 'INVALID_REQUEST', message: 'Avatar 6 uses portrait framing, a short motion direction and 1080p or 2K output.', provider: 'openrouter', retryable: false });
+    }
+    const providerOptions = avatar6 ? { heygen: { motion_expressiveness: avatar6.motionExpressiveness } } : input.providerOptions;
+    const suppliedAudioAvatar = !!avatar6 || input.model === REVIEWED_OPERATION_CONTRACTS.suppliedAudioAvatar.modelId;
     if (suppliedAudioAvatar && (input.duration !== undefined || input.generateAudio !== undefined || input.frameImages?.length || input.previousJobId || input.upscaleFactor !== undefined || input.creativity !== undefined || input.inputReferences?.length !== 2 || input.inputReferences.filter(reference=>reference.kind === 'audio').length !== 1 || input.inputReferences.filter(reference=>!reference.kind || reference.kind === 'image').length !== 1)) throw new AICapabilityError({ code: 'INVALID_REQUEST', message: 'Supplied-audio Avatar requires exactly one portrait and recording with source-derived duration.', provider: 'openrouter', retryable: false });
     if (sourceDerived && (input.duration !== undefined || input.aspectRatio !== undefined || input.resolution !== undefined || input.frameImages?.length || input.generateAudio === true || input.previousJobId)) throw new AICapabilityError({ code: 'INVALID_REQUEST', message: 'Source-derived video operations do not accept generation duration, framing or generated-audio controls.', provider: 'openrouter', retryable: false });
     if (sourceDerived && (input.inputReferences?.length !== 1 || input.inputReferences[0].kind !== 'video')) throw new AICapabilityError({ code: 'INVALID_REQUEST', message: 'Source-derived video operations require exactly one video reference.', provider: 'openrouter', retryable: false });
-    if (input.model === 'black-forest-labs/flux-video-edit' && (input.upscaleFactor !== undefined || input.creativity !== undefined)) throw new AICapabilityError({ code: 'INVALID_REQUEST', message: 'Video editing does not accept upscale controls.', provider: 'openrouter', retryable: false });
-    if (input.model === 'black-forest-labs/flux-video-upscale' && (input.upscaleFactor === undefined || input.upscaleFactor < 1.5 || input.upscaleFactor > 3 || ![0, 1].includes(input.creativity!))) throw new AICapabilityError({ code: 'INVALID_REQUEST', message: 'FLUX upscale requires its documented factor and processing mode.', provider: 'openrouter', retryable: false });
+    if (sourceDerived && input.model !== 'black-forest-labs/flux-video-upscale' && (input.upscaleFactor !== undefined || input.creativity !== undefined)) throw new AICapabilityError({ code: 'INVALID_REQUEST', message: 'Video editing does not accept upscale controls.', provider: 'openrouter', retryable: false });
+    if (input.model === 'black-forest-labs/flux-video-upscale' && (input.upscaleFactor === undefined || input.upscaleFactor < 1 || input.upscaleFactor > (input.creativity === 1 ? 5 : 3) || ![0, 1].includes(input.creativity!))) throw new AICapabilityError({ code: 'INVALID_REQUEST', message: 'FLUX upscale requires its documented factor and processing mode.', provider: 'openrouter', retryable: false });
     assertCapabilityRequest({ capability: 'VIDEO_GENERATION', model: input.model, parameters: [
         ...(input.aspectRatio ? ['aspect_ratio' as const] : []),
         ...(input.duration === undefined ? [] : ['duration' as const]),
         ...(input.resolution ? ['resolution' as const] : []),
         ...(input.inputReferences?.length ? ['input_references' as const] : []),
         ...(input.frameImages?.length ? ['frame_images' as const] : []),
-        ...(input.generateAudio === undefined ? [] : ['generate_audio' as const]),
+        ...(input.model === 'black-forest-labs/flux-3-1-video' ? ['quality' as const] : []),
+        ...(fixedAudio || input.generateAudio === undefined ? [] : ['generate_audio' as const]),
         ...(input.previousJobId ? ['previous_job_id' as const] : []),
         ...(input.upscaleFactor === undefined ? [] : ['upscale_factor' as const]),
         ...(input.creativity === undefined ? [] : ['creativity' as const]),
-        ...(input.providerOptions ? ['provider_options' as const] : []),
+        ...(providerOptions ? ['provider_options' as const] : []),
     ], allowDiscoveredModel: options.allowDiscoveredModel });
     return {
         model: input.model,
@@ -837,10 +845,11 @@ export function buildVideoGenerationRequest(input: VideoGenerationRequest, optio
         ...(input.previousJobId ? { previous_job_id: input.previousJobId } : {}),
         ...(input.upscaleFactor === undefined ? {} : { upscale_factor: input.upscaleFactor }),
         ...(input.creativity === undefined ? {} : { creativity: input.creativity }),
-        // OpenRouter enables audio by default for models that support it.
-        // Keep video jobs silent unless the caller explicitly opts in.
-        ...(sourceDerived || suppliedAudioAvatar ? {} : { generate_audio: input.generateAudio === true }),
-        ...(input.providerOptions ? { provider: { options: input.providerOptions } } : {}),
+        // FLUX 3.1 and Muse include generated audio without a toggle.
+        // Pin the quality tier used by the FLUX cost calculation.
+        ...(input.model === 'black-forest-labs/flux-3-1-video' ? { quality: 'high' } : {}),
+        ...(fixedAudio || sourceDerived || suppliedAudioAvatar ? {} : { generate_audio: input.generateAudio === true }),
+        ...(providerOptions ? { provider: { options: providerOptions } } : {}),
     };
 }
 
@@ -1023,7 +1032,7 @@ export function buildSpeechSynthesisRequest(input: SpeechSynthesisRequest, optio
         if (raw.format !== undefined && (typeof raw.format !== 'string' || !raw.format.trim())) throw new AICapabilityError({ code: 'INVALID_REQUEST', message: 'Reference audio format must be a non-empty string.', provider: 'openrouter', retryable: false });
         return { type: 'input_audio', input_audio: { ...(raw.url === undefined ? { data: raw.data } : { url: raw.url }), ...(raw.format === undefined ? {} : { format: raw.format }) } };
     });
-    if (input.model === 'bytedance-seed/seed-audio-1-0') {
+    if (input.model === SEED_AUDIO_10 || input.model === SEED_AUDIO_15) {
         const count = references?.length ?? 0;
         const placeholders = [...input.input.matchAll(/@Audio(\d+)/g)].map(match => Number(match[1]));
         if (placeholders.some(index => index < 1 || index > count) || (count > 1 && Array.from({ length: count }, (_, index) => index + 1).some(index => !placeholders.includes(index)))) throw new AICapabilityError({ code: 'INVALID_REQUEST', message: 'Seed Audio requires each supplied recording to be addressed with its matching @Audio number.', provider: 'openrouter', retryable: false });
@@ -1112,7 +1121,8 @@ export async function generateMusic(input: {
     onMusicAccepted?: (id: string) => Promise<void>;
 } = {}) {
     const { MUSIC_LIMITS, parseMusicStream } = await import('../ai/music');
-    const contract = REVIEWED_OPERATION_CONTRACTS.music;
+    const { musicContract } = await import('../ai/model-registry');
+    const contract = musicContract(input.model);
     if (options.mock || options.signal?.aborted || input.model !== contract.modelId || !input.prompt.trim() || input.prompt.length > MUSIC_LIMITS.maxPromptCharacters || !options.beforeMediaSubmit || options.baseUrl && options.baseUrl !== BASE_URL)
         throw new Error('MUSIC_REQUEST_INVALID');
     assertCapabilityRequest({ capability: 'MUSIC_GENERATION', model: input.model, inputModality: 'text' });
@@ -1131,7 +1141,7 @@ export async function generateMusic(input: {
             await response.body?.cancel();
             throw Object.assign(new Error('MUSIC_HANDOFF_REJECTED'), { status: response.status });
         }
-        return await parseMusicStream(response, options.onMusicAccepted);
+        return await parseMusicStream(response, options.onMusicAccepted, input.model);
     }
     finally {
         clearTimeout(timeout);
@@ -1150,7 +1160,8 @@ export async function generateSoundEffect(input: { model: string; prompt: string
     const body = buildSoundEffectRequest(input);
     const validDeadline = () => Number.isFinite(options.sfxDeadlineAt) && options.sfxDeadlineAt > Date.now() && !options.signal?.aborted;
     if (options.mock || !options.beforeMediaSubmit || options.baseUrl && options.baseUrl !== BASE_URL || !validDeadline()) throw sfxError('SFX_REQUEST_INVALID');
-    assertCapabilityRequest({ capability: 'SFX_GENERATION', model: input.model, inputModality: 'text', parameters: ['response_format'] });
+    // buildSoundEffectRequest already restricts this call to reviewed versions.
+    assertCapabilityRequest({ capability: 'SFX_GENERATION', model: body.model, inputModality: 'text', parameters: ['response_format'], allowDiscoveredModel: true });
     requireKey(options, 'SFX_GENERATION', input.model);
     await options.beforeMediaSubmit();
     if (!validDeadline()) throw sfxError('SFX_SUBMISSION_DEADLINE');

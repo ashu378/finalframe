@@ -6,8 +6,8 @@ import { v } from 'convex/values';
 import { settleProviderBudget } from './providerBudget';
 
 const refs = (internal as unknown as { providerReceipts: Record<string, FunctionReference<any, 'internal', any, any>> }).providerReceipts;
-import {REVIEWED_OPERATION_CONTRACTS} from '../src/lib/ai/model-registry';
-const sfx=(job:any)=>job.operation==='PREPARATION'&&job.capability==='SFX_GENERATION'&&job.request?.preparationKind==='SFX'&&job.model===REVIEWED_OPERATION_CONTRACTS.sfx.modelId&&job.modelVersion===REVIEWED_OPERATION_CONTRACTS.sfx.canonicalSlug;
+import {SEED_AUDIO_MODELS} from '../src/lib/ai/model-registry';
+const sfx=(job:any)=>job.operation==='PREPARATION'&&job.capability==='SFX_GENERATION'&&job.request?.preparationKind==='SFX'&&Object.values(SEED_AUDIO_MODELS).some(({sfx})=>job.model===sfx.modelId&&job.modelVersion===sfx.canonicalSlug);
 const promptAudio=(job:any)=>music(job)||sfx(job);
 const music=(job:any)=>job.request?.preparationKind==='MUSIC';
 const validReceipt=(job:any)=>job.request?.preparationKind==='SFX'?sfx(job)&&/^gen-[A-Za-z0-9._-]{1,180}$/.test(job.providerRequestId??'')&&job.providerRequestId===job.response?.sfxGenerationId:music(job)?/^gen-[A-Za-z0-9._-]{1,180}$/.test(job.providerRequestId??''):/^gen-tts-\d+-[A-Za-z0-9]+$/.test(job.providerRequestId??'');

@@ -135,7 +135,12 @@ export function normalizeDiscoveredVideoModel(value: unknown): DiscoveredVideoMo
     if (!id) return null;
     const upscale = asRecord(item.upscale_factor);
     const prices = asNumericRecord(item.pricing_skus);
-    if ((id === 'heygen/avatar-iv' || id === 'black-forest-labs/flux-video-edit' || id === 'black-forest-labs/flux-3-video' || Object.keys(asRecord(item.pricing_skus)).some(sku => sku.includes('video_continuation'))) && Object.keys(prices).length !== Object.keys(asRecord(item.pricing_skus)).length) return null;
+    const strictPricing = id.startsWith('bytedance/seedance-') || id.startsWith('heygen/heygen-avatar-6') ||
+        ['black-forest-labs/flux-3-1-video', 'meta/muse-video-2', 'runway/aleph-2', 'heygen/avatar-iv',
+            'black-forest-labs/flux-video-edit', 'black-forest-labs/flux-3-video'].includes(id) ||
+        Object.keys(asRecord(item.pricing_skus)).some(sku => sku.includes('video_continuation'));
+    if (strictPricing && Object.keys(prices).length !== Object.keys(asRecord(item.pricing_skus)).length) return null;
+    if (id === 'black-forest-labs/flux-3-1-video' && !asStringArray(item.supported_qualities).includes('high')) return null;
     if (item.upscale_factor != null && (typeof upscale.min !== 'number' || typeof upscale.max !== 'number' || !Number.isFinite(upscale.min) || !Number.isFinite(upscale.max) || !Array.isArray(item.creativity) || item.creativity.some(level => typeof level !== 'number' || !Number.isInteger(level)) || Object.keys(prices).length !== Object.keys(asRecord(item.pricing_skus)).length)) return null;
     return {
         id,

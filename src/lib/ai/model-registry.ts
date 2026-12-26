@@ -76,6 +76,21 @@ export interface VideoReferenceContract {
 }
 const VIDEO_REFERENCE_CONTRACTS: readonly VideoReferenceContract[] = [
     { version: 'VIDEO_REFERENCE_SEMANTICS_V1', modelId: 'bytedance/seedance-2.5', canonicalSlug: 'bytedance/seedance-2.5-20260807', imageMode: 'SUBJECT_GUIDANCE', maxImageReferences: 30, humanPortraitPolicy: { mode: 'TRUSTED_PROVIDER_ASSET_REQUIRED', documentationUrl: 'https://docs.byteplus.com/en/docs/modelark/seedance-portrait-asset-guide' }, supportsAudioReferences: true, combinedFrameReferences: false, documentationUrl: 'https://openrouter.ai/blog/insights/seedance-2-5-review/', reviewedOn: '2026-11-05' },
+    ...([
+        ['bytedance/seedance-2.6', '20261218', 30],
+        ['bytedance/seedance-2.6-flash', '20261222', 10],
+    ] as const).map(([modelId, version, maxImageReferences]): VideoReferenceContract => ({
+        version: 'VIDEO_REFERENCE_SEMANTICS_V1', modelId, canonicalSlug: modelId + '-' + version,
+        imageMode: 'SUBJECT_GUIDANCE', maxImageReferences, supportsAudioReferences: true, combinedFrameReferences: false,
+        humanPortraitPolicy: { mode: 'TRUSTED_PROVIDER_ASSET_REQUIRED', documentationUrl: 'https://docs.byteplus.com/en/docs/modelark/seedance-portrait-asset-guide' },
+        documentationUrl: 'https://docs.byteplus.com/en/docs/modelark/seedance-2-6', reviewedOn: '2026-12-26',
+    })),
+    { version: 'VIDEO_REFERENCE_SEMANTICS_V1', modelId: 'meta/muse-video-2', canonicalSlug: 'meta/muse-video-2-20261216',
+        imageMode: 'SUBJECT_GUIDANCE', maxImageReferences: 20, supportsAudioReferences: true, combinedFrameReferences: false,
+        documentationUrl: 'https://openrouter.ai/meta/muse-video-2', reviewedOn: '2026-12-26' },
+    { version: 'VIDEO_REFERENCE_SEMANTICS_V1', modelId: 'black-forest-labs/flux-3-1-video', canonicalSlug: 'black-forest-labs/flux-3-1-video-20261209',
+        imageMode: 'SUBJECT_GUIDANCE', maxImageReferences: 8, supportsAudioReferences: false, combinedFrameReferences: false,
+        documentationUrl: 'https://openrouter.ai/black-forest-labs/flux-3-1-video', reviewedOn: '2026-12-26' },
     { version: 'VIDEO_REFERENCE_SEMANTICS_V1', modelId: 'google/veo-3.1', canonicalSlug: 'google/veo-3.1-20260320', imageMode: 'SUBJECT_GUIDANCE', maxImageReferences: 3, referenceDurations: [8], supportsAudioReferences: false, combinedFrameReferences: false, documentationUrl: 'https://ai.google.dev/gemini-api/docs/veo', reviewedOn: '2026-11-05' },
     { version: 'VIDEO_REFERENCE_SEMANTICS_V1', modelId: 'google/veo-3.1-fast', canonicalSlug: 'google/veo-3.1-fast-20260320', imageMode: 'SUBJECT_GUIDANCE', maxImageReferences: 3, referenceDurations: [8], supportsAudioReferences: false, combinedFrameReferences: false, documentationUrl: 'https://docs.cloud.google.com/gemini-enterprise-agent-platform/models/video/generate-videos-from-references', reviewedOn: '2026-11-11' },
     { version: 'VIDEO_REFERENCE_SEMANTICS_V1', modelId: 'google/veo-3.1-lite', canonicalSlug: 'google/veo-3.1-lite-20260331', imageMode: 'FRAME_ONLY', maxImageReferences: 0, supportsAudioReferences: false, combinedFrameReferences: false, documentationUrl: 'https://ai.google.dev/gemini-api/docs/veo', reviewedOn: '2026-11-05' },
@@ -86,10 +101,20 @@ export function getReviewedVideoReferenceContract(modelId: string, canonicalSlug
 
 /** Exact published resolution groups. These are not inferred by nearest size:
  * e.g. Seedance's nominal720p square is960x960, not720x720. */
+const seedAspectRatios = ['16:9','4:3','1:1','3:4','9:16','21:9'];
+const seedHDSizes = {
+    '720p': ['1280x720','1112x834','960x960','834x1112','720x1280','1470x630'],
+    '1080p': ['1920x1080','1440x1080','1080x1080','1080x1440','1080x1920','2520x1080'],
+};
 const VIDEO_OUTPUT_GRIDS: Readonly<Record<string, {canonicalSlug: string; aspectRatios: readonly string[]; sizes: Readonly<Record<string, readonly string[]>>; durationsByResolution?: Readonly<Record<string, readonly number[]>>}>> = {
-    'bytedance/seedance-2.5': { canonicalSlug:'bytedance/seedance-2.5-20260807', aspectRatios:['16:9','4:3','1:1','3:4','9:16','21:9'], sizes:{
+    'bytedance/seedance-2.5': { canonicalSlug:'bytedance/seedance-2.5-20260807', aspectRatios:seedAspectRatios, sizes:{
         '480p':['854x480','752x560','640x640','560x752','480x854','992x432'],
-        '720p':['1280x720','1112x834','960x960','834x1112','720x1280','1470x630'],
+        ...seedHDSizes,
+    } },
+    'bytedance/seedance-2.6-flash': { canonicalSlug: 'bytedance/seedance-2.6-flash-20261222', aspectRatios: seedAspectRatios, sizes: seedHDSizes },
+    'bytedance/seedance-2.6': { canonicalSlug: 'bytedance/seedance-2.6-20261218', aspectRatios: seedAspectRatios, sizes: {
+        ...seedHDSizes,
+        '4K': ['3840x2160','2880x2160','2160x2160','2160x2880','2160x3840','5040x2160'],
     } },
     'google/veo-3.1-lite': {canonicalSlug:'google/veo-3.1-lite-20260331',aspectRatios:['16:9','9:16'],durationsByResolution:{'720p':[4,6,8],'1080p':[8]},sizes:{'720p':['1280x720','720x1280'],'1080p':['1920x1080','1080x1920']}},
     'google/veo-3.1': {canonicalSlug:'google/veo-3.1-20260320',aspectRatios:['16:9','9:16'],durationsByResolution:{'720p':[4,6,8],'1080p':[8],'4K':[8]},sizes:{'720p':['1280x720','720x1280'],'1080p':['1920x1080','1080x1920'],'4K':['3840x2160','2160x3840']}},
@@ -115,8 +140,9 @@ const RETIRED_MODEL_IDS = new Set([
     'bytedance/seedance-2.0-fast',
 ]);
 
+const retiredVideoRoutes = new Set(['kwaivgi/kling-v3.0-pro', 'kwaivgi/kling-v3.0-std']);
 export function videoModelEnabled(modelId: string): boolean {
-    return !/^(?:google(?:-vertex)?\/)?veo(?:[-_.:/\d]|$)/i.test(modelId.trim());
+    return !retiredVideoRoutes.has(modelId.trim()) && !/^(?:google(?:-vertex)?\/)?veo(?:[-_.:/\d]|$)/i.test(modelId.trim());
 }
 
 function configuredModel(name: string, fallback: string): string {
@@ -151,7 +177,7 @@ function isUnsafeAutoModel(value: string): boolean {
 
 export const NANO_BANANA_3 = 'google/gemini-nano-banana-3';
 const mainImageModel = configuredModel('OPENROUTER_IMAGE_MODEL', NANO_BANANA_3);
-const imageFallbacks = configuredFallbacks('OPENROUTER_IMAGE_FALLBACK_MODELS', ['openai/gpt-image-2.6-sunburst', 'openai/gpt-image-2.6-flare', 'openai/gpt-image-2']);
+const imageFallbacks = configuredFallbacks('OPENROUTER_IMAGE_FALLBACK_MODELS', ['openai/gpt-image-2.6-sunburst', 'openai/gpt-image-2.6-flare', 'black-forest-labs/flux-3-1-image', 'sourceful/riverflow-v2.7-pro', 'openai/gpt-image-2']);
 
 /**
  * Capability model registry. Keep all model IDs, including fallback IDs,
@@ -165,7 +191,7 @@ export const MODEL_REGISTRY: Record<CapabilityId, AIModelConfig> = {
         contextWindow: 1050000,
         description: 'General-purpose reasoning, planning and scripting',
         costTier: 'premium', inputModalities: ['text', 'image', 'file'], outputModalities: ['text'],
-        fallbackIds: configuredFallbacks('OPENROUTER_AI_BRAIN_FALLBACK_MODELS', ['openai/gpt-6.2-astra', 'google/gemini-3.8-flash']),
+        fallbackIds: configuredFallbacks('OPENROUTER_AI_BRAIN_FALLBACK_MODELS', ['openai/gpt-6.3-astra', 'anthropic/claude-opus-5.6', 'openai/gpt-6.2-astra', 'google/gemini-3.8-flash']),
     },
     IMAGE_ENGINE: {
         id: mainImageModel,
@@ -186,7 +212,7 @@ export const MODEL_REGISTRY: Record<CapabilityId, AIModelConfig> = {
         contextWindow: 128000,
         description: 'Asynchronous video-generation routing',
         costTier: 'standard', inputModalities: ['text', 'image', 'video'], outputModalities: ['video'],
-        fallbackIds: configuredFallbacks('OPENROUTER_VIDEO_FALLBACK_MODELS', ['kwaivgi/kling-v3.0-pro']),
+        fallbackIds: configuredFallbacks('OPENROUTER_VIDEO_FALLBACK_MODELS', ['bytedance/seedance-2.6']),
         selectFromCatalog: false,
     },
     VIDEO_PREVIEW: {
@@ -196,7 +222,7 @@ export const MODEL_REGISTRY: Record<CapabilityId, AIModelConfig> = {
         contextWindow: 128000,
         description: 'Fast, low-cost preview video generation',
         costTier: 'standard', inputModalities: ['text', 'image', 'video'], outputModalities: ['video'],
-        fallbackIds: configuredFallbacks('OPENROUTER_VIDEO_PREVIEW_FALLBACK_MODELS', ['kwaivgi/kling-v3.0-std']),
+        fallbackIds: configuredFallbacks('OPENROUTER_VIDEO_PREVIEW_FALLBACK_MODELS', ['bytedance/seedance-2.6-flash']),
         selectFromCatalog: false,
     },
     VIDEO_FINAL: {
@@ -206,7 +232,7 @@ export const MODEL_REGISTRY: Record<CapabilityId, AIModelConfig> = {
         contextWindow: 128000,
         description: 'High-quality final video generation',
         costTier: 'premium', inputModalities: ['text', 'image', 'video'], outputModalities: ['video'],
-        fallbackIds: configuredFallbacks('OPENROUTER_VIDEO_FINAL_FALLBACK_MODELS', ['kwaivgi/kling-v3.0-pro']),
+        fallbackIds: configuredFallbacks('OPENROUTER_VIDEO_FINAL_FALLBACK_MODELS', ['bytedance/seedance-2.6']),
         selectFromCatalog: false,
     },
     VALIDATOR_ENGINE: {
@@ -216,7 +242,7 @@ export const MODEL_REGISTRY: Record<CapabilityId, AIModelConfig> = {
         contextWindow: 1000000,
         description: 'Structured validation and quality gates',
         costTier: 'standard', inputModalities: ['text', 'image', 'audio', 'video', 'file'], outputModalities: ['text'],
-        fallbackIds: configuredFallbacks('OPENROUTER_VALIDATOR_FALLBACK_MODELS', ['google/gemini-3.8-flash']),
+        fallbackIds: configuredFallbacks('OPENROUTER_VALIDATOR_FALLBACK_MODELS', ['google/gemini-helium', 'google/gemini-3.8-flash']),
     },
     STRUCTURED_PLANNING: {
         // The planner verifies structured output and current pricing before reserving;
@@ -228,7 +254,7 @@ export const MODEL_REGISTRY: Record<CapabilityId, AIModelConfig> = {
         contextWindow: 1050000,
         description: 'Strict structured production planning',
         costTier: 'premium', inputModalities: ['text', 'image', 'file'], outputModalities: ['text'],
-        fallbackIds: configuredFallbacks('OPENROUTER_PLANNER_FALLBACK_MODELS', ['openai/gpt-6.2-astra', 'anthropic/claude-fable-5.2', 'google/gemini-3.8-flash']),
+        fallbackIds: configuredFallbacks('OPENROUTER_PLANNER_FALLBACK_MODELS', ['openai/gpt-6.3-astra', 'anthropic/claude-opus-5.6', 'openai/gpt-6.2-astra', 'anthropic/claude-fable-5.2', 'google/gemini-3.8-flash']),
     },
     VALIDATION: {
         id: configuredModel('OPENROUTER_VALIDATION_MODEL', configuredModel('OPENROUTER_VALIDATOR_MODEL', 'google/gemini-4-carbon')),
@@ -237,7 +263,7 @@ export const MODEL_REGISTRY: Record<CapabilityId, AIModelConfig> = {
         contextWindow: 1000000,
         description: 'Strict multimodal and production quality validation',
         costTier: 'standard', inputModalities: ['text', 'image', 'audio', 'video', 'file'], outputModalities: ['text'],
-        fallbackIds: configuredFallbacks('OPENROUTER_VALIDATION_FALLBACK_MODELS', ['google/gemini-3.8-flash']),
+        fallbackIds: configuredFallbacks('OPENROUTER_VALIDATION_FALLBACK_MODELS', ['google/gemini-helium', 'google/gemini-3.8-flash']),
     },
     IMAGE_GENERATION: {
         id: mainImageModel,
@@ -256,7 +282,7 @@ export const MODEL_REGISTRY: Record<CapabilityId, AIModelConfig> = {
         contextWindow: 128000,
         description: 'Video generation',
         costTier: 'standard', inputModalities: ['text', 'image', 'video'], outputModalities: ['video'],
-        fallbackIds: configuredFallbacks('OPENROUTER_VIDEO_FALLBACK_MODELS', ['kwaivgi/kling-v3.0-pro']),
+        fallbackIds: configuredFallbacks('OPENROUTER_VIDEO_FALLBACK_MODELS', ['bytedance/seedance-2.6']),
         selectFromCatalog: false,
     },
     TEXT_TO_SPEECH: {
@@ -278,7 +304,7 @@ export const MODEL_REGISTRY: Record<CapabilityId, AIModelConfig> = {
         contextWindow: 32000,
         description: 'Audio transcription',
         costTier: 'low', inputModalities: ['audio'], outputModalities: ['transcription'],
-        fallbackIds: configuredFallbacks('OPENROUTER_TRANSCRIPTION_FALLBACK_MODELS', ['microsoft/mai-transcribe-2', 'x-ai/grok-stt-2.0', 'deepgram/nova-3']),
+        fallbackIds: configuredFallbacks('OPENROUTER_TRANSCRIPTION_FALLBACK_MODELS', ['elevenlabs/scribe-v3', 'mistralai/voxtral-small-transcribe-3-1', 'microsoft/mai-transcribe-2', 'x-ai/grok-stt-2.0', 'deepgram/nova-3']),
         selectFromCatalog: false,
     },
 };
@@ -340,7 +366,10 @@ export function isCatalogSelectionModel(capability: CapabilityId, model: string)
 }
 
 export function getRegisteredModelIds(): string[] {
-    return Array.from(new Set(Object.values(MODEL_REGISTRY).flatMap((config) => [config.id, ...(config.fallbackIds || [])])));
+    return Array.from(new Set([
+        ...Object.values(MODEL_REGISTRY).flatMap((config) => [config.id, ...(config.fallbackIds || [])]),
+        REVIEWED_OPERATION_CONTRACTS.score.modelId,
+    ]));
 }
 
 /**
@@ -362,13 +391,38 @@ export const REVIEWED_STORYBOARD_IMAGE_MODELS: Readonly<Record<string, { maxRefe
 };
 const storyboardImageModel = configuredModel('OPENROUTER_STORYBOARD_IMAGE_MODEL', NANO_BANANA_3);
 
+// Stock profiles store the selected model and preset together. Never remap an
+// approved voice to a different model merely because its name also exists there.
+export const STOCK_VOICE_ENGINES = {
+    ELEVEN: 'elevenlabs/eleven-v4',
+    VOXTRAL: 'mistralai/voxtral-mini-tts-3-1',
+    ORIGINAL: 'mistralai/voxtral-mini-tts-3-0',
+} as const;
+export type StockVoiceEngine = keyof typeof STOCK_VOICE_ENGINES;
+export const STOCK_NARRATION_MODELS = {
+    [STOCK_VOICE_ENGINES.ELEVEN]: { label: 'ElevenLabs · Eleven v4', canonicalSlug: 'elevenlabs/eleven-v4-20260930', provider: 'ElevenLabs', tag: 'elevenlabs', usdPerCharacter: .00008 },
+    [STOCK_VOICE_ENGINES.VOXTRAL]: { label: 'Mistral · Voxtral Mini 3.1', canonicalSlug: 'mistralai/voxtral-mini-tts-3-1-20261221', provider: 'Mistral', tag: 'mistral/zdr', usdPerCharacter: .000013 },
+    [STOCK_VOICE_ENGINES.ORIGINAL]: { label: 'Mistral · Voxtral Mini 3.0', canonicalSlug: undefined, provider: 'Mistral', tag: undefined, usdPerCharacter: undefined },
+} as const;
+export function isStockNarrationModel(model: unknown): model is keyof typeof STOCK_NARRATION_MODELS {
+    return typeof model === 'string' && Object.prototype.hasOwnProperty.call(STOCK_NARRATION_MODELS, model);
+}
+export const SEED_AUDIO_10 = 'bytedance-seed/seed-audio-1-0';
+export const SEED_AUDIO_15 = 'bytedance-seed/seed-audio-1-5';
+export type SeedAudioVersion = '1.0' | '1.5';
+export function seedAudioModel(version?: SeedAudioVersion) {
+    return version === '1.5' ? SEED_AUDIO_15 : version === '1.0' ? SEED_AUDIO_10 : undefined;
+}
+const configuredStockVoice = configuredModel('OPENROUTER_NARRATION_MODEL', STOCK_VOICE_ENGINES.ORIGINAL);
+const configuredClone = configuredModel('OPENROUTER_REFERENCE_VOICE_MODEL', SEED_AUDIO_10);
+const configuredSfx = getModelForCapability('SFX_GENERATION').id;
 export const PREPARATION_MODELS = {
-    sfx:{id:configuredModel('OPENROUTER_SFX_MODEL','bytedance-seed/seed-audio-1-0'),capability:'SFX_GENERATION' as const,billing:'REVIEWED_ORIGINAL_AUDIO_SECONDS' as const,certifiedModel:'bytedance-seed/seed-audio-1-0'},
+    sfx: { id: configuredSfx, capability: 'SFX_GENERATION' as const, billing: 'REVIEWED_ORIGINAL_AUDIO_SECONDS' as const, certifiedModel: configuredSfx === SEED_AUDIO_15 ? SEED_AUDIO_15 : SEED_AUDIO_10 },
     music:{id:configuredModel('OPENROUTER_MUSIC_MODEL','google/lyria-3-clip-preview'),capability:'MUSIC_GENERATION' as const,billing:'REVIEWED_FIXED_SONG' as const,certifiedModel:'google/lyria-3-clip-preview'},
     storyboard: { id: storyboardImageModel, capability: 'IMAGE_GENERATION' as const, billing: 'REVIEWED_IMAGE_REFERENCE_SKUS' as const, certifiedModel: Object.prototype.hasOwnProperty.call(REVIEWED_STORYBOARD_IMAGE_MODELS, storyboardImageModel) ? storyboardImageModel : 'qwen/qwen-image-3-pro' },
     image: { id: configuredModel('OPENROUTER_REFERENCE_IMAGE_MODEL', NANO_BANANA_3), capability: 'IMAGE_GENERATION' as const, billing: 'ENDPOINT_IMAGE_SKUS' as const },
-    narration: { id: configuredModel('OPENROUTER_NARRATION_MODEL', 'mistralai/voxtral-mini-tts-3-0'), capability: 'TEXT_TO_SPEECH' as const, billing: 'CHARACTER' as const, certifiedModel: 'mistralai/voxtral-mini-tts-3-0' },
-    referenceVoice: { id: configuredModel('OPENROUTER_REFERENCE_VOICE_MODEL', 'bytedance-seed/seed-audio-1-0'), capability: 'TEXT_TO_SPEECH' as const, billing: 'OUTPUT_SECONDS' as const, certifiedModel: 'bytedance-seed/seed-audio-1-0', maxOutputSeconds: 120 },
+    narration: { id: configuredStockVoice, capability: 'TEXT_TO_SPEECH' as const, billing: 'CHARACTER' as const, certifiedModel: isStockNarrationModel(configuredStockVoice) ? configuredStockVoice : STOCK_VOICE_ENGINES.ORIGINAL },
+    referenceVoice: { id: configuredClone, capability: 'TEXT_TO_SPEECH' as const, billing: 'OUTPUT_SECONDS' as const, certifiedModel: configuredClone === SEED_AUDIO_15 ? SEED_AUDIO_15 : SEED_AUDIO_10, maxOutputSeconds: configuredClone === SEED_AUDIO_15 ? 360 : 120 },
     transcription: { id: configuredModel('OPENROUTER_PREPARATION_STT_MODEL', 'mistralai/voxtral-mini-transcribe-3-0'), capability: 'TRANSCRIPTION' as const, billing: 'INPUT_SECONDS' as const, certifiedModel: 'mistralai/voxtral-mini-transcribe-3-0' },
 };
 
@@ -391,10 +445,17 @@ export const REVIEWED_OPERATION_CONTRACTS = {
         minimumVideoTokensUpperBound: 86563,
         authorizationUsd: 2,
         expectedPricingSkus: {video_tokens:.0000107,video_tokens_without_audio:.0000107,video_tokens_with_video_input:.0000064},
-        evidence: ['https://openrouter.ai/blog/insights/seedance-2-5-review/', 'https://console.byteplus.com/ark/region:ap-southeast-1/docs/model-pricing', 'https://docs.byteplus.com/en/docs/ModelArk/seedance-2-5'],
-        reviewedAt: '2026-11-12',
+        additionalHdSkus: {video_tokens_1080p:.0000117,video_tokens_1080p_with_video_input:.000007},
+        evidence: ['https://openrouter.ai/api/v1/videos/models', 'https://openrouter.ai/blog/insights/seedance-2-5-review/', 'https://console.byteplus.com/ark/region:ap-southeast-1/docs/model-pricing', 'https://docs.byteplus.com/en/docs/ModelArk/seedance-2-5'],
+        reviewedAt: '2026-12-26',
     },
     sfx:{version:'SEED_SFX_ORIGINAL_SECONDS_120_V1',modelId:'bytedance-seed/seed-audio-1-0',canonicalSlug:'bytedance-seed/seed-audio-1-0-20260630',providerTag:'seed',endpointName:'Seed | bytedance-seed/seed-audio-1-0-20260630',maxOriginalOutputSeconds:120,maxInputCharacters:3000,rateUsdPerSecond:.0025,evidence:['https://openrouter.ai/docs/guides/overview/multimodal/tts#non-speech-prompts','https://docs.byteplus.com/en/docs/byteplusvoice/seedaudio-01'],reviewedAt:'2026-11-03'},
+    score: {
+        version: 'LYRIA4_FIXED_SONG_V1', modelId: 'google/lyria-4', canonicalSlug: 'google/lyria-4-20261215',
+        providerTag: 'google-ai-studio', endpointName: 'Google AI Studio | google/lyria-4-20261215',
+        songUsd: .10, reservationUsd: .13, priceEvidencePrefix: 'Full-length songs are priced at $0.10 per song.',
+        nominalDurationSeconds: null, evidence: ['https://openrouter.ai/google/lyria-4'], reviewedAt: '2026-12-26',
+    },
     music:{version:'LYRIA3_CLIP_FIXED_SONG_V1',modelId:'google/lyria-3-clip-preview',canonicalSlug:'google/lyria-3-clip-preview-20260330',providerTag:'google-ai-studio',endpointName:'Google AI Studio | google/lyria-3-clip-preview-20260330',songUsd:.04,reservationUsd:.052,priceEvidencePrefix:'30 second duration clips are priced at $0.04 per clip.',nominalDurationSeconds:30,evidence:['https://openrouter.ai/google/lyria-3-clip-preview','https://openrouter.ai/docs/guides/overview/multimodal/audio','https://openrouter.ai/docs/api_reference/streaming'],reviewedAt:'2026-11-02'},
     referenceVoice: {
         version: 'SEED_AUDIO_ORIGINAL_SECONDS_120_V1',
@@ -405,6 +466,24 @@ export const REVIEWED_OPERATION_CONTRACTS = {
         maxInputCharacters: 3000, maxReferenceSeconds: 30, maxReferenceBytes: 10_000_000,
         referenceCodecs: ['pcm_s16le', 'pcm_s24le', 'pcm_s32le', 'pcm_f32le', 'mp3', 'opus'],
         evidence: ['https://docs.byteplus.com/en/docs/byteplusvoice/seedaudio-01', 'https://openrouter.ai/provider/seed'], reviewedAt: '2026-11-02',
+    },
+    // Source shape and duration come from the approved portrait and recording.
+    // Real-person video references need a separate HeyGen enterprise entitlement.
+    avatar6: {
+        version: 'AVATAR_6_PORTRAIT_SECONDS_V1',
+        modelId: 'heygen/heygen-avatar-6', canonicalSlug: 'heygen/heygen-avatar-6-20261117', providerTag: 'heygen',
+        endpointName: 'HeyGen | heygen/heygen-avatar-6-20261117',
+        rates: { duration_seconds_1080p: .10, duration_seconds_2k: .145 },
+        passthrough: ['motion_expressiveness'], motionExpressiveness: 'less',
+        evidence: ['https://openrouter.ai/heygen/heygen-avatar-6', 'https://www.heygen.com/docs/models/avatar-6'], reviewedAt: '2026-12-26',
+    },
+    avatar6Turbo: {
+        version: 'AVATAR_6_PORTRAIT_SECONDS_V1',
+        modelId: 'heygen/heygen-avatar-6-turbo', canonicalSlug: 'heygen/heygen-avatar-6-turbo-20261117', providerTag: 'heygen',
+        endpointName: 'HeyGen | heygen/heygen-avatar-6-turbo-20261117',
+        rates: { duration_seconds_1080p: .05, duration_seconds_2k: .0875 },
+        passthrough: ['motion_expressiveness'], motionExpressiveness: 'less',
+        evidence: ['https://openrouter.ai/heygen/heygen-avatar-6-turbo', 'https://www.heygen.com/docs/models/avatar-6'], reviewedAt: '2026-12-26',
     },
     suppliedAudioAvatar: {
         version: 'AVATAR_SUPPLIED_AUDIO_SOURCE_SECONDS_V1',
@@ -417,6 +496,52 @@ export const REVIEWED_OPERATION_CONTRACTS = {
     },
 } as const;
 
+// These prices apply only to text / approved audio input. Video-to-audio
+// and track separation have different units and are excluded from this route.
+const seedAudio15 = {
+    modelId: SEED_AUDIO_15, canonicalSlug: 'bytedance-seed/seed-audio-1-5-20261128',
+    providerTag: 'seed', endpointName: 'Seed | bytedance-seed/seed-audio-1-5-20261128',
+    maxOriginalOutputSeconds: 360, maxInputCharacters: 3000, rateUsdPerSecond: .0025,
+    evidence: ['https://openrouter.ai/bytedance-seed/seed-audio-1-5', 'https://openrouter.ai/docs/guides/overview/multimodal/tts'],
+    reviewedAt: '2026-12-26',
+} as const;
+export const SEED_AUDIO_MODELS = {
+    [SEED_AUDIO_10]: { sfx: REVIEWED_OPERATION_CONTRACTS.sfx, referenceVoice: REVIEWED_OPERATION_CONTRACTS.referenceVoice },
+    [SEED_AUDIO_15]: {
+        sfx: { ...seedAudio15, version: 'SEED_AUDIO_15_SFX_SECONDS_360_V1' },
+        referenceVoice: { ...REVIEWED_OPERATION_CONTRACTS.referenceVoice, ...seedAudio15, version: 'SEED_AUDIO_15_REFERENCE_SECONDS_360_V1' },
+    },
+} as const;
+export function seedAudioContracts(id: unknown) {
+    if (id !== SEED_AUDIO_10 && id !== SEED_AUDIO_15) throw new Error('Unreviewed Seed Audio model.');
+    return SEED_AUDIO_MODELS[id];
+}
+
 /** Single-shot source-preserving repair; catalog certification still applies. */
 export function getActionMotionRepairModel(){ return configuredModel('OPENROUTER_ACTION_MOTION_REPAIR_MODEL', 'bytedance/seedance-2.5'); }
 export function getActionRepairModel(){ return configuredModel('OPENROUTER_ACTION_REPAIR_MODEL', 'black-forest-labs/flux-video-edit'); }
+
+export function reviewedAvatar6(modelId: string) {
+    return [REVIEWED_OPERATION_CONTRACTS.avatar6, REVIEWED_OPERATION_CONTRACTS.avatar6Turbo]
+        .find(contract => contract.modelId === modelId);
+}
+
+export const TRANSCRIPTION_UPGRADES = {
+    'elevenlabs/scribe-v3': {endpoint: 'ElevenLabs | elevenlabs/scribe-v3-20261110', usdPerSecond: .0000555555555556},
+    'mistralai/voxtral-small-transcribe-3-1': {endpoint: 'Mistral | mistralai/voxtral-small-transcribe-3-1-20261221', usdPerSecond: .0000666667},
+} as const;
+export function musicContract(model: string) {
+    const {music, score} = REVIEWED_OPERATION_CONTRACTS;
+    if (model === music.modelId) return music;
+    if (model === score.modelId) return score;
+    throw new Error('MUSIC_REQUEST_INVALID');
+}
+
+export const PREPARATION_CHOICES = {
+    CLIP: REVIEWED_OPERATION_CONTRACTS.music.modelId,
+    SCORE: REVIEWED_OPERATION_CONTRACTS.score.modelId,
+    ORIGINAL: 'mistralai/voxtral-mini-transcribe-3-0',
+    SCRIBE: 'elevenlabs/scribe-v3',
+    VOXTRAL_SMALL: 'mistralai/voxtral-small-transcribe-3-1',
+} as const;
+export type PreparationChoice = keyof typeof PREPARATION_CHOICES;

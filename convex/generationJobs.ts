@@ -1,3 +1,4 @@
+import { musicContract } from '../src/lib/ai/model-registry';
 import { PERFORMANCE_RETAKE, performanceRetakeKey, performanceSeconds } from '../src/lib/production/performance-retake';
 import { performanceAnchor, performanceSubstitution } from './performanceRetakeSupport';
 import { resolveFrameRegionAnchors, requireFrameRegionComposition } from './frameRegionRepairs';
@@ -30,13 +31,13 @@ import { discoverOpenRouterVideoModels } from '../src/lib/ai/model-discovery';
 import { SHOT_ESTIMATE_VERSION, SHOT_ESTIMATE_TTL_MS, shotEstimateHash, stableShotEstimate, assertShotEstimateTime } from '../src/lib/generation/shot-estimate';
 import { resolveGenerationContinuity } from './generationContinuity';
 import { resolveVoiceSynthesisInput, resolveFrozenVoiceSynthesisInput, freezeVoiceVersion } from './voices';
-import { preparationModel, assertReferenceVoiceQuote, type PreparationKind } from '../src/lib/ai/preparation';
+import { preparationModel, assertReferenceVoiceQuote, assertStockVoiceQuote, type PreparationKind } from '../src/lib/ai/preparation';
 import { TRANSCRIPT_SEGMENT_REQUEST, transcriptRequestOptions, normalizeTranscriptSegments } from '../src/lib/ai/transcription';
 import { resolveAudioSourceCertificate, resolveTranscriptSourceCertificate, transcriptFormat, validReferenceVoiceSource } from './audioCertificates';
 import {freshSfxQuote,assertSfxQuote,sameSfxQuote,assertSfxConsent,validateSfxPrompt,SFX_LIMITS,assertSfxOutputProbe,retryableSfxQc,safeSfxQcCode,sfxError} from '../src/lib/ai/sfx';
-import {REVIEWED_OPERATION_CONTRACTS} from '../src/lib/ai/model-registry';
+import { seedAudioContracts } from '../src/lib/ai/model-registry';
 import { sanitizeSubmissionDiagnostic } from '../src/lib/ai/submission-diagnostic';
-import {freshMusicQuote,sameMusicQuote,MUSIC_LIMITS,assertMusicOutputProbe,MUSIC_OUTPUT_POLICY,retryableMusicQc,safeMusicQcCode} from '../src/lib/ai/music';
+import {freshMusicQuote,sameMusicQuote,MUSIC_LIMITS,assertMusicOutputProbe,musicPolicy,musicLimits,retryableMusicQc,safeMusicQcCode} from '../src/lib/ai/music';
 import {normalizeSha256,sha256Equal} from '../renderer/src/media/sha256';
 import { resolvePortraitSourceCertificate } from './imageCertificates';
 import { studioRoleForUser, userExternalKey } from './studioMemberships';
@@ -243,6 +244,33 @@ async function resolveGenerationIntent(ctx: ReadCtx, args: GenerationCreateArgs,
     const requestHash = stable({ productionId: production._id, versionId: version._id, shotId: shot._id, model: args.model, provider: args.provider, request, shotMetadata: metadata });
     return {production,access,shot,scene,version,requested,metadata,continuity,qualityTier,recipeMarkers,idempotencyKey,requestHash};
 }
+// Repeat at the last pre-submit fence. Asset approvals and a voice's permission
+// to animate a face can change while a job waits in the queue.
+async function requireAvatarMediaPermission(ctx: ReadCtx, projectId: Id<'projects'>, actorId: Id<'users'>,
+  portraitId: Id<'assets'>, recordingId: Id<'assets'>) {
+  for (const id of [portraitId, recordingId]) {
+    const asset = await ctx.db.get(id);
+    if (!asset || asset.projectId !== projectId || asset.scope !== 'PROJECT' || asset.deletedAt ||
+        [asset.rights,asset.moderation,asset.provenance].some(value => {
+          const data = object(value);
+          return data.approved === false || data.consent === false || (typeof data.expiresAt === 'number' && data.expiresAt <= Date.now()) ||
+            ['DENIED','BLOCKED','REJECTED','REVOKED','EXPIRED'].includes(String(data.status ?? data.state ?? '').toUpperCase());
+        })) throw new Error('The portrait or recording no longer has permission for this performance.');
+    await requireApprovedResource(ctx, projectId, 'asset', id, undefined, actorId);
+    if (id !== recordingId) continue;
+    const metadata = object(asset.metadata);
+    if (asset.source !== 'AI_GENERATED' && !metadata.targetVoiceId) continue;
+    const sourceId = ctx.db.normalizeId('generationJobs', String(object(asset.provenance).generationJobId ?? metadata.generationJobId ?? ''));
+    const source = sourceId ? await ctx.db.get(sourceId) : null;
+    const speech = object(source?.request);
+    if (!source || source.projectId !== projectId || source.operation !== 'PREPARATION' || source.status !== 'COMPLETED' ||
+        object(source.response).assetId !== recordingId || !speech.targetVoiceId || speech.targetVoiceId !== metadata.targetVoiceId ||
+        !speech.voiceVersionId || !speech.voiceConfigHash || !speech.voiceConfigSnapshot) throw new Error('Choose an approved recording with a verified voice source.');
+    await resolveFrozenVoiceSynthesisInput(ctx, { projectId, voiceId: speech.targetVoiceId as Id<'voices'>, use: 'AVATAR_LIPSYNC',
+      voiceVersionId: speech.voiceVersionId as Id<'voiceVersions'>, voiceConfigHash: String(speech.voiceConfigHash),
+      voiceConfigSnapshot: speech.voiceConfigSnapshot, primaryVoiceSampleAssetId: speech.primaryVoiceSampleAssetId as Id<'assets'> | undefined });
+  }
+}
 type GenerationIntent = Awaited<ReturnType<typeof resolveGenerationIntent>>;
 async function resolveCanonicalShotQuote(ctx: ReadCtx, args: GenerationCreateArgs, intent: GenerationIntent, execution?: RecipeExecution) {
     const {production,access,shot,version,requested,metadata,continuity,qualityTier,recipeMarkers}=intent;
@@ -282,6 +310,7 @@ async function resolveCanonicalShotQuote(ctx: ReadCtx, args: GenerationCreateArg
     const storyboardSelection = await resolveStoryboardSelection(ctx,{projectId:access.project._id,productionId:production._id,productionVersionId:version._id,shotId:shot._id,metadata:shot.metadata,requiredAssetIds:shot.requiredAssetIds, ...(execution?{actorUserId:access.user._id}:{})});
     const directing = normalizeShotDirecting(metadata.directing);
     const sourceShotDependency = storyboardSelection || metadata.directing ? await resolveShotDependencyProof(ctx,{shotId:shot._id,expectedVersionId:version._id},access.user._id) : undefined;
+    if (metadata.audioPolicy === 'SILENT' && metadata.generateAudio === true) throw new Error('Choose either silent footage or generated audio.');
     const normalizedRequest: Record<string, unknown> = {
       ...requested, ...object(requested.constraints), ...recipeMarkers, storyRepair: requested.storyRepair, referenceBindings: references.referenceBindings, editInstructions: references.editInstructions,
       prompt: promptContext ? `${references.prompt}\nApproved project continuity: ${JSON.stringify(promptContext)}` : references.prompt, duration: shot.durationSeconds,
@@ -296,9 +325,9 @@ async function resolveCanonicalShotQuote(ctx: ReadCtx, args: GenerationCreateArg
       generationResolution:requested.generationResolution,
       previousJobId: operation === 'EXTEND' && typeof metadata.previousJobId === 'string' ? metadata.previousJobId : undefined,
       previousModelId: undefined,
-      audioPolicy: typeof metadata.audioPolicy === 'string' ? metadata.audioPolicy : 'SILENT',
+      audioPolicy: typeof metadata.audioPolicy === 'string' ? metadata.audioPolicy : metadata.generateAudio === true ? 'GENERATE' : 'SILENT',
       requiresSourceAudioPreservation: metadata.audioPolicy === 'KEEP_SOURCE' || metadata.requiresSourceAudioPreservation === true,
-      requiresAudio: metadata.audioPolicy === 'GENERATE' || metadata.generateAudio === true,
+      requiresAudio: metadata.audioPolicy === 'GENERATE' || metadata.audioPolicy == null && metadata.generateAudio === true,
       requiresMask: metadata.requiresMask === true,
       upscaleFactor: operation === 'UPSCALE' && typeof metadata.upscaleFactor === 'number' ? metadata.upscaleFactor : undefined,
       creativity: operation === 'UPSCALE' && typeof metadata.creativity === 'number' ? metadata.creativity : undefined,
@@ -311,6 +340,7 @@ async function resolveCanonicalShotQuote(ctx: ReadCtx, args: GenerationCreateArg
       hasAudioReference: sourceAssets.some((asset) => asset.mimeType?.startsWith('audio/')),
       requiresFirstFrame: Boolean(firstFrame) || metadata.requiresFirstFrame === true,
       requiresLastFrame: Boolean(lastFrame) || metadata.requiresLastFrame === true,
+      avatarPerformance: operation === 'LIP_SYNC' ? metadata.avatarPerformance ?? undefined : undefined,
       upscaleSource: undefined, upscaleQuote: undefined, editSource: undefined, editQuote: undefined, motionSource: undefined, motionIdentity: undefined, motionQuote: undefined, continuationQuote: undefined, lipSyncSource: undefined, lipSyncPortrait: undefined, lipSyncQuote: undefined, constraints: undefined,
     };
     if(object(normalizedRequest.storyRepair).approachVersion===PERFORMANCE_RETAKE){
@@ -323,6 +353,7 @@ async function resolveCanonicalShotQuote(ctx: ReadCtx, args: GenerationCreateArg
       const recordings = sourceAssets.filter(asset => asset.mimeType?.startsWith('audio/'));
       const portraits = sourceAssets.filter(asset => asset.mimeType?.startsWith('image/'));
       if (sourceAssets.length !== 2 || recordings.length !== 1 || portraits.length !== 1) throw new Error('Choose exactly one approved portrait and one supplied recording.');
+      if (normalizedRequest.avatarPerformance !== undefined) await requireAvatarMediaPermission(ctx, access.project._id, access.user._id, portraits[0]._id, recordings[0]._id);
       const source = await resolveAudioSourceCertificate(ctx, { projectId: access.project._id, assetId: recordings[0]._id });
       const stored = await ctx.db.system.get('_storage', recordings[0].storageId!);
       if (!stored || !['audio/wav','audio/x-wav','audio/mpeg','audio/mp3'].includes(stored.contentType ?? '') || recordings[0].mimeType !== stored.contentType) throw new Error('Avatar lip sync requires canonical WAV or MP3 audio.');
@@ -343,6 +374,10 @@ async function resolveCanonicalShotQuote(ctx: ReadCtx, args: GenerationCreateArg
       if (typeof metadata.resolution === 'string' && metadata.resolution || typeof normalizedRequest.resolution === 'string' && normalizedRequest.resolution) throw new Error('Upscale output dimensions come from the source and factor; remove the resolution constraint.');
       const source = await resolveUpscaleSourceCertificate(ctx, { projectId: access.project._id, referenceAssetIds: continuity.referenceAssetIds });
       normalizedRequest.upscaleSource = source;
+      if (typeof source.hasAudio === 'boolean') {
+        if (source.hasAudio && normalizedRequest.audioPolicy !== 'KEEP_SOURCE') throw new Error('Upscaling preserves original audio. Choose Keep original source audio.');
+        normalizedRequest.requiresSourceAudioPreservation = source.hasAudio;
+      }
       normalizedRequest.duration = source.durationSeconds;
       normalizedRequest.durationSeconds = source.durationSeconds;
       normalizedRequest.ratio = `${source.width}:${source.height}`;
@@ -383,6 +418,7 @@ async function resolveCanonicalShotQuote(ctx: ReadCtx, args: GenerationCreateArg
     // Never accept a browser-authored output certificate. Canonical routing
     // derives the exact native grid before hashing the reviewed estimate.
     normalizedRequest.expectedNativeOutput = validated.selection.expectedNativeOutput;
+    normalizedRequest.generationQuoteFingerprint = validated.selection.generationQuoteFingerprint;
     if(object(normalizedRequest.storyRepair).approachVersion===ACTION_MOTION_REPAIR_VERSION&&(validated.selection.expectedNativeOutput?.width!==640||validated.selection.expectedNativeOutput?.height!==640||normalizedRequest.durationSeconds!==4))throw new Error('FRAME_TO_REGION_BINDING_CHANGED');
     if (operation === 'PERFORMANCE_TRANSFER') {
       if (!validated.selection.motionQuote) throw new Error('Source-motion guidance pricing certification is unavailable.');
@@ -399,6 +435,12 @@ async function resolveCanonicalShotQuote(ctx: ReadCtx, args: GenerationCreateArg
     if (operation === 'LIP_SYNC') {
       if (!validated.selection.lipSyncQuote) throw new Error('Supplied recording duration certification is unavailable.');
       normalizedRequest.lipSyncQuote = validated.selection.lipSyncQuote;
+      if (validated.selection.lipSyncQuote.motionExpressiveness === 'less') {
+        // This field directs movement. The recording alone supplies the dialogue.
+        const direction = object(normalizedRequest.avatarPerformance).motionPrompt;
+        normalizedRequest.prompt = [typeof direction === 'string' ? direction.trim() : '',
+          'Address the lens as one listener. Follow the supplied voice’s emotion and pauses with natural expression and breath. Keep the head steady, avoid repeated nodding and let the hands rest.'].filter(Boolean).join(' ');
+      }
     }
     if (operation === 'EXTEND') {
       if (!validated.selection.continuationQuote) throw new Error('Continuation pricing certification is unavailable.');
@@ -504,10 +546,10 @@ async function recordMediaOutputBinding(ctx:MutationCtx,job:Job,storageId:Id<'_s
  await ctx.db.insert('audit',{studioExternalId:job.studioExternalId,studioId:job.studioId,actorUserId:job.createdByUserId,action:'AUDIO_OUTPUT_CHECKPOINTED',entityType:'generationJob',entityId:job._id,correlationId:`media-output:${storageId}`,metadata:{projectId:job.projectId,attemptNumber:job.attemptCount,kind:object(job.request).preparationKind,checksum:normalizeSha256(checksum),byteSize,operation:'RETAIN_COMPLETED_PRIVATE_BYTES'},createdAt:Date.now()});
 }
 async function sfxAcceptedJob(ctx:ReadCtx,args:{jobId:Id<'generationJobs'>;leaseId:string}) {
- const job=await load(ctx,args.jobId);assertLease(job,args.leaseId);const request=object(job.request);const contract=REVIEWED_OPERATION_CONTRACTS.sfx;
+ const job=await load(ctx,args.jobId);assertLease(job,args.leaseId);const request=object(job.request);const contract=seedAudioContracts(job.model).sfx;
  if(job.operation!=='PREPARATION'||request.preparationKind!=='SFX'||job.capability!=='SFX_GENERATION'||job.provider!=='openrouter'||job.model!==contract.modelId||job.modelVersion!==contract.canonicalSlug||!job.submissionStartedAt||!job.projectId||!job.canonicalReservationId||!job.providerBudgetReservationId)throw sfxError('SFX_OUTPUT_INVALID');
  const production=await ctx.db.get(job.productionId);const project=await ctx.db.get(job.projectId);const hold=await ctx.db.get(job.providerBudgetReservationId);const quote=assertSfxQuote(object(request.quote).sfxQuote);
- if(!production||!project||production.projectId!==project._id||production.studioExternalId!==job.studioExternalId||project.studioExternalId!==job.studioExternalId||!hold||hold.jobId!==job._id||!['RESERVED','RECONCILIATION_REQUIRED'].includes(hold.status)||hold.estimatedMicros<Math.ceil(quote.reservedProviderUsd*1e6)||job.estimatedProviderCostUsd!==videoBudgetReservationUsd(quote.baseProviderCeilingUsd))throw sfxError('SFX_OUTPUT_INVALID');
+ if(!production||!project||production.projectId!==project._id||production.studioExternalId!==job.studioExternalId||project.studioExternalId!==job.studioExternalId||!hold||hold.jobId!==job._id||!['RESERVED','RECONCILIATION_REQUIRED'].includes(hold.status)||quote.model!==job.model||hold.estimatedMicros<Math.ceil(quote.reservedProviderUsd*1e6)||job.estimatedProviderCostUsd!==videoBudgetReservationUsd(quote.baseProviderCeilingUsd))throw sfxError('SFX_OUTPUT_INVALID');
  return job;
 }
 async function resumeSfxQc(ctx:MutationCtx,job:Job,retryable:boolean,code:string) {
@@ -624,8 +666,16 @@ export const fenceSubmission = internalMutation({ args: { ...leaseArgs, liveCata
       const current=object(args.livePreparationQuote), frozen=object(request.quote);
       if (!current.storyboardImageQuote || !sameStoryboardImageQuote(current.storyboardImageQuote,frozen.storyboardImageQuote) || current.model!==job.model || current.estimatedProviderCostUsd!==job.estimatedProviderCostUsd || typeof current.checkedAt!=='number' || Date.now()-current.checkedAt>30000 || current.checkedAt>Date.now()+1000) throw new Error('STORYBOARD_IMAGE_QUOTE_CHANGED');
     }
-    const selected = preparationModel(request.preparationKind as PreparationKind, request.clone === true, Boolean(request.imageRequest));
+    const selected = preparationModel(request.preparationKind as PreparationKind, request.clone === true, Boolean(request.imageRequest), {
+      voiceConfigSnapshot: request.voiceConfigSnapshot,
+      selectedModel: ['TRANSCRIPT','MUSIC'].includes(String(request.preparationKind)) ? job.model : undefined,
+      seedModel: request.clone || request.preparationKind === 'SFX' ? job.model : undefined,
+    });
     if (selected.id !== job.model) throw new Error('Preparation model configuration changed.');
+    if (!request.clone && (request.preparationKind === 'NARRATION' || request.preparationKind === 'VOICE_PREVIEW')) {
+      assertStockVoiceQuote(job.model, request.text, job.estimatedProviderCostUsd, request.quote);
+      assertStockVoiceQuote(job.model, request.text, job.estimatedProviderCostUsd, args.livePreparationQuote, true);
+    }
     if (request.preparationKind === 'TRANSCRIPT') {
       if (request.transcriptionOptions && stable(transcriptRequestOptions(request.transcriptionOptions)) !== stable(object(args.livePreparationQuote).transcriptionOptions)) throw new Error('TRANSCRIPT_REQUEST_CHANGED');
       const source=await resolveTranscriptSourceCertificate(ctx,{projectId:project._id,assetId:request.sourceAssetId as Id<'assets'>});
@@ -638,7 +688,7 @@ export const fenceSubmission = internalMutation({ args: { ...leaseArgs, liveCata
       if (!validReferenceVoiceSource(source) || stable(source) !== stable(request.cloneSource)) throw new Error('The measured primary recording changed.');
       const frozen = assertReferenceVoiceQuote(object(request.quote).referenceVoiceQuote);
       const live = object(args.livePreparationQuote); const current = assertReferenceVoiceQuote(live.referenceVoiceQuote);
-      if (stable(frozen) !== stable(current) || typeof live.checkedAt !== 'number' || Date.now() - live.checkedAt > 30_000 || live.checkedAt > Date.now() + 1000 || live.model !== job.model || live.estimatedProviderCostUsd !== job.estimatedProviderCostUsd) throw new Error('Reference voice billing certificate changed.');
+      if (frozen.model !== job.model || stable(frozen) !== stable(current) || typeof live.checkedAt !== 'number' || Date.now() - live.checkedAt > 30_000 || live.checkedAt > Date.now() + 1000 || live.model !== job.model || live.estimatedProviderCostUsd !== job.estimatedProviderCostUsd) throw new Error('Reference voice billing certificate changed.');
     }
     dispatchValidation = { model: job.model, estimatedCostUsd: job.estimatedProviderCostUsd };
   } else {
@@ -651,6 +701,10 @@ export const fenceSubmission = internalMutation({ args: { ...leaseArgs, liveCata
       }
       if (request.operation === 'LIP_SYNC') {
         const source = object(request.lipSyncSource); const portrait = object(request.lipSyncPortrait); const frozen = object(request.lipSyncQuote);
+        if (frozen.version === 'AVATAR_6_PORTRAIT_SECONDS_V1') {
+          if (stable(object(shot?.metadata).avatarPerformance) !== stable(request.avatarPerformance)) throw new Error('Avatar permissions or acting direction changed.');
+          await requireAvatarMediaPermission(ctx, project._id, actor._id, portrait.assetId as Id<'assets'>, source.assetId as Id<'assets'>);
+        }
         const audio = await resolveAudioSourceCertificate(ctx, { projectId: project._id, assetId: source.assetId as Id<'assets'> });
         const image = await resolvePortraitSourceCertificate(ctx, { projectId: project._id, assetId: portrait.assetId as Id<'assets'> });
         if (stable(audio) !== stable(source) || stable(image) !== stable(portrait) || args.liveEndpointFingerprint !== frozen.endpointFingerprint || args.liveCatalogFingerprint !== frozen.catalogFingerprint || typeof args.liveCatalogCheckedAt !== 'number' || Date.now() - args.liveCatalogCheckedAt > 30_000 || args.liveCatalogCheckedAt > Date.now() + 1000) throw new Error('Supplied audio or portrait certificate changed.');
@@ -705,6 +759,11 @@ export const fenceSubmission = internalMutation({ args: { ...leaseArgs, liveCata
         if (stable(source) !== stable(request.motionSource) || args.liveCatalogFingerprint !== frozen.catalogQuoteFingerprint || typeof args.liveCatalogCheckedAt !== 'number' || Date.now() - args.liveCatalogCheckedAt > 30_000 || args.liveCatalogCheckedAt > Date.now() + 1000) throw new Error('Source motion or catalog certification changed.');
       }
       const current = await validateReviewedVideoJob(ctx, { studioExternalId: job.studioExternalId, modelId: job.model, request, productionVersionId: job.productionVersionId!, shotId: job.shotId!, certifiedActionMotionRepair: object(request.storyRepair).approachVersion === ACTION_MOTION_REPAIR_VERSION });
+      const currentQuote = current.selection.generationQuoteFingerprint;
+      if (currentQuote !== request.generationQuoteFingerprint ||
+          currentQuote && (args.liveCatalogFingerprint !== currentQuote || typeof args.liveCatalogCheckedAt !== 'number' ||
+            !Number.isFinite(args.liveCatalogCheckedAt) || Date.now() - args.liveCatalogCheckedAt > 30_000 ||
+            args.liveCatalogCheckedAt > Date.now() + 1000)) throw new Error('The video generation pricing certificate changed.');
       if (request.operation === 'PERFORMANCE_TRANSFER' && stable(current.selection.motionQuote) !== stable(request.motionQuote)) throw new Error('The frozen source-motion pricing certificate changed.');
       if (request.expectedNativeOutput !== undefined && stable(current.selection.expectedNativeOutput) !== stable(request.expectedNativeOutput)) throw new Error('The frozen native output certificate changed.');
       if (request.operation === 'UPSCALE' && stable(current.selection.upscaleQuote) !== stable(request.upscaleQuote)) throw new Error('The frozen upscale pricing certificate changed.');
@@ -889,14 +948,21 @@ export async function createCanonicalPreparationJob(ctx:MutationCtx,args:Prepara
     if (args.clone) {
       if (!['NARRATION','VOICE_PREVIEW'].includes(args.kind) || voice?.mode !== 'REFERENCE_CLONE' || !args.primaryVoiceSampleAssetId || voice.references.length !== 1 || voice.references[0].assetId !== args.primaryVoiceSampleAssetId || args.text.length > 3000) throw new Error('Select an approved primary recording for this cloned narration.');
       cloneSource = await resolveAudioSourceCertificate(ctx, { projectId: access.project._id, assetId: args.primaryVoiceSampleAssetId });
-      if (!validReferenceVoiceSource(cloneSource)) throw new Error('The primary recording exceeds its reviewed format, 30-second or10MB limit.');
+      if (!validReferenceVoiceSource(cloneSource)) throw new Error('The primary recording exceeds its reviewed format, 30-second or 10 MB limit.');
       const frozen = assertReferenceVoiceQuote(object(args.quote).referenceVoiceQuote);
-      if (args.estimatedProviderCostUsd !== frozen.costUsd || object(args.quote).model !== args.model || typeof object(args.quote).checkedAt !== 'number' || Date.now() - Number(object(args.quote).checkedAt) > 30_000 || Number(object(args.quote).checkedAt) > Date.now() + 1000) throw new Error('Obtain a fresh reviewed reference voice quote.');
+      if (frozen.model !== args.model || args.estimatedProviderCostUsd !== frozen.costUsd || object(args.quote).model !== args.model || typeof object(args.quote).checkedAt !== 'number' || Date.now() - Number(object(args.quote).checkedAt) > 30_000 || Number(object(args.quote).checkedAt) > Date.now() + 1000) throw new Error('Obtain a fresh reviewed reference voice quote.');
     } else if (args.primaryVoiceSampleAssetId || voice?.mode === 'REFERENCE_CLONE' || voice?.mode === 'RECORDED') throw new Error('Voice mode changed.');
     const imageInput = args.imageRequest ? await validateStoryboardImageInput(ctx,production._id,args.imageRequest,execution?access.user._id:undefined) : null;
     if (imageInput && (args.kind !== 'CHARACTER_REFERENCE' || !object(args.quote).storyboardImageQuote || object(args.quote).model !== args.model || object(args.quote).estimatedProviderCostUsd !== args.estimatedProviderCostUsd)) throw new Error('STORYBOARD_IMAGE_QUOTE_CHANGED');
-    const config = preparationModel(args.kind, args.clone, Boolean(imageInput));
+    const config = preparationModel(args.kind, args.clone, Boolean(imageInput), {
+      voiceConfigSnapshot: voice?.voiceConfigSnapshot,
+      selectedModel: ['TRANSCRIPT','MUSIC'].includes(args.kind) ? args.model : undefined,
+      seedModel: args.clone || args.kind === 'SFX' ? args.model : undefined,
+    });
     if (args.model !== config.id || args.capability !== config.capability || !Number.isFinite(args.estimatedProviderCostUsd) || args.estimatedProviderCostUsd <= 0 || args.estimatedProviderCostUsd > 2) throw new Error('A verified preparation quote is required.');
+    if (!args.clone && (args.kind === 'NARRATION' || args.kind === 'VOICE_PREVIEW')) {
+      assertStockVoiceQuote(args.model, args.text.trim(), args.estimatedProviderCostUsd, args.quote);
+    }
     const sfxQuote=args.kind==='SFX'?freshSfxQuote(object(args.quote).sfxQuote):undefined;if(sfxQuote){validateSfxPrompt(args.text);assertSfxConsent(object(args.quote).sfxEstimateConsent,String(production._id),args.text,sfxQuote);if(sfxQuote.model!==args.model||args.capability!=='SFX_GENERATION'||sfxQuote.reservedProviderUsd!==videoBudgetReservationUsd(sfxQuote.baseProviderCeilingUsd)||sfxQuote.reservedProviderUsd!==args.estimatedProviderCostUsd||object(args.quote).estimatedProviderCostUsd!==args.estimatedProviderCostUsd)throw sfxError('SFX_QUOTE_INVALID');}
     const musicQuote=args.kind==='MUSIC'?freshMusicQuote(object(args.quote).musicQuote):undefined;if(musicQuote&&(musicQuote.model!==args.model||musicQuote.reservedProviderUsd!==args.estimatedProviderCostUsd||object(args.quote).estimatedProviderCostUsd!==args.estimatedProviderCostUsd))throw new Error('MUSIC_QUOTE_INVALID');
     let transcriptSource;
@@ -939,13 +1005,15 @@ export const completePreparation = internalMutation({
   args: { ...leaseArgs, storageId: v.optional(v.id('_storage')), contentType: v.optional(v.string()), text: v.optional(v.string()), segments: v.optional(v.any()), providerRequestId: v.optional(v.string()), providerCostUsd: v.optional(v.number()), actualModel: v.string(),musicProbe:v.optional(v.any()),sfxProbe:v.optional(v.any()), usage: v.optional(v.any()) }, returns: v.null(),
   handler: async (ctx, args) => {
     const job = await load(ctx, args.jobId);
-    if (job.status === 'COMPLETED') {if(object(job.request).preparationKind==='SFX'){const saved=object(object(job.response).sfxOutput);if(!hasStoredSfxOutput(job)||saved.storageId!==args.storageId||args.contentType!=='audio/mpeg'||args.actualModel!==job.model||args.providerRequestId!==saved.providerRequestId||args.providerCostUsd!==undefined&&args.providerCostUsd!==job.providerCostUsd)throw sfxError('SFX_OUTPUT_CONFLICT');assertSfxOutputProbe(args.sfxProbe,saved);}return null;}
+    if (job.status === 'COMPLETED') {if(object(job.request).preparationKind==='SFX'){const saved=object(object(job.response).sfxOutput);if(!hasStoredSfxOutput(job)||saved.storageId!==args.storageId||args.contentType!=='audio/mpeg'||args.actualModel!==job.model||args.providerRequestId!==saved.providerRequestId||args.providerCostUsd!==undefined&&args.providerCostUsd!==job.providerCostUsd)throw sfxError('SFX_OUTPUT_CONFLICT');assertSfxOutputProbe(args.sfxProbe,saved,job.model);}return null;}
     assertLease(job, args.leaseId);
     if (job.operation !== 'PREPARATION' || !job.submissionStartedAt || job.model !== args.actualModel || !job.projectId) throw new Error('Preparation completion is invalid.');
     const request = object(job.request);const recordedCost=args.providerCostUsd??job.providerCostUsd;
+    const maximumOriginalSeconds = request.preparationKind === 'SFX' ? seedAudioContracts(job.model).sfx.maxOriginalOutputSeconds : undefined;
+    const sfxPolicy = { maximumOriginalSeconds, outputPolicy: maximumOriginalSeconds === 120 ? 'SEED_SFX_VARIABLE_SECONDS_V1' : 'SEED_SFX_VARIABLE_SECONDS_V2' };
     if(request.preparationKind==='SFX'&&args.providerCostUsd!==undefined&&args.providerCostUsd!==job.providerCostUsd)throw sfxError('SFX_RECEIPT_CONFLICT');
     if(request.preparationKind==='SFX'){
-      await sfxAcceptedJob(ctx,args);const saved=object(object(job.response).sfxOutput);if(!hasStoredSfxOutput(job)||saved.storageId!==args.storageId||args.contentType!=='audio/mpeg'||saved.providerRequestId!==args.providerRequestId||Date.now()-Number(saved.storedAt??0)>2*60*60*1000)throw sfxError('SFX_OUTPUT_INVALID');assertSfxOutputProbe(args.sfxProbe,saved);
+      await sfxAcceptedJob(ctx,args);const saved=object(object(job.response).sfxOutput);if(!hasStoredSfxOutput(job)||saved.storageId!==args.storageId||args.contentType!=='audio/mpeg'||saved.providerRequestId!==args.providerRequestId||Date.now()-Number(saved.storedAt??0)>2*60*60*1000)throw sfxError('SFX_OUTPUT_INVALID');assertSfxOutputProbe(args.sfxProbe,saved,job.model);
       if(!job.createdByUserId)throw sfxError('SFX_QC_AUTHORITY_DENIED');try{const access=await resolveProjectAccessForActor(ctx,job.projectId,job.createdByUserId,['OWNER','EDITOR']);if(access.project.archivedAt||access.project.status==='ARCHIVED')throw sfxError('SFX_QC_AUTHORITY_DENIED');}catch{throw sfxError('SFX_QC_AUTHORITY_DENIED');}
       const owner=await ctx.db.query('assets').withIndex('by_storage',q=>q.eq('storageId',args.storageId!)).first();if(owner)throw sfxError('SFX_OUTPUT_ALREADY_BOUND');await mediaOutputBinding(ctx,job,args.storageId!,saved.checksum,Number(saved.byteSize));
     }
@@ -960,15 +1028,15 @@ export const completePreparation = internalMutation({
     let assetId: Id<'assets'> | undefined;let transcriptId:Id<'transcripts'>|undefined;
     let transcriptAlignment;
     if (args.storageId) {
-      const sfx=request.preparationKind==='SFX';const music=request.preparationKind==='MUSIC';const proof=object(sfx?args.sfxProbe:args.musicProbe);const saved=object(object(job.response).audioOutput);if(music){if(!hasStoredMusicOutput(job)||saved.storageId!==args.storageId)throw new Error('MUSIC_OUTPUT_INVALID');assertMusicOutputProbe(proof,saved);await mediaOutputBinding(ctx,job,args.storageId,saved.checksum,Number(saved.byteSize));if(await ctx.db.query('assets').withIndex('by_storage',q=>q.eq('storageId',args.storageId!)).first())throw new Error('PRIVATE_AUDIO_ALREADY_BOUND');}
+      const sfx=request.preparationKind==='SFX';const music=request.preparationKind==='MUSIC';const proof=object(sfx?args.sfxProbe:args.musicProbe);const saved=object(object(job.response).audioOutput);if(music){if(!hasStoredMusicOutput(job)||saved.storageId!==args.storageId)throw new Error('MUSIC_OUTPUT_INVALID');assertMusicOutputProbe(proof,saved,job.model);await mediaOutputBinding(ctx,job,args.storageId,saved.checksum,Number(saved.byteSize));if(await ctx.db.query('assets').withIndex('by_storage',q=>q.eq('storageId',args.storageId!)).first())throw new Error('PRIVATE_AUDIO_ALREADY_BOUND');}
       const stored = await ctx.db.system.get('_storage', args.storageId);
       if(sfx){const output=object(object(job.response).sfxOutput);if(!stored||stored.size!==output.byteSize||stored.contentType!=='audio/mpeg'||!sha256Equal(stored.sha256,output.checksum))throw sfxError('SFX_OUTPUT_CHANGED');}
       const expected = job.modality === 'IMAGE' ? 'image/' : 'audio/';
       if(music&&(!stored||stored.size!==saved.byteSize||!sha256Equal(stored.sha256,saved.checksum)||stored.contentType!=='audio/mpeg'))throw new Error('MUSIC_OUTPUT_CHANGED');
       if (!stored || !args.contentType?.startsWith(expected) || !stored.contentType?.startsWith(expected) || stored.size <= 0 || stored.size > 15 * 1024 * 1024) throw new Error('Preparation output is invalid.');
-      assetId = await ctx.db.insert('assets', { studioExternalId: job.studioExternalId, studioId: job.studioId, projectId: job.projectId, productionId: job.productionId, scope: 'PROJECT', source: 'AI_GENERATED', roles: [job.modality === 'IMAGE' ? 'CHARACTER_REFERENCE' : music?'MUSIC':sfx?'SFX':'NARRATION'], name: job.modality === 'AUDIO' ? `${music?'Music clip':sfx?'Sound effect':request.preparationKind === 'VOICE_PREVIEW' ? 'Voice preview' : 'Narration'} · ${String(request.text || '').slice(0, 60)}` : undefined, storageId: args.storageId, mimeType: args.contentType, byteSize: stored.size, checksum: stored.sha256, ...(music||sfx?{durationSeconds:Number(proof.durationSeconds)}:{}),metadata: { generationJobId: job._id,...(music?{audioProbe:proof,generatedText:saved.generatedText,musicOutputPolicy:MUSIC_OUTPUT_POLICY.version,nominalDurationSeconds:MUSIC_OUTPUT_POLICY.nominalSeconds,actualDurationSeconds:Number(proof.durationSeconds)}:{}), ...(sfx?{audioProbe:proof,actualDurationSeconds:Number(proof.durationSeconds),maximumOriginalSeconds:120,outputPolicy:'SEED_SFX_VARIABLE_SECONDS_V1'}:{}),technicalStatus: music||sfx?'PASS':'REQUIRES_REVIEW', visualApproval: 'REQUIRES_HUMAN_REVIEW', targetVoiceId: request.targetVoiceId }, provenance: { provider: job.provider, model: job.model, generationJobId: job._id, providerRequestId: args.providerRequestId }, createdAt: Date.now() });
-      if(sfx)await ctx.db.insert('audio',{studioExternalId:job.studioExternalId,studioId:job.studioId,projectId:job.projectId,productionId:job.productionId,assetId,kind:'SFX',durationSeconds:Number(proof.durationSeconds),sampleRate:Number(proof.sampleRate),channels:Number(proof.channels),metadata:{generationJobId:job._id,maximumOriginalSeconds:120,requiresHumanReview:true},createdAt:Date.now()});
-      if(music)await ctx.db.insert('audio',{studioExternalId:job.studioExternalId,studioId:job.studioId,projectId:job.projectId,productionId:job.productionId,assetId,kind:'MUSIC',durationSeconds:Number(proof.durationSeconds),sampleRate:Number(proof.sampleRate),channels:2,metadata:{generationJobId:job._id,nominalDurationSeconds:30,requiresHumanReview:true},createdAt:Date.now()});
+      assetId = await ctx.db.insert('assets', { studioExternalId: job.studioExternalId, studioId: job.studioId, projectId: job.projectId, productionId: job.productionId, scope: 'PROJECT', source: 'AI_GENERATED', roles: [job.modality === 'IMAGE' ? 'CHARACTER_REFERENCE' : music?'MUSIC':sfx?'SFX':'NARRATION'], name: job.modality === 'AUDIO' ? `${music?'Music clip':sfx?'Sound effect':request.preparationKind === 'VOICE_PREVIEW' ? 'Voice preview' : 'Narration'} · ${String(request.text || '').slice(0, 60)}` : undefined, storageId: args.storageId, mimeType: args.contentType, byteSize: stored.size, checksum: stored.sha256, ...(music||sfx?{durationSeconds:Number(proof.durationSeconds)}:{}),metadata: { generationJobId: job._id,...(music?{audioProbe:proof,generatedText:saved.generatedText,musicOutputPolicy:musicPolicy(job.model).version,nominalDurationSeconds:musicPolicy(job.model).nominalSeconds,actualDurationSeconds:Number(proof.durationSeconds)}:{}), ...(sfx?{audioProbe:proof,actualDurationSeconds:Number(proof.durationSeconds),...sfxPolicy}:{}),technicalStatus: music||sfx?'PASS':'REQUIRES_REVIEW', visualApproval: 'REQUIRES_HUMAN_REVIEW', targetVoiceId: request.targetVoiceId }, provenance: { provider: job.provider, model: job.model, generationJobId: job._id, providerRequestId: args.providerRequestId }, createdAt: Date.now() });
+      if(sfx)await ctx.db.insert('audio',{studioExternalId:job.studioExternalId,studioId:job.studioId,projectId:job.projectId,productionId:job.productionId,assetId,kind:'SFX',durationSeconds:Number(proof.durationSeconds),sampleRate:Number(proof.sampleRate),channels:Number(proof.channels),metadata:{generationJobId:job._id,maximumOriginalSeconds,requiresHumanReview:true},createdAt:Date.now()});
+      if(music)await ctx.db.insert('audio',{studioExternalId:job.studioExternalId,studioId:job.studioId,projectId:job.projectId,productionId:job.productionId,assetId,kind:'MUSIC',durationSeconds:Number(proof.durationSeconds),sampleRate:Number(proof.sampleRate),channels:2,metadata:{generationJobId:job._id,nominalDurationSeconds:musicPolicy(job.model).nominalSeconds,requiresHumanReview:true},createdAt:Date.now()});
     } else if (request.preparationKind === 'TRANSCRIPT') {
       if (typeof args.text !== 'string' || args.text.length > 100_000 || typeof request.sourceAssetId !== 'string') throw new Error('Transcript output is invalid.');
       const source = await ctx.db.get(request.sourceAssetId as Id<'assets'>);
@@ -984,7 +1052,7 @@ export const completePreparation = internalMutation({
     const timestamp = Date.now();
     const attempt = await currentAttempt(ctx, job);
     if (attempt) await ctx.db.patch(attempt._id, { status: 'COMPLETED', providerRequestId: args.providerRequestId, completedAt: timestamp, latencyMs: timestamp - (job.startedAt ?? job.createdAt) });
-    await ctx.db.patch(job._id, { status: 'COMPLETED', executionStage: 'REVIEW_READY', progress: 100, errorCode:undefined,errorMessage:undefined,nextAttemptAt:undefined, providerRequestId: args.providerRequestId, providerCostUsd: recordedCost, actualCost: job.estimatedCost, response: {...object(job.response), assetId,transcriptId, text: args.text, ...(transcriptAlignment?{transcriptAlignment}:{}), usage: boundedProviderUsage(args.usage??(request.preparationKind==='SFX'?object(job.response).usage:undefined)),...(request.preparationKind==='SFX'?{actualDurationSeconds:Number(object(args.sfxProbe).durationSeconds),maximumOriginalSeconds:120,outputPolicy:'SEED_SFX_VARIABLE_SECONDS_V1'}:{}),...(request.preparationKind==='MUSIC'?{actualDurationSeconds:Number(object(args.musicProbe).durationSeconds),nominalDurationSeconds:MUSIC_OUTPUT_POLICY.nominalSeconds,musicOutputPolicy:MUSIC_OUTPUT_POLICY.version}:{}), reviewStatus: 'REQUIRES_HUMAN_REVIEW' }, latencyMs: timestamp - (job.startedAt ?? job.createdAt), leaseId: undefined, leaseExpiresAt: undefined, completedAt: timestamp, updatedAt: timestamp });
+    await ctx.db.patch(job._id, { status: 'COMPLETED', executionStage: 'REVIEW_READY', progress: 100, errorCode:undefined,errorMessage:undefined,nextAttemptAt:undefined, providerRequestId: args.providerRequestId, providerCostUsd: recordedCost, actualCost: job.estimatedCost, response: {...object(job.response), assetId,transcriptId, text: args.text, ...(transcriptAlignment?{transcriptAlignment}:{}), usage: boundedProviderUsage(args.usage??(request.preparationKind==='SFX'?object(job.response).usage:undefined)),...(request.preparationKind==='SFX'?{actualDurationSeconds:Number(object(args.sfxProbe).durationSeconds),...sfxPolicy}:{}),...(request.preparationKind==='MUSIC'?{actualDurationSeconds:Number(object(args.musicProbe).durationSeconds),nominalDurationSeconds:musicPolicy(job.model).nominalSeconds,musicOutputPolicy:musicPolicy(job.model).version}:{}), reviewStatus: 'REQUIRES_HUMAN_REVIEW' }, latencyMs: timestamp - (job.startedAt ?? job.createdAt), leaseId: undefined, leaseExpiresAt: undefined, completedAt: timestamp, updatedAt: timestamp });
     await settle(ctx, job, true, recordedCost);
     if (job.modality === 'AUDIO' && recordedCost === undefined && (['MUSIC','SFX'].includes(String(request.preparationKind))?/^gen-[A-Za-z0-9._-]{1,180}$/:/^gen-tts-\d+-[A-Za-z0-9]+$/).test(args.providerRequestId ?? '')) {
       const receipts = (internal as unknown as { providerReceipts: Record<string, FunctionReference<any, 'internal', any, any>> }).providerReceipts;
@@ -1016,7 +1084,7 @@ export const recordImageOutput=internalMutation({args:{...leaseArgs,storageId:v.
   await ctx.db.insert('audit',{studioExternalId:job.studioExternalId,studioId:job.studioId,actorUserId:job.createdByUserId,action:'IMAGE_OUTPUT_CHECKPOINTED',entityType:'generationJob',entityId:job._id,correlationId,metadata:{storageId:args.storageId,checksum:normalizeSha256(stored.sha256),byteSize:stored.size,operation:'RETAIN_COMPLETED_PRIVATE_BYTES'},createdAt:Date.now()});return null;
 }});
 export const recordMusicAcceptance=internalMutation({args:{...leaseArgs,providerRequestId:v.string()},returns:v.null(),handler:async(ctx,args)=>{const job=await load(ctx,args.jobId);assertLease(job,args.leaseId);if(job.operation!=='PREPARATION'||object(job.request).preparationKind!=='MUSIC'||!job.submissionStartedAt||!/^gen-[A-Za-z0-9._-]{1,180}$/.test(args.providerRequestId)||job.providerRequestId&&job.providerRequestId!==args.providerRequestId)throw new Error('MUSIC_ACCEPTANCE_INVALID');await ctx.db.patch(job._id,{providerRequestId:args.providerRequestId,updatedAt:Date.now()});return null;}});
-export const recordMusicOutput=internalMutation({args:{...leaseArgs,storageId:v.id('_storage'),providerRequestId:v.string(),actualModel:v.string(),generatedText:v.string(),providerCostUsd:v.optional(v.number()),usage:v.optional(v.any())},returns:v.null(),handler:async(ctx,args)=>{const job=await load(ctx,args.jobId);assertLease(job,args.leaseId);if(job.operation!=='PREPARATION'||object(job.request).preparationKind!=='MUSIC'||!job.submissionStartedAt||job.providerRequestId!==args.providerRequestId||job.model!==args.actualModel||new TextEncoder().encode(args.generatedText).length>MUSIC_LIMITS.maxTextBytes||args.providerCostUsd!==undefined&&(!Number.isFinite(args.providerCostUsd)||args.providerCostUsd<.04))throw new Error('MUSIC_OUTPUT_INVALID');const stored=await ctx.db.system.get('_storage',args.storageId);if(!stored||stored.contentType!=='audio/mpeg'||stored.size<1||stored.size>MUSIC_LIMITS.maxDecodedBytes||!normalizeSha256(stored.sha256))throw new Error('MUSIC_OUTPUT_INVALID');const previous=object(object(job.response).audioOutput);if(previous.storageId){if(previous.storageId!==args.storageId||previous.providerRequestId!==args.providerRequestId||previous.generatedText!==args.generatedText)throw new Error('MUSIC_OUTPUT_CONFLICT');await mediaOutputBinding(ctx,job,args.storageId,stored.sha256,stored.size);return null;}await recordMediaOutputBinding(ctx,job,args.storageId,stored.sha256,stored.size);await ctx.db.patch(job._id,{executionStage:'AUDIO_QC',progress:75,...(args.providerCostUsd!==undefined?{providerCostUsd:args.providerCostUsd}:{}),response:{...object(job.response),audioOutput:{storageId:args.storageId,checksum:stored.sha256,byteSize:stored.size,contentType:'audio/mpeg',model:job.model,providerRequestId:args.providerRequestId,generatedText:args.generatedText,streamCompleted:true,storedAt:Date.now()},...(args.usage!==undefined?{usage:boundedProviderUsage(args.usage)}:{})},updatedAt:Date.now()});return null;}});
+export const recordMusicOutput=internalMutation({args:{...leaseArgs,storageId:v.id('_storage'),providerRequestId:v.string(),actualModel:v.string(),generatedText:v.string(),providerCostUsd:v.optional(v.number()),usage:v.optional(v.any())},returns:v.null(),handler:async(ctx,args)=>{const job=await load(ctx,args.jobId);assertLease(job,args.leaseId);if(job.operation!=='PREPARATION'||object(job.request).preparationKind!=='MUSIC'||!job.submissionStartedAt||job.providerRequestId!==args.providerRequestId||job.model!==args.actualModel||new TextEncoder().encode(args.generatedText).length>MUSIC_LIMITS.maxTextBytes||args.providerCostUsd!==undefined&&(!Number.isFinite(args.providerCostUsd)||args.providerCostUsd<musicContract(job.model).songUsd))throw new Error('MUSIC_OUTPUT_INVALID');const stored=await ctx.db.system.get('_storage',args.storageId);if(!stored||stored.contentType!=='audio/mpeg'||stored.size<1||stored.size>musicLimits(job.model).maxDecodedBytes||!normalizeSha256(stored.sha256))throw new Error('MUSIC_OUTPUT_INVALID');const previous=object(object(job.response).audioOutput);if(previous.storageId){if(previous.storageId!==args.storageId||previous.providerRequestId!==args.providerRequestId||previous.generatedText!==args.generatedText)throw new Error('MUSIC_OUTPUT_CONFLICT');await mediaOutputBinding(ctx,job,args.storageId,stored.sha256,stored.size);return null;}await recordMediaOutputBinding(ctx,job,args.storageId,stored.sha256,stored.size);await ctx.db.patch(job._id,{executionStage:'AUDIO_QC',progress:75,...(args.providerCostUsd!==undefined?{providerCostUsd:args.providerCostUsd}:{}),response:{...object(job.response),audioOutput:{storageId:args.storageId,checksum:stored.sha256,byteSize:stored.size,contentType:'audio/mpeg',model:job.model,providerRequestId:args.providerRequestId,generatedText:args.generatedText,streamCompleted:true,storedAt:Date.now()},...(args.usage!==undefined?{usage:boundedProviderUsage(args.usage)}:{})},updatedAt:Date.now()});return null;}});
 
 /** Cancel only an originating recipe job which has certainly not crossed the
  * provider fence. A linked/reused job belongs to its original run. */

@@ -1,20 +1,40 @@
 import { sha256Equal } from '../../../renderer/src/media/sha256';
-import { REVIEWED_OPERATION_CONTRACTS } from './model-registry';
+import { REVIEWED_OPERATION_CONTRACTS, musicContract } from './model-registry';
 const row = (value: unknown): Record<string, any> => value && typeof value === 'object' && !Array.isArray(value) ? value as Record<string, any> : {};
 const json = (value: unknown) => JSON.stringify(value, (_key, item) => item && typeof item === 'object' && !Array.isArray(item) ? Object.fromEntries(Object.keys(item).sort().map(key => [key, item[key]])) : item);
 /** Application acceptance bounds, not a provider minimum-duration guarantee.
  * Stream completeness and exact decoded bytes remain separate requirements. */
 export const MUSIC_OUTPUT_POLICY = { version: 'MUSIC_CLIP_REVIEW_RANGE_V1', minimumSeconds: 20, maximumSeconds: 30.1, nominalSeconds: 30 } as const;
 export function musicQcError(code: string) { return Object.assign(new Error(code), { code }); }
-export function assertMusicOutputProbe(value: unknown, savedValue: unknown) {
+export function musicPolicy(model: string) {
+    return musicContract(model).nominalDurationSeconds === null
+        ? { version: 'MUSIC_SCORE_REVIEW_RANGE_V1', minimumSeconds: 45, maximumSeconds: 300.1, nominalSeconds: null }
+        : MUSIC_OUTPUT_POLICY;
+}
+export function assertMusicOutputProbe(value: unknown, savedValue: unknown, model: string = REVIEWED_OPERATION_CONTRACTS.music.modelId) {
+    const policy = musicPolicy(model);
     const proof = row(value), saved = row(savedValue);
     if (proof.hasAudio !== true || proof.hasVideo !== false || proof.audioCodec !== 'mp3' || proof.audioFormat !== 'mp3' || proof.channels !== 2 || ![44100,48000].includes(Number(proof.sampleRate)) || proof.durationMeasurement !== 'DECODED_PCM_SAMPLES_V1' || proof.decodedSampleRate !== 16000 || !Number.isSafeInteger(proof.decodedSampleCount) || proof.decodedSampleCount <= 0 || proof.durationSeconds !== proof.decodedSampleCount / 16000 || proof.byteSize !== saved.byteSize || !sha256Equal(proof.checksum,saved.checksum)) throw musicQcError('MUSIC_OUTPUT_INVALID');
-    if (proof.durationSeconds < MUSIC_OUTPUT_POLICY.minimumSeconds || proof.durationSeconds > MUSIC_OUTPUT_POLICY.maximumSeconds) throw musicQcError('MUSIC_DURATION_REVIEW_REQUIRED');
+    if (proof.durationSeconds < policy.minimumSeconds || proof.durationSeconds > policy.maximumSeconds) throw musicQcError('MUSIC_DURATION_REVIEW_REQUIRED');
     return proof.durationSeconds as number;
 }
 export function retryableMusicQc(code: string) { return ['MUSIC_QC_UNAVAILABLE','MUSIC_QC_LEASE_EXPIRED'].includes(code); }
 export function safeMusicQcCode(code: string) { return ['MUSIC_OUTPUT_INVALID','MUSIC_OUTPUT_CHANGED','MUSIC_DURATION_REVIEW_REQUIRED','MUSIC_QC_INVALID_RESPONSE','MUSIC_QC_AUTHORITY_DENIED'].includes(code) ? code : 'MUSIC_OUTPUT_REVIEW_REQUIRED'; }
 export const MUSIC_LIMITS = { maxPromptCharacters: 4000, maxDecodedBytes: 3 * 1024 * 1024, maxSseBytes: 5 * 1024 * 1024, maxTextBytes: 64 * 1024, maxEvents: 4096, timeoutMs: 180000 } as const;
+export function musicLimits(model: string) {
+    return musicPolicy(model).nominalSeconds === null
+        ? { ...MUSIC_LIMITS, maxDecodedBytes: 13 * 1024 * 1024, maxSseBytes: 20 * 1024 * 1024, maxEvents: 16384 }
+        : MUSIC_LIMITS;
+}
+
+// Older clip catalogs published the price only in the description. When a
+// request fee is exposed, both feeds must agree on the exact reviewed rate.
+function matchesSongPrice(pricing: Record<string, unknown>, endpoint: boolean, rate: number, explicit: boolean) {
+    const zeros = endpoint ? ['prompt', 'completion', 'discount'] : ['prompt', 'completion'];
+    return Object.keys(pricing).length === zeros.length + Number(explicit)
+        && zeros.every(key => pricing[key] === 0 || pricing[key] === '0')
+        && (!explicit || pricing.request === rate || pricing.request === String(rate) || pricing.request === rate.toFixed(2));
+}
 export interface MusicQuoteCertificate {
     version: string;
     model: string;
@@ -24,14 +44,14 @@ export interface MusicQuoteCertificate {
     endpointFingerprint: string;
     sku: 'song';
     quantity: 1;
-    nominalDurationSeconds: 30;
+    nominalDurationSeconds: 30 | null;
     format: 'mp3';
     advertisedSongUsd: number;
     reservedProviderUsd: number;
     checkedAt: number;
 }
-export function certifyMusicQuote(models: unknown, endpoints: unknown, checkedAt = Date.now()): MusicQuoteCertificate {
-    const contract = REVIEWED_OPERATION_CONTRACTS.music;
+export function certifyMusicQuote(models: unknown, endpoints: unknown, checkedAt = Date.now(), modelId: string = REVIEWED_OPERATION_CONTRACTS.music.modelId): MusicQuoteCertificate {
+    const contract = musicContract(modelId);
     const catalog = row(models);
     const list = Array.isArray(catalog.data) ? catalog.data : [];
     const model = row(list.find((entry: any) => entry.id === contract.modelId));
@@ -40,10 +60,21 @@ export function certifyMusicQuote(models: unknown, endpoints: unknown, checkedAt
     const endpoint = row(values[0]);
     const architecture = row(model.architecture);
     const pricing = row(model.pricing), cost = row(endpoint.pricing);
-    if (model.id !== contract.modelId || model.canonical_slug !== contract.canonicalSlug || !String(model.description ?? '').startsWith(contract.priceEvidencePrefix) || json(architecture.input_modalities) !== json(['text', 'image']) || json(architecture.output_modalities) !== json(['text', 'audio']) || model.supported_voices !== null || detail.id !== contract.modelId || values.length !== 1 || endpoint.name !== contract.endpointName || endpoint.tag !== contract.providerTag || endpoint.provider_name !== 'Google AI Studio' || endpoint.model_id !== contract.modelId || endpoint.status !== 0 || json(Object.keys(pricing).sort()) !== json(['completion', 'prompt']) || Object.values(pricing).some(value => value !== 0 && value !== '0') || json(Object.keys(cost).sort()) !== json(['completion', 'discount', 'prompt']) || Object.values(cost).some(value => value !== 0 && value !== '0') || json([...(endpoint.supported_parameters ?? [])].sort()) !== json(['max_tokens', 'response_format', 'seed', 'temperature', 'top_p']))
+    const full = contract.nominalDurationSeconds === null;
+    const explicit = full || 'request' in pricing || 'request' in cost;
+    if (model.id !== contract.modelId || model.canonical_slug !== contract.canonicalSlug
+        || !String(model.description ?? '').startsWith(contract.priceEvidencePrefix)
+        || json(architecture.input_modalities) !== json(['text', full ? 'audio' : 'image'])
+        || json(architecture.output_modalities) !== json(['text', 'audio']) || model.supported_voices !== null
+        || detail.id !== contract.modelId || values.length !== 1 || endpoint.name !== contract.endpointName
+        || endpoint.tag !== contract.providerTag || endpoint.provider_name !== 'Google AI Studio'
+        || endpoint.model_id !== contract.modelId || endpoint.status !== 0
+        || !matchesSongPrice(pricing, false, contract.songUsd, explicit)
+        || !matchesSongPrice(cost, true, contract.songUsd, explicit)
+        || json([...(endpoint.supported_parameters ?? [])].sort()) !== json(['max_tokens', 'response_format', 'seed', 'temperature', 'top_p']))
         throw new Error('MUSIC_CATALOG_CHANGED');
     const facts = { model: { id: model.id, canonical_slug: model.canonical_slug, description: contract.priceEvidencePrefix, architecture: { input_modalities: architecture.input_modalities, output_modalities: architecture.output_modalities }, supported_voices: null, pricing }, endpoints: { id: detail.id, endpoints: [{ name: endpoint.name, tag: endpoint.tag, provider_name: endpoint.provider_name, model_id: endpoint.model_id, status: endpoint.status, supported_parameters: endpoint.supported_parameters, pricing: cost }] } };
-    return { version: contract.version, model: contract.modelId, canonicalSlug: contract.canonicalSlug, providerTag: contract.providerTag, endpointName: contract.endpointName, endpointFingerprint: json(facts), sku: 'song', quantity: 1, nominalDurationSeconds: 30, format: 'mp3', advertisedSongUsd: contract.songUsd, reservedProviderUsd: contract.reservationUsd, checkedAt };
+    return { version: contract.version, model: contract.modelId, canonicalSlug: contract.canonicalSlug, providerTag: contract.providerTag, endpointName: contract.endpointName, endpointFingerprint: json(facts), sku: 'song', quantity: 1, nominalDurationSeconds: contract.nominalDurationSeconds, format: 'mp3', advertisedSongUsd: contract.songUsd, reservedProviderUsd: contract.reservationUsd, checkedAt };
 }
 export function assertMusicQuote(value: unknown): MusicQuoteCertificate { const quote = row(value); if (typeof quote.endpointFingerprint !== 'string' || quote.endpointFingerprint.length > 16000 || typeof quote.checkedAt !== 'number' || !Number.isFinite(quote.checkedAt))
     throw new Error('MUSIC_QUOTE_INVALID'); let facts; try {
@@ -51,13 +82,13 @@ export function assertMusicQuote(value: unknown): MusicQuoteCertificate { const 
 }
 catch {
     throw new Error('MUSIC_QUOTE_INVALID');
-} const expected = certifyMusicQuote({ data: [row(facts).model] }, { data: row(facts).endpoints }, quote.checkedAt); if (json(quote) !== json(expected))
+} const expected = certifyMusicQuote({ data: [row(facts).model] }, { data: row(facts).endpoints }, quote.checkedAt, quote.model); if (json(quote) !== json(expected))
     throw new Error('MUSIC_QUOTE_INVALID'); return expected; }
 export function sameMusicQuote(a: unknown, b: unknown) { const left = assertMusicQuote(a), right = assertMusicQuote(b); return json({ ...left, checkedAt: 0 }) === json({ ...right, checkedAt: 0 }); }
 export function freshMusicQuote(value: unknown, timestamp = Date.now()) { const quote = assertMusicQuote(value); if (timestamp - quote.checkedAt > 30000 || quote.checkedAt > timestamp + 1000)
     throw new Error('MUSIC_QUOTE_STALE'); return quote; }
 /** No paid request here. Token-zero metadata is explicitly NOT a free SKU. */
-export async function quoteMusic(fetcher: typeof fetch = fetch) { const model = REVIEWED_OPERATION_CONTRACTS.music.modelId; const results = await Promise.all([fetcher('https://openrouter.ai/api/v1/models?output_modalities=audio', { redirect: 'error', signal: AbortSignal.timeout(15000) }), fetcher('https://openrouter.ai/api/v1/models/' + model + '/endpoints', { redirect: 'error', signal: AbortSignal.timeout(15000) })]); const bodies = []; for (const response of results) {
+export async function quoteMusic(fetcher: typeof fetch = fetch, model: string = REVIEWED_OPERATION_CONTRACTS.music.modelId) { musicContract(model); const results = await Promise.all([fetcher('https://openrouter.ai/api/v1/models?output_modalities=audio', { redirect: 'error', signal: AbortSignal.timeout(15000) }), fetcher('https://openrouter.ai/api/v1/models/' + model + '/endpoints', { redirect: 'error', signal: AbortSignal.timeout(15000) })]); const bodies = []; for (const response of results) {
     if (!response.ok)
         throw new Error('MUSIC_CATALOG_UNAVAILABLE');
     const reader = response.body?.getReader();
@@ -86,7 +117,7 @@ export async function quoteMusic(fetcher: typeof fetch = fetch) { const model = 
         at += chunk.length;
     }
     bodies.push(JSON.parse(new TextDecoder().decode(bytes)));
-} return certifyMusicQuote(bodies[0], bodies[1]); }
+} return certifyMusicQuote(bodies[0], bodies[1], Date.now(), model); }
 export interface MusicStreamResult {
     audio: Uint8Array;
     contentType: 'audio/mpeg';
@@ -98,7 +129,9 @@ export interface MusicStreamResult {
 }
 /** Strict framing and completion: an HTTP200 or a playable prefix is never
  * proof of a completed song. Only a complete stream can reach private QC. */
-export async function parseMusicStream(response: Response, onAccepted?: (id: string) => Promise<void>): Promise<MusicStreamResult> {
+export async function parseMusicStream(response: Response, onAccepted?: (id: string) => Promise<void>, modelId: string = REVIEWED_OPERATION_CONTRACTS.music.modelId): Promise<MusicStreamResult> {
+    const contract = musicContract(modelId);
+    const limits = musicLimits(modelId);
     if (!response.headers.get('content-type')?.toLowerCase().startsWith('text/event-stream') || !response.body)
         throw new Error('MUSIC_STREAM_INVALID');
     const reader = response.body.getReader(), decoder = new TextDecoder('utf-8', { fatal: true });
@@ -115,7 +148,7 @@ export async function parseMusicStream(response: Response, onAccepted?: (id: str
             return;
         const value = data.join('\n');
         data = [];
-        if (++events > MUSIC_LIMITS.maxEvents)
+        if (++events > limits.maxEvents)
             throw new Error('MUSIC_STREAM_TOO_LARGE');
         if (done)
             throw new Error('MUSIC_STREAM_TRAILING_DATA');
@@ -128,8 +161,8 @@ export async function parseMusicStream(response: Response, onAccepted?: (id: str
             throw new Error('MUSIC_STREAM_PROVIDER_ERROR');
         if (chunk.id !== undefined)
             await accept(chunk.id);
-        const contract = REVIEWED_OPERATION_CONTRACTS.music;
-        if (chunk.model !== undefined && ![contract.modelId, contract.canonicalSlug].includes(chunk.model))
+
+        if (chunk.model !== undefined && chunk.model !== contract.modelId && chunk.model !== contract.canonicalSlug)
             throw new Error('MUSIC_MODEL_CHANGED');
         const choices = chunk.choices;
         if (!Array.isArray(choices) || choices.length > 1)
@@ -151,7 +184,7 @@ export async function parseMusicStream(response: Response, onAccepted?: (id: str
                 if (typeof audio.data !== 'string' || stopped && base64.length > 0 && audio.data.length > 0 && chunk.usage)
                     throw new Error('MUSIC_STREAM_INVALID');
                 base64 += audio.data;
-                if (base64.length > Math.ceil(MUSIC_LIMITS.maxDecodedBytes / 3) * 4 || !/^[A-Za-z0-9+/=]*$/.test(audio.data))
+                if (base64.length > Math.ceil(limits.maxDecodedBytes / 3) * 4 || !/^[A-Za-z0-9+/=]*$/.test(audio.data))
                     throw new Error('MUSIC_AUDIO_TOO_LARGE');
             }
             for (const item of [audio.transcript, row(choice.delta).content])
@@ -159,7 +192,7 @@ export async function parseMusicStream(response: Response, onAccepted?: (id: str
                     if (typeof item !== 'string')
                         throw new Error('MUSIC_STREAM_INVALID');
                     text += item;
-                    if (new TextEncoder().encode(text).length > MUSIC_LIMITS.maxTextBytes)
+                    if (new TextEncoder().encode(text).length > limits.maxTextBytes)
                         throw new Error('MUSIC_TEXT_TOO_LARGE');
                 }
         }
@@ -184,7 +217,7 @@ export async function parseMusicStream(response: Response, onAccepted?: (id: str
             if (part.done)
                 break;
             total += part.value.length;
-            if (total > MUSIC_LIMITS.maxSseBytes)
+            if (total > limits.maxSseBytes)
                 throw new Error('MUSIC_STREAM_TOO_LARGE');
             buffer += decoder.decode(part.value, { stream: true });
             for (;;) {
@@ -200,7 +233,7 @@ export async function parseMusicStream(response: Response, onAccepted?: (id: str
                 else if (line.startsWith('data:'))
                     data.push(line.slice(5).replace(/^ /, ''));
             }
-            if (buffer.length > MUSIC_LIMITS.maxSseBytes)
+            if (buffer.length > limits.maxSseBytes)
                 throw new Error('MUSIC_STREAM_TOO_LARGE');
             if (done)
                 break;
@@ -208,13 +241,13 @@ export async function parseMusicStream(response: Response, onAccepted?: (id: str
         buffer += decoder.decode();
         if (buffer.trim() || data.length)
             throw new Error('MUSIC_STREAM_INCOMPLETE');
-        if (!done || !stopped || !id || !base64 || base64.length % 4 !== 0 || !/^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/.test(base64))
+        if (!done || !stopped || !id || !base64 || base64.length % 4 !== 0 || !/^[A-Za-z0-9+/]+={0,2}$/.test(base64))
             throw new Error('MUSIC_STREAM_INCOMPLETE');
         const binary = atob(base64);
         const audio = Uint8Array.from(binary, char => char.charCodeAt(0));
-        if (!audio.length || audio.length > MUSIC_LIMITS.maxDecodedBytes || btoa(binary) !== base64)
+        if (!audio.length || audio.length > limits.maxDecodedBytes || btoa(binary) !== base64)
             throw new Error('MUSIC_AUDIO_INVALID');
-        return { audio, contentType: 'audio/mpeg', modelUsed: REVIEWED_OPERATION_CONTRACTS.music.modelId, providerRequestId: id, generatedText: text, ...(costUsd !== undefined ? { costUsd } : {}), ...(usage !== undefined ? { usage } : {}) };
+        return { audio, contentType: 'audio/mpeg', modelUsed: contract.modelId, providerRequestId: id, generatedText: text, ...(costUsd !== undefined ? { costUsd } : {}), ...(usage !== undefined ? { usage } : {}) };
     }
     finally {
         await reader.cancel().catch(() => undefined);

@@ -77,7 +77,7 @@ export interface WorkspaceControlData {
     resources: ResourceVersionView[];
     resourceCursor: string | null;
     assets: WorkspaceAssetView[];
-    voices: Array<{ id: string; name: string; kind: string; status: string; state: WorkspaceResourceState; hasConsent: boolean; sampleCount: number; sampleAssetIds: string[]; voiceVersionId?: string }>;
+    voices: Array<{ id: string; name: string; kind: string; stockModelName?: string; stockUsdPerCharacter?: number; status: string; state: WorkspaceResourceState; hasConsent: boolean; sampleCount: number; sampleAssetIds: string[]; voiceVersionId?: string }>;
     bibles: BibleView[];
     boundResources: Array<{ id: string; resourceId: string; name: string; kind: ProjectResourceKind; versionNumber: number; state: WorkspaceResourceState; voiceVersionId?: string }>;
     plannedBibleId: string | null;
@@ -97,6 +97,9 @@ export interface ContinuationSourceView {
 }
 
 export interface ShotOperationControls {
+    /** Local confirmation for a draft duration change. Never copied to shot metadata. */
+    confirmMotionDurationChange?: boolean;
+    avatarPerformance?: import('../ai/video-routing').AvatarPerformance;
     operation: import('../ai/video-routing').VideoOperation;
     audioPolicy: import('../ai/video-routing').VideoAudioPolicy;
     referenceAssetIds: string[];
@@ -214,9 +217,8 @@ export function validateVideoOperationRequirements(input: {
     if (input.audioPolicy === 'KEEP_SOURCE' && !input.hasVideoReference && input.operation !== 'EXTEND') throw new Error('Keeping source audio requires a source video.');
     if (input.audioPolicy === 'USE_RECORDING' && !input.hasAudioReference) throw new Error('Select a project audio recording.');
     if (input.operation === 'UPSCALE') {
-        // Current reviewed OpenRouter upscale controls: factor 1.5–3 and
-        // creativity 0 (precise) / 1 (creative). Routes still certify support.
-        if (!Number.isFinite(input.upscaleFactor) || input.upscaleFactor! < 1.5 || input.upscaleFactor! > 3) throw new Error('Choose an upscale factor between 1.5 and 3.');
+        const limit = input.upscaleMode === 'CREATIVE' ? 5 : 3;
+        if (!Number.isFinite(input.upscaleFactor) || input.upscaleFactor! < 1 || input.upscaleFactor! > limit) throw new Error(`Choose an upscale factor between 1 and ${limit}.`);
         if (!['PRECISE', 'CREATIVE'].includes(input.upscaleMode || '')) throw new Error('Choose precise or creative upscaling.');
     }
 }
@@ -227,7 +229,7 @@ export function supportsCatalogUpscaleControls(raw: unknown, factor: number | un
     if (!raw || typeof raw !== 'object' || Array.isArray(raw) || !Number.isFinite(factor) || !Number.isInteger(creativity)) return false;
     const catalog = raw as { upscale_factor?: { min?: unknown; max?: unknown } | null; creativity?: unknown };
     const range = catalog.upscale_factor;
-    return Boolean(range && typeof range.min === 'number' && typeof range.max === 'number' && Number.isFinite(range.min) && Number.isFinite(range.max) && factor! >= range.min && factor! <= range.max && Array.isArray(catalog.creativity) && catalog.creativity.includes(creativity));
+    return Boolean((creativity === 0 || creativity === 1) && factor! >= 1 && factor! <= (creativity === 1 ? 5 : 3) && range && typeof range.min === 'number' && typeof range.max === 'number' && Number.isFinite(range.min) && Number.isFinite(range.max) && factor! >= range.min && factor! <= range.max && Array.isArray(catalog.creativity) && catalog.creativity.includes(creativity));
 }
 
 export function validateShotOperationControls(controls: ShotOperationControls, assets: Array<Pick<WorkspaceAssetView, 'id' | 'mimeType'>>, continuationSources: ContinuationSourceView[] = []) {
@@ -241,6 +243,14 @@ export function validateShotOperationControls(controls: ShotOperationControls, a
         if (!asset) throw new Error('Select media from this project.');
         return asset;
     });
+    const avatar = controls.avatarPerformance;
+    if (controls.operation === 'LIP_SYNC' && avatar) {
+        if (!['avatar6','avatar6Turbo'].includes(avatar.profile) || !['1080p','2K'].includes(avatar.resolution) ||
+            (avatar.motionPrompt !== undefined && (typeof avatar.motionPrompt !== 'string' || avatar.motionPrompt.length > 600))) throw new Error('Choose a valid avatar model, resolution and motion direction.');
+        if (avatar.permissionConfirmed !== true || selected.length !== 2 || controls.firstFrameAssetId || controls.lastFrameAssetId ||
+            !selected.some(asset => asset.id === avatar.portraitAssetId && asset.mimeType.startsWith('image/')) ||
+            !selected.some(asset => asset.id === avatar.recordingAssetId && asset.mimeType.startsWith('audio/'))) throw new Error('Lip sync needs permission for this exact portrait and recording.');
+    }
     resolveShotReferencePrompt({ ...controls, prompt: '', assets });
     for (const frame of [controls.firstFrameAssetId, controls.lastFrameAssetId].filter(Boolean)) {
         if (!byId.get(frame)?.mimeType.startsWith('image/')) throw new Error('Frames must be project images.');

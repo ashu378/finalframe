@@ -129,7 +129,7 @@ export async function loadWorkspaceControls(projectExternalId: string, productio
                     const segment = object(value);
                     return { speakerResourceVersionId: String(segment.speakerResourceVersionId || ''), voiceVersionId: String(segment.voiceVersionId || ''), startSeconds: Number(segment.startSeconds), durationSeconds: Number(segment.durationSeconds), text: String(segment.text || ''), ...(typeof segment.delivery === 'string' ? { delivery: segment.delivery } : {}) };
                 }),
-                operationControls: { operation: (typeof metadata.operation === 'string' ? metadata.operation : 'GENERATE') as ShotOperationControls['operation'], audioPolicy: (typeof metadata.audioPolicy === 'string' ? metadata.audioPolicy : 'SILENT') as ShotOperationControls['audioPolicy'], referenceAssetIds: (shot.requiredAssetIds ?? []).filter((id) => mediaById.has(id)), firstFrameAssetId: typeof metadata.firstFrameAssetId === 'string' ? metadata.firstFrameAssetId : '', lastFrameAssetId: typeof metadata.lastFrameAssetId === 'string' ? metadata.lastFrameAssetId : '', previousJobId: typeof metadata.previousJobId === 'string' ? metadata.previousJobId : '', referenceBindings, editInstructions: { change: typeof edit.change === 'string' ? edit.change : '', preserve: typeof edit.preserve === 'string' ? edit.preserve : '', timing: typeof edit.timing === 'string' ? edit.timing : '' }, ...(typeof metadata.upscaleFactor === 'number' ? { upscaleFactor: metadata.upscaleFactor } : {}), ...(metadata.creativity === 0 ? { upscaleMode: 'PRECISE' as const } : metadata.creativity === 1 ? { upscaleMode: 'CREATIVE' as const } : {}) },
+                operationControls: { ...(metadata.avatarPerformance ? { avatarPerformance: metadata.avatarPerformance as ShotOperationControls['avatarPerformance'] } : {}), operation: (typeof metadata.operation === 'string' ? metadata.operation : 'GENERATE') as ShotOperationControls['operation'], audioPolicy: (typeof metadata.audioPolicy === 'string' ? metadata.audioPolicy : metadata.generateAudio === true ? 'GENERATE' : 'SILENT') as ShotOperationControls['audioPolicy'], referenceAssetIds: (shot.requiredAssetIds ?? []).filter((id) => mediaById.has(id)), firstFrameAssetId: typeof metadata.firstFrameAssetId === 'string' ? metadata.firstFrameAssetId : '', lastFrameAssetId: typeof metadata.lastFrameAssetId === 'string' ? metadata.lastFrameAssetId : '', previousJobId: typeof metadata.previousJobId === 'string' ? metadata.previousJobId : '', referenceBindings, editInstructions: { change: typeof edit.change === 'string' ? edit.change : '', preserve: typeof edit.preserve === 'string' ? edit.preserve : '', timing: typeof edit.timing === 'string' ? edit.timing : '' }, ...(typeof metadata.upscaleFactor === 'number' ? { upscaleFactor: metadata.upscaleFactor } : {}), ...(metadata.creativity === 0 ? { upscaleMode: 'PRECISE' as const } : metadata.creativity === 1 ? { upscaleMode: 'CREATIVE' as const } : {}) },
                 takes: await Promise.all(shot.takes.map(async (take) => {
                     const approval = await client.query(api.resourceStates.get, { projectId: project._id, resourceType: 'shotVersion', resourceId: take._id });
                     const media = take.assetId ? mediaById.get(take.assetId) : undefined;
@@ -149,7 +149,7 @@ export async function loadWorkspaceControls(projectExternalId: string, productio
         role: resourceRows.projectRole, canEdit: resourceRows.projectRole === 'OWNER' || resourceRows.projectRole === 'EDITOR',
         resources: resourceRows.page.filter((row) => !row.archived).map(resourceView), resourceCursor: resourceRows.isDone ? null : resourceRows.continueCursor,
         assets: await Promise.all(assetRows.map(async (asset) => { const state = await client.query(api.resourceStates.get, { projectId: project._id, resourceType: 'asset', resourceId: asset._id }); return { id: asset._id.toString(), name: asset.name || (asset.roles.includes('NARRATION') ? `Narration · ${asset._id.toString().slice(-6)}` : 'Project media'), mimeType: asset.mimeType || 'application/octet-stream', ...(typeof asset.durationSeconds === 'number' && Number.isFinite(asset.durationSeconds) ? { durationSeconds: asset.durationSeconds } : {}), url: asset.storageUrl ?? null, state: state.state as WorkspaceResourceState }; })),
-        voices: await Promise.all(voices.map(async (voice) => { const state = await client.query(api.resourceStates.get, { projectId: project._id, resourceType: 'voice', resourceId: voice._id }); return { id: voice._id.toString(), name: voice.name, kind: voice.kind, status: voice.status, state: state.state as WorkspaceResourceState, hasConsent: voice.hasConsent, sampleCount: voice.sampleAssetIds?.length ?? 0, sampleAssetIds: (voice.sampleAssetIds ?? []).map(String), voiceVersionId: voice.voiceVersionId?.toString() }; })), bibles,
+        voices: await Promise.all(voices.map(async (voice) => { const state = await client.query(api.resourceStates.get, { projectId: project._id, resourceType: 'voice', resourceId: voice._id }); return { id: voice._id.toString(), name: voice.name, kind: voice.kind, stockModelName: voice.stockModelName, stockUsdPerCharacter: voice.stockUsdPerCharacter, status: voice.status, state: state.state as WorkspaceResourceState, hasConsent: voice.hasConsent, sampleCount: voice.sampleAssetIds?.length ?? 0, sampleAssetIds: (voice.sampleAssetIds ?? []).map(String), voiceVersionId: voice.voiceVersionId?.toString() }; })), bibles,
         boundResources, plannedBibleId: typeof snapshot.continuityBibleId === 'string' ? snapshot.continuityBibleId : null,
         continuationSources, scenes, timelines: timelineRows, acceptedStoryStateId: episode?.acceptedStoryStateId?.toString() ?? null,
         acceptedStory: accepted ? (accepted.resource as Doc<'episodeStoryStates'>).snapshot as StorySnapshotView : null,
@@ -238,14 +238,29 @@ export async function saveShotOperationControls(input: { projectExternalId: stri
         const previous = continuationSources.find(source => source.providerJobId === input.controls.previousJobId);
         const operation = input.controls.operation;
         const videoTask = videoTaskForOperation(operation);
+        const adjustMotionDuration = operation === 'PERFORMANCE_TRANSFER' && shot.durationSeconds !== 5;
+        if (adjustMotionDuration && input.controls.confirmMotionDurationChange !== true) {
+            return { success: false as const, error: 'Confirm the five-second duration for this draft shot before saving.' };
+        }
+        if (operation === 'PERFORMANCE_TRANSFER' && input.controls.audioPolicy !== 'SILENT') {
+            return { success: false as const, error: 'Choose silent footage for performance transfer.' };
+        }
         const metadata = { ...object(shot.metadata), operation, videoTask, audioPolicy: input.controls.audioPolicy,
+            ...(operation === 'LIP_SYNC' && input.controls.avatarPerformance
+                ? { avatarPerformance: input.controls.avatarPerformance, resolution: input.controls.avatarPerformance.resolution }
+                : object(shot.metadata).avatarPerformance ? { avatarPerformance: null, resolution: null } : {}),
+            // A previous generation resolution does not apply to an edit of
+            // source footage. The reviewed motion operation has a fixed grid.
+            ...(['EDIT', 'APPEARANCE_EDIT', 'OBJECT_REPLACE', 'UPSCALE'].includes(operation) ? { resolution: null } : {}),
+            ...(operation === 'PERFORMANCE_TRANSFER' ? { resolution: '480p', aspectRatio: '16:9' } : {}),
             referenceBindings: referenceIntent.referenceBindings, editInstructions: referenceIntent.editInstructions ?? null,
             previousJobId: operation === 'EXTEND' ? previous!.providerJobId : null, previousModelId: operation === 'EXTEND' ? previous!.model : null,
             upscaleFactor: operation === 'UPSCALE' ? input.controls.upscaleFactor : null, creativity: operation === 'UPSCALE' ? (input.controls.upscaleMode === 'CREATIVE' ? 1 : 0) : null,
             generateAudio: input.controls.audioPolicy === 'GENERATE', requiresSourceAudioPreservation: input.controls.audioPolicy === 'KEEP_SOURCE',
             firstFrameAssetId: input.controls.firstFrameAssetId || null, lastFrameAssetId: input.controls.lastFrameAssetId || null,
             requiresFirstFrame: Boolean(input.controls.firstFrameAssetId), requiresLastFrame: Boolean(input.controls.lastFrameAssetId) };
-        await client.mutation(api.scenes.updateShot, { shotId: shot._id, expectedMetadata: shot.metadata ?? null, requiredAssetIds, metadata });
+        await client.mutation(api.scenes.updateShot, { shotId: shot._id, expectedMetadata: shot.metadata ?? null, requiredAssetIds,
+            ...(adjustMotionDuration ? { durationSeconds: 5 } : {}), metadata });
         revalidatePath(`/dashboard/projects/${input.projectExternalId}`);
         return { success: true as const };
     } catch (error) {

@@ -9,6 +9,38 @@ async function check(name,run){await run();checks++;console.log('PASS '+name);}
 async function main(){process.env.FINALFRAME_GENERATION_WORKER_ENABLED='true';process.env.FINALFRAME_PREPARATION_ENABLED='true';delete process.env.FINALFRAME_MUSIC_PREPARATION_ENABLED;
  await check('defaultflag and disabledSFX deny before credit/provider reservations',async()=>{const s=setup();await assert.rejects(s.prepare(),/MUSIC_DISABLED/);process.env.FINALFRAME_MUSIC_PREPARATION_ENABLED='true';await assert.rejects(s.prepare({kind:'SFX'}),/SFX_DISABLED_OR_INVALID/);assert.equal(s.creditReservations.length,0);});
  await check('freshfixedquote reserves52000micros once and binds idempotency to actor/body/version',async()=>{const s=setup();const result=await s.prepare();const again=await s.prepare();assert.equal(result._id,again._id);assert.equal(s.creditReservations.length,1);assert.equal(s.rows.get('hold').estimatedMicros,52000);assert.equal(s.rows.get(result._id).modelVersion,c.canonicalSlug);await assert.rejects(s.prepare({text:'A different song'}),/conflict/);s.rows.get('user')._id='other';await assert.rejects(s.prepare(),/conflict/);assert.equal(s.creditReservations.length,1);});
+ await check('Lyria 4 holds one score quote, preserves larger private bytes, and promotes only a measured score',async()=>{
+  const s=setup(),score=h.registry.REVIEWED_OPERATION_CONTRACTS.score;
+  const quote=await h.preparation.quotePreparation({kind:'MUSIC',text:s.args.text,selectedModel:score.modelId},fixtures.pricedMusic(score).fetcher);
+  const args={model:score.modelId,estimatedProviderCostUsd:quote.estimatedProviderCostUsd,quote};
+  await assert.rejects(s.prepare({...args,estimatedProviderCostUsd:.052}));
+  const { _id:jobId }=await s.prepare(args);
+  assert.equal((await s.prepare(args))._id,jobId);
+  assert.equal(s.rows.get(jobId).modelVersion,score.canonicalSlug);
+  assert.equal(s.rows.get('hold').estimatedMicros,130000);
+  await assert.rejects(s.musicFence(jobId));
+  s.rows.get(jobId).attemptCount=1;
+  await s.fence(jobId,{livePreparationQuote:quote});
+  const lease={jobId,leaseId:'lease',providerRequestId:fixtures.id};
+  await s.jobs.recordMusicAcceptance.handler(s.ctx,lease);
+  s.storage.size=9*1024*1024;
+  const stored={...lease,storageId:'private-music',actualModel:score.modelId};
+  await s.jobs.recordMusicOutput.handler(s.ctx,{...stored,generatedText:'Generated structure.'});
+  assert.equal(h.contracts.hasStoredMusicOutput(s.rows.get(jobId)),true);
+  const complete=durationSeconds=>s.jobs.completePreparation.handler(s.ctx,{...stored,contentType:'audio/mpeg',
+   musicProbe:{...proof(),durationSeconds,decodedSampleCount:16000*durationSeconds,byteSize:s.storage.size}});
+  await assert.rejects(complete(30));
+  await assert.rejects(complete(301));
+  await complete(290);
+  const job=s.rows.get(jobId),asset=s.rows.get(job.response.assetId);
+  assert.equal(job.status,'COMPLETED');
+  assert.equal(asset.durationSeconds,290);
+  assert.equal(asset.metadata.nominalDurationSeconds,null);
+  assert.equal(asset.metadata.musicOutputPolicy,'MUSIC_SCORE_REVIEW_RANGE_V1');
+  assert.equal(asset.metadata.visualApproval,'REQUIRES_HUMAN_REVIEW');
+  assert.equal(h.contracts.publicJob(job).nominalDurationSeconds,null);
+  assert.equal(s.creditSettlements.length,1);
+ });
  await check('fencechecks liveprice/status/currentactor and exact reservation before any submitmarker',async()=>{for(const mutate of [s=>s.rows.get('hold').estimatedMicros=51999,s=>s.rows.get('budget').status='PAUSED',s=>s.rows.get('studio-member').status='removed',s=>s.rows.get('user').status='disabled']){const s=setup();const result=await s.prepare();mutate(s);await assert.rejects(s.musicFence(result._id));assert.equal(s.rows.get(result._id).submissionStartedAt,undefined);}const s=setup(),result=await s.prepare();await assert.rejects(s.fence(result._id,{livePreparationQuote:{...q(),musicQuote:{...fixtures.quote(),reservedProviderUsd:.01}}}));assert.equal(s.rows.get(result._id).submissionStartedAt,undefined);});
  await check('accepted/incomplete stream is held without videopoll identity or another attempt',async()=>{const s=setup(),result=await s.prepare();await s.musicFence(result._id);await s.jobs.recordMusicAcceptance.handler(s.ctx,{jobId:result._id,leaseId:'lease',providerRequestId:fixtures.id});await s.jobs.fail.handler(s.ctx,{jobId:result._id,leaseId:'lease',errorCode:'MUSIC_STREAM_INCOMPLETE',ambiguous:true,retryable:true});const job=s.rows.get(result._id);assert.equal(job.executionStage,'RECONCILIATION_REQUIRED');assert.equal(job.providerJobId,undefined);assert.equal(job.providerRequestId,fixtures.id);assert.deepEqual(await s.jobs.claim.handler(s.ctx,{jobId:job._id}),{claimed:false});await assert.rejects(s.jobs.retry.handler(s.ctx,{jobId:job._id}),/reconcile/);assert.equal(s.creditReservations.length,1);});
  await check('completeprivatecheckpoint is immutable, noasset is exposed and QC retries retain paidoutput',async()=>{const s=setup(),jobId=await stored(s);assert.equal([...s.rows.values()].filter(row=>row.table==='assets'&&row.source==='AI_GENERATED').length,0);await assert.rejects(s.jobs.recordMusicOutput.handler(s.ctx,{jobId,leaseId:'lease',storageId:'different',providerRequestId:fixtures.id,actualModel:c.modelId,generatedText:'Original'}),/CONFLICT/);await s.jobs.fail.handler(s.ctx,{jobId,leaseId:'lease',errorCode:'MUSIC_QC_UNAVAILABLE',retryable:true});let job=s.rows.get(jobId);assert.equal(job.executionStage,'AUDIO_QC');assert.equal(job.response.audioOutput.storageId,'private-music');job.nextAttemptAt=0;const claimed=await s.jobs.claim.handler(s.ctx,{jobId});assert.equal(claimed.claimed,true);job=s.rows.get(jobId);assert.equal(job.attemptCount,1);assert.equal(job.executionStage,'AUDIO_QC');assert.equal(job.providerJobId,undefined);});

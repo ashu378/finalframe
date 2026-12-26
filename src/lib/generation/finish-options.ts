@@ -5,7 +5,7 @@ export const GENERATION_FINISH_OPTIONS = [
   { value: 'STANDARD', label: 'Standard · quality first' },
   { value: 'PREMIUM', label: 'Premium · approved models only' },
 ] as const;
-export const GENERATION_RESOLUTIONS = ['480p', '720p', '1080p'] as const;
+export const GENERATION_RESOLUTIONS = ['480p', '720p', '1080p', '2K', '4K'] as const;
 export type GenerationResolution = typeof GENERATION_RESOLUTIONS[number];
 export function generationFinish(value: unknown): QualityTier {
   if (value === undefined) return 'STANDARD';

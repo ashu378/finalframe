@@ -1,3 +1,4 @@
+import { PREPARATION_CHOICES } from '../src/lib/ai/model-registry';
 /** Pure worker policy shared by Convex mutations and executable contract tests. */
 export const GENERATION_TERMINAL = new Set(['COMPLETED', 'FAILED', 'CANCELED']);
 export const GENERATION_MAX_ATTEMPTS = 3;
@@ -52,7 +53,7 @@ export function safeGenerationError(code: string, preparation = false, active = 
   if (['RECIPE_CAST_REFERENCES_REQUIRED','RECIPE_CAST_BINDING_CHANGED','RECIPE_CAST_RESOURCE_UNAVAILABLE'].includes(code)) return 'This character needs approved project references. Open character setup, bind the draft to those references, and review it before creating a new take.';
   if (code === 'MISSING_API_KEY' || code === 'WORKER_DISABLED') return 'Video generation is not configured yet.';
   if (code === 'PROVIDER_RATE_LIMIT') return 'The video provider is busy. FinalFrame will check again shortly.';
-  if (code === 'PROVIDER_PAYMENT_REQUIRED') return 'Video generation is temporarily unavailable.';
+  if (code === 'PROVIDER_PAYMENT_REQUIRED') return 'The provider could not reserve credits. Wait for other jobs to finish, then check the studio balance and spending limit before trying again.';
   if (code === 'RECONCILIATION_REQUIRED') return 'This submission needs an administrator check before it can continue. It will not be submitted again automatically.';
   if (code.startsWith('ACTION_WINDOW_')) return code==='ACTION_WINDOW_WORKER_UNAVAILABLE' ? 'The shot repair is saved. Its finishing service is temporarily unavailable; resume this same job when it is ready.' : 'This localized repair could not preserve the source timing or picture safely. The original take and voices are retained; it will not be purchased again automatically.';
   if (code === 'MEDIA_VALIDATION_FAILED') return 'The generated video did not pass its technical checks. Your other takes are unchanged.';
@@ -79,13 +80,20 @@ export function validateMediaProbe(value: unknown, request: Record<string, unkno
   const [x, y] = String(request.ratio || '16:9').split(':').map(Number);
   if (!x || !y || Math.abs(width / height - x / y) > 0.08) throw new Error('MEDIA_VALIDATION_FAILED');
   const constraints = { ...request, ...object(request.constraints) };
+  let portraitShortEdge = 0;
   if (request.operation === 'LIP_SYNC') {
     const source = object(request.lipSyncSource); const quote = object(request.lipSyncQuote);
-    if (quote.version !== 'AVATAR_SUPPLIED_AUDIO_SOURCE_SECONDS_V1' || !Number.isFinite(Number(source.durationSeconds)) || Math.abs(duration - Number(source.durationSeconds)) > .1 || probe.hasAudio !== true) throw new Error('MEDIA_VALIDATION_FAILED');
+    if (quote.version === 'AVATAR_6_PORTRAIT_SECONDS_V1') {
+      if (!expectedModelId || quote.modelId !== expectedModelId || quote.motionExpressiveness !== 'less' || quote.resolution !== constraints.resolution || !['1080p','2K'].includes(String(quote.resolution))) throw new Error('MEDIA_VALIDATION_FAILED');
+      // HeyGen defines its 2K portrait tier by a 1620-pixel short edge.
+      portraitShortEdge = quote.resolution === '2K' ? 1620 : 1080;
+      if (Math.min(width, height) !== portraitShortEdge) throw new Error('MEDIA_VALIDATION_FAILED');
+    } else if (quote.version !== 'AVATAR_SUPPLIED_AUDIO_SOURCE_SECONDS_V1') throw new Error('MEDIA_VALIDATION_FAILED');
+    if (!Number.isFinite(Number(source.durationSeconds)) || Math.abs(duration - Number(source.durationSeconds)) > .100001 || probe.hasAudio !== true) throw new Error('MEDIA_VALIDATION_FAILED');
   }
   const resolution = typeof constraints.resolution === 'string' ? constraints.resolution.toLowerCase() : '';
   const dimensions = /^(\d+)x(\d+)$/.exec(resolution);
-  const expectedShortEdge = dimensions ? Math.min(Number(dimensions[1]), Number(dimensions[2])) : ({ '4k': 2160, '2k': 1440 } as Record<string, number>)[resolution] || (/^\d+p$/.test(resolution) ? Number.parseInt(resolution, 10) : 0);
+  const expectedShortEdge = portraitShortEdge || (dimensions ? Math.min(Number(dimensions[1]), Number(dimensions[2])) : ({ '4k': 2160, '2k': 1440 } as Record<string, number>)[resolution] || (/^\d+p$/.test(resolution) ? Number.parseInt(resolution, 10) : 0));
   const motionQuote = object(request.motionQuote);
   const motion = request.operation === 'PERFORMANCE_TRANSFER';
   if (motion && (motionQuote.version !== 'SEEDANCE_PROMPT_LED_VIDEO_REFERENCE_V1' || !expectedModelId || motionQuote.modelId !== expectedModelId || motionQuote.outputSeconds !== 5 || motionQuote.outputWidth !== 854 || motionQuote.outputHeight !== 480 || motionQuote.outputFps !== 24 || Math.abs(duration - 5) > .1 || width !== 854 || height !== 480)) throw new Error('MEDIA_VALIDATION_FAILED');
@@ -107,12 +115,22 @@ export function validateMediaProbe(value: unknown, request: Record<string, unkno
     const quote = object(request.upscaleQuote);
     const sourceWidth = Number(source.width); const sourceHeight = Number(source.height); const factor = Number(request.upscaleFactor);
     const maximumPixels = Number(quote.maximumOutputPixels);
-    if (!Number.isFinite(factor) || factor < 1.5 || factor > 3 || !Number.isFinite(maximumPixels) || maximumPixels !== 13_750_000 || width * height > maximumPixels || !sourceWidth || !sourceHeight) throw new Error('MEDIA_VALIDATION_FAILED');
+    if (typeof source.hasAudio === 'boolean' && source.hasAudio !== probe.hasAudio) throw new Error('MEDIA_VALIDATION_FAILED');
+    if (!Number.isFinite(factor) || factor < 1 || factor > (quote.creativity === 1 ? 5 : 3) || !Number.isFinite(maximumPixels) || maximumPixels !== 13_750_000 || width * height > maximumPixels || !sourceWidth || !sourceHeight) throw new Error('MEDIA_VALIDATION_FAILED');
     const expectedFactor = Math.min(factor, Math.sqrt(maximumPixels / (sourceWidth * sourceHeight)));
     // This technical tolerance accommodates encoded dimension grids; it is
     // not a provider promise of exact pixel rounding. Cost uses the hard cap.
     const expectedWidth = sourceWidth * expectedFactor; const expectedHeight = sourceHeight * expectedFactor;
-    if (Math.abs(width - expectedWidth) > Math.max(16, expectedWidth * .03) || Math.abs(height - expectedHeight) > Math.max(16, expectedHeight * .03) || width <= sourceWidth || height <= sourceHeight || Math.abs(duration - Number(source.durationSeconds)) > Math.max(.25, Number(source.durationSeconds) * .02)) throw new Error('MEDIA_VALIDATION_FAILED');
+    if (Math.abs(width - expectedWidth) > Math.max(16, expectedWidth * .03) || Math.abs(height - expectedHeight) > Math.max(16, expectedHeight * .03) || (factor === 1 ? width !== sourceWidth || height !== sourceHeight : width <= sourceWidth || height <= sourceHeight) || Math.abs(duration - Number(source.durationSeconds)) > Math.max(.25, Number(source.durationSeconds) * .02)) throw new Error('MEDIA_VALIDATION_FAILED');
+  }
+  if (object(request.editQuote).version === 'ALEPH_SOURCE_VIDEO_EDIT_V1') {
+    const source = object(request.editSource);
+    const sourceDuration = Number(source.durationSeconds);
+    const sourceRatio = Number(source.width) / Number(source.height);
+    if (expectedModelId !== 'runway/aleph-2' || source.hasAudio !== false || probe.hasAudio !== false ||
+        !Number.isFinite(sourceDuration) || !Number.isFinite(sourceRatio) || sourceDuration < 2 || sourceDuration > 15 ||
+        Math.abs(width / height - sourceRatio) > .03 || Math.abs(duration - sourceDuration) > Math.max(.25, sourceDuration * .02) ||
+        Math.max(width, height) > 1920 || Math.min(width, height) > 1080) throw new Error('MEDIA_VALIDATION_FAILED');
   }
   if (object(request.editQuote).version === 'FLUX_SOURCE_VIDEO_EDIT_V1') {
     const source = object(request.editSource);
@@ -150,7 +168,7 @@ export function publicJob(job: Record<string, unknown>) {
     model: typeof job.model === 'string' ? job.model : '',
     errorCode: status !== 'COMPLETED' && typeof job.errorCode === 'string' ? job.errorCode : undefined,
     errorMessage: status !== 'COMPLETED' && typeof job.errorCode === 'string' ? safeGenerationError(referencePolicyRejected?'REFERENCE_POLICY_REJECTED':job.errorCode, job.operation === 'PREPARATION', !GENERATION_TERMINAL.has(status)) : undefined,
-    ...(request.preparationKind==='MUSIC'&&typeof object(job.response).actualDurationSeconds==='number'?{actualDurationSeconds:Number(object(job.response).actualDurationSeconds),nominalDurationSeconds:30}:{}),
+    ...(request.preparationKind==='MUSIC'&&typeof object(job.response).actualDurationSeconds==='number'?{actualDurationSeconds:Number(object(job.response).actualDurationSeconds),nominalDurationSeconds:object(job.response).nominalDurationSeconds??null}:{}),
     ...(request.preparationKind==='SFX'&&typeof object(job.response).actualDurationSeconds==='number'?{actualDurationSeconds:Number(object(job.response).actualDurationSeconds)}:{}),
     assetId: typeof object(job.response).assetId === 'string' ? String(object(job.response).assetId) : undefined,
     transcriptText: job.operation === 'PREPARATION' && request.preparationKind === 'TRANSCRIPT' && typeof object(job.response).text === 'string' ? String(object(job.response).text) : undefined,
@@ -159,7 +177,7 @@ export function publicJob(job: Record<string, unknown>) {
   };
 }
 
-export function hasStoredMusicOutput(job:{operation?:string;request?:unknown;response?:unknown;model?:string;submissionStartedAt?:number;providerRequestId?:string}){const output=object(object(job.response).audioOutput);return job.operation==='PREPARATION'&&object(job.request).preparationKind==='MUSIC'&&Boolean(job.submissionStartedAt)&&output.streamCompleted===true&&typeof output.storageId==='string'&&typeof output.checksum==='string'&&Number.isSafeInteger(output.byteSize)&&Number(output.byteSize)>0&&Number(output.byteSize)<=3*1024*1024&&output.contentType==='audio/mpeg'&&output.model===job.model&&typeof output.providerRequestId==='string'&&output.providerRequestId===job.providerRequestId;}
+export function hasStoredMusicOutput(job:{operation?:string;request?:unknown;response?:unknown;model?:string;submissionStartedAt?:number;providerRequestId?:string}){const output=object(object(job.response).audioOutput);return job.operation==='PREPARATION'&&object(job.request).preparationKind==='MUSIC'&&Boolean(job.submissionStartedAt)&&output.streamCompleted===true&&typeof output.storageId==='string'&&typeof output.checksum==='string'&&Number.isSafeInteger(output.byteSize)&&Number(output.byteSize)>0&&Number(output.byteSize)<=(job.model===PREPARATION_CHOICES.SCORE?13:3)*1024*1024&&output.contentType==='audio/mpeg'&&output.model===job.model&&typeof output.providerRequestId==='string'&&output.providerRequestId===job.providerRequestId;}
 export function hasStoredImageOutput(job:{operation?:string;request?:unknown;response?:unknown;model?:string;submissionStartedAt?:number;providerRequestId?:string}) {
   const saved=object(object(job.response).imageOutput);
   return job.operation==='PREPARATION' && object(job.request).preparationKind==='CHARACTER_REFERENCE' && Boolean(job.submissionStartedAt) && saved.completed===true && saved.model===job.model && typeof saved.storageId==='string' && typeof saved.checksum==='string' && Number.isSafeInteger(saved.byteSize) && Number(saved.byteSize)>0 && Number(saved.byteSize)<=15*1024*1024 && ['image/png','image/jpeg','image/webp'].includes(String(saved.contentType)) && saved.providerRequestId===job.providerRequestId;
