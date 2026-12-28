@@ -1,13 +1,9 @@
 import { expect, test } from '@playwright/test';
 import path from 'node:path';
 
-test('replays a shot and captures its displayed frame at the original resolution', async ({
-    page,
-}) => {
+test('replays a shot and captures its displayed frame at the original resolution', async ({ page }) => {
     await page.goto('/studio/review-take');
-    const pathToFilm = path.resolve(
-        'public/performances/remasters/late-order/305e226d4594/films.mp4',
-    );
+    const pathToFilm = path.resolve('public/performances/remasters/late-order/305e226d4594/films.mp4');
     await page.getByLabel('Select an MP4').setInputFiles(pathToFilm);
     const player = page.locator('video');
     await page.getByText('Inspect a shot').click();
@@ -52,8 +48,7 @@ test('replays a shot and captures its displayed frame at the original resolution
 test('opens a saved video, trims and exports an MP4 with captions without a generation request', async ({
     page,
 }) => {
-    const source =
-        process.env.FF_LOCAL_TEST_FILM ?? path.resolve('public/performances/films/rain.mp4');
+    const source = process.env.FF_LOCAL_TEST_FILM ?? path.resolve('public/performances/films/rain.mp4');
     const asset = 'a'.repeat(32);
     const requests: string[] = [];
     await page.route('**/*', async (route) => {
@@ -89,13 +84,11 @@ test('opens a saved video, trims and exports an MP4 with captions without a gene
     await expect(page.getByText(/captions in this cut/)).toBeVisible();
     await page.getByLabel('Fade picture in and out').check();
     await page.getByRole('button', { name: 'Export MP4 · 0 credits' }).click();
-    await expect(page.getByRole('status').filter({ hasText: 'Your export is ready.' })).toBeVisible(
-        { timeout: 100000 },
-    );
+    await expect(page.getByRole('status').filter({ hasText: 'Your export is ready.' })).toBeVisible({
+        timeout: 100000,
+    });
     const output = page.getByLabel('Finished edit');
-    await expect
-        .poll(() => output.evaluate((v: HTMLVideoElement) => v.duration))
-        .toBeGreaterThan(0);
+    await expect.poll(() => output.evaluate((v: HTMLVideoElement) => v.duration)).toBeGreaterThan(0);
     const duration = await output.evaluate((v: HTMLVideoElement) => v.duration);
     if (!srt) expect(Math.abs(duration - 3)).toBeLessThan(0.12);
     const downloadEvent = page.waitForEvent('download');
@@ -106,4 +99,77 @@ test('opens a saved video, trims and exports an MP4 with captions without a gene
     expect(requests).toEqual([]);
     await page.getByRole('button', { name: 'Remove captions' }).click();
     await expect(output).toHaveCount(0);
+});
+
+test('auto edit checks and joins saved videos in the chosen order without a paid request', async ({
+    page,
+}) => {
+    test.setTimeout(150000);
+    const ids = ['b'.repeat(32), 'a'.repeat(32)];
+    const calls: string[] = [];
+    const blocked: string[] = [];
+    await page.route('**/*', async (route) => {
+        const url = new URL(route.request().url());
+        if (
+            ids.some((id) => url.pathname === '/api/download/asset/' + id) &&
+            route.request().method() === 'GET'
+        ) {
+            calls.push(url.pathname.split('/').at(-1)!);
+            return route.fulfill({
+                path: path.resolve('public/performances/films/rain.mp4'),
+                contentType: 'video/mp4',
+            });
+        }
+        if (url.pathname.startsWith('/api/') || route.request().method() === 'POST') {
+            blocked.push(url.pathname);
+            return route.abort();
+        }
+        if (page.url() !== 'about:blank' && url.origin !== new URL(page.url()).origin)
+            return route.abort();
+        return route.continue();
+    });
+    await page.goto('/studio/review-take?clips=' + ids.join(','));
+    const editor = page.getByRole('region', { name: 'Automatic edit' });
+    const load = editor.getByRole('button', { name: 'Check selected videos (2)' });
+    await expect(load).toBeVisible();
+    expect(calls).toEqual([]);
+    await load.click();
+    const list = editor.getByRole('listitem');
+    await expect(list).toHaveCount(2, { timeout: 45000 });
+    expect(calls).toEqual(ids);
+    await editor.getByRole('button', { name: 'Move clip 2 earlier' }).click();
+    await expect(list.first()).toContainText('Saved clip 2.mp4');
+    await editor.getByLabel('Film title').fill('Test edit');
+    await editor.getByLabel('Output size').selectOption('square');
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(
+        true,
+    );
+    await editor.getByRole('button', { name: 'Create MP4 · 0 credits' }).click();
+    const link = editor.getByRole('link', { name: 'Save automatic edit' });
+    await expect(link).toHaveAttribute('download', 'Test edit - Auto edit.mp4', { timeout: 95000 });
+    await expect(editor.getByText('Frame count and track timing verified.')).toBeVisible();
+    const preview = editor.getByLabel('Automatic edit preview');
+    await expect
+        .poll(() =>
+            preview.evaluate((el: HTMLVideoElement) => [
+                el.videoWidth,
+                el.videoHeight,
+                Math.round(el.duration),
+            ]),
+        )
+        .toEqual([960, 960, 60]);
+    await editor.getByLabel('Film title').fill('Revised');
+    await expect(link).toHaveCount(0);
+    expect(blocked).toEqual([]);
+});
+
+test('auto edit rejects mismatched subtitles before encoding', async ({ page }) => {
+    await page.goto('/studio/review-take');
+    const editor = page.getByRole('region', { name: 'Automatic edit' });
+    await editor.getByLabel('Choose clips for auto edit').setInputFiles([
+        { name: 'My clip.mp4', mimeType: 'video/mp4', buffer: Buffer.from('unused') },
+        { name: 'Other.srt', mimeType: 'text/plain', buffer: Buffer.from('unused') },
+    ]);
+    await expect(editor.getByRole('alert')).toContainText('same filename');
+    await expect(editor.getByRole('button', { name: 'Create MP4 · 0 credits' })).toHaveCount(0);
 });

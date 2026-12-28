@@ -91,6 +91,26 @@ assert.match(speech,/in sync/);
 assert(!speech.includes('Orange coat'));
 console.log('PASS visible speech requires a voice path and timed actions. Conversation needs a reaction, with cast notes limited to the relevant shot.');
 
+const rehearsed = structuredClone(dialogue);
+const take = rehearsed.sequences[0].scenes[0].shots[0];
+take.prompt = 'Ada says “Your turn.”';
+take.storyActions = [action('reaction-1','Kemi lowers her eyes.',4,5,'Kemi'),action('speech-1','Your turn.',1,3)];
+const staged = directShots(rehearsed,movie).sequences[0].scenes[0].shots[0];
+assert.match(staged.prompt,/1s–3s Ada \(speaks\)\n4s–5s Kemi \(reacts\) Kemi lowers her eyes/);
+assert.equal(staged.prompt.split('Your turn.').length,2);
+assert.deepEqual(take.storyActions,staged.storyActions);
+assert.equal(take.prompt,'Ada says “Your turn.”');
+assert(!staged.prompt.includes('From 3s to the cut'));
+take.audioPolicy = 'SILENT';
+take.storyActions = [take.storyActions[1]];
+const bound = directShots(rehearsed,movie).sequences[0].scenes[0].shots[0].prompt;
+assert.match(bound,/separately prepared speech/);
+assert.match(bound,/From 3s to the cut/);
+assert(!bound.includes('Record the scripted lines'));
+assert.match(first.prompt,/0s–3s Ada \(contact\)/);
+assert(!first.prompt.includes('Time the prop sound'));
+assert.match(coverageInstructions({...demo,presenter:{}}), /Never substitute/);
+console.log('PASS timed direction preserves the creator’s words and assigned voice, including listener reactions.');
 (async()=>{
     const ctx=fixture();
     Object.assign(ctx.rows.get('project'), {externalId:'external-project',projectType:'PRODUCT_SAAS_LAUNCH'});

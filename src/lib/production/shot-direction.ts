@@ -63,6 +63,17 @@ export function coverageInstructions(intent: Intent): string {
         'Keep the relevant references, entrance and closing state consistent. For TRAVEL include a link- action crossing a visible landmark. For CUT orient us immediately, using a landmark or explicit change of time. Avoid a new location just to fill the duration.',
         'For visible speech, put exact words and delivery in the shot prompt and schedule each speech- window over the actual line. Separate the listener’s response from the speaker. For requested original dialogue without an assigned voice or recording, select GENERATE audio on a nativeSoundSeconds duration from the matching option. Keep bound dialogue, selected voices and supplied performances on their approved paths. Use SILENT for a separately prepared ON_CAMERA lip-sync take and plan the recording for review.',
     );
+    rules.push(
+        'Direct the cut before writing the prompts. Mark the exact changing thought behind each line, its first and last audible syllable, a physical listening cue and the moment of reaction. Identify offscreen dialogue in the prompt and never assign that audio to a visible mouth.',
+        'Use the fewest continuous setups that cover the action at supported lengths. For original visible dialogue choose native sound from the compatible options, let the speaker finish, then cut on a look, movement or change of intention. Keep a short natural tail where the shot allows. Put insert shots in gaps, never over a required mouth or a product contact.',
+        'Write compact, chronological storyActions. Name a visible behaviour, not just an emotion. Use the shot prompt for exact words and indicate who stays silent. Preserve supplied text, accent, location and pronunciation. Keep intentional pauses and user-specified camera moves.',
+    );
+    if (intent.creatorIntent?.visualStyle.id === 'REALISTIC') rules.push(
+        'Choose a motivated light source and stable exposure for each location. Preserve natural skin texture and complexion. Stage ordinary weight shifts instead of repetitive nods or finger flourishes. Give a prop one physically continuous path. Keep only motivated location sound beneath dialogue, synchronizing any contact sound to the visible contact.',
+    );
+    if (intent.presenter) rules.push(
+        'The enrolled portrait and selected voice belong to the same performer. Keep their proportions and vocal identity. Never substitute an invented performer, accent or generic voice. Reserve each visible line for the reviewed portrait and approved speech track.',
+    );
     if (kind === 'ADVERTISEMENT' || intent.mode === 'AD') rules.push('When the value of an advertised product depends on using it, include a use- action and a later result-. Preserve any requested format and respect a brief for an announcement without a demonstration.');
     if (demonstrate) rules.push(
         'A demonstration requires FOOTAGE. Allocate a timed use- action for each essential step and a distinct result- after the last use. Show the starting state, uninterrupted contact and changed state at a readable scale. A presenter holding the product, a title card or an icon cannot stand in for the operation.',
@@ -76,6 +87,48 @@ export function coverageInstructions(intent: Intent): string {
         rules.push('For 2D comedy, use original recurring characters with distinct silhouettes, expressive brows and jaw shapes. Stage anticipation, a readable full-body pose change, a deliberately held reaction and a payoff. Design layered backgrounds, contact shadows and consistent line weight. Let the voice performance determine pose and mouth timing.');
     }
     return rules.join(' ');
+}
+
+// Give the video model the same timing the editor and review grid receive.
+// Never insert another script, turn a voice reference into native dialogue,
+// or truncate a creator's words to make room for additional direction.
+function performanceScore(shot: ProviderShot, intent: Intent) {
+    const actions = [...(shot.storyActions ?? [])].sort((a, b) => a.startSeconds - b.startSeconds);
+    if (!actions.length) return [];
+    const speech = actions.filter(a => a.id.startsWith('speech-'));
+    const native = shot.audioPolicy === 'GENERATE';
+    const direct = performanceNeeds(intent).address;
+    const animated = intent.creatorIntent?.visualStyle.id === '2D_CARTOON' || intent.videoType === 'ANIMATED_COMEDY_2D';
+    const pad = (seconds: number) => Number(seconds.toFixed(3)) + 's';
+    const cues = actions.map(a => {
+        const line = a.id.startsWith('speech-');
+        const kind = line ? 'speaks' : a.id.startsWith('reaction-') ? 'reacts' :
+            a.id.startsWith('use-') ? 'contact' : a.id.startsWith('result-') ? 'result' : 'movement';
+        const time = pad(a.startSeconds) + '–' + pad(a.endSeconds);
+        const deadline = a.beforeSeconds != null ? ' before ' + pad(a.beforeSeconds) : '';
+        // Lines live in the approved script. Avoid echoing quotations as a second utterance.
+        return time + ' ' + a.subject + ' (' + kind + ')' + deadline +
+            (line || shot.prompt.includes(a.action) ? '' : ' ' + a.action);
+    });
+    const end = speech.reduce((latest, a) => Math.max(latest, a.endSeconds), 0);
+    const tail = end > 0 && shot.durationSeconds - end >= .25 &&
+        !actions.some(a => a.endSeconds > end);
+    return [
+        'Blocking in seconds from the start of this shot. These are cues, never spoken text or graphics.\n' + cues.join('\n'),
+        speech.length && (direct
+            ? 'Address the lens. Leave the lips visible to the final consonant. Let the eyes change before the next thought.'
+            : 'Keep the established eyeline and speaker positions. Each response follows the cue that triggered it.'),
+        speech.length && !native && 'Keep the performance timed to the separately prepared speech. Do not invent sound or extra words.',
+        tail && 'From ' + pad(end) + ' to the cut stay with the natural reaction, without repeating the line.',
+        actions.some(a => a.id.startsWith('reaction-')) && (animated
+            ? 'Anticipation, one clear change of pose, then a readable hold. Keep the model sheet proportions.'
+            : 'Let the listener register the cue first, then change expression once. No reflexive smile or head bob.'),
+        actions.some(a => a.id.startsWith('use-')) && native &&
+            'Time the prop sound to actual contact, with believable weight and distance. Keep it below the dialogue.',
+        actions.some(a => a.id.startsWith('result-')) && 'Hold the changed state in focus long enough to see what worked.',
+        intent.creatorIntent?.visualStyle.id === 'REALISTIC' &&
+            'Preserve skin texture and natural contrast under the established light. Keep gestures economical and motivated.',
+    ].filter((value): value is string => typeof value === 'string');
 }
 
 export class ShotDirectionError extends Error {}
@@ -105,6 +158,7 @@ export function directShots(plan: DirectorPlan, intent: Intent): DirectorPlan {
                 && typeof c.description === 'string' && c.description.length <= 220).slice(0, 4);
             const speech = actions.some(a => a.id.startsWith('speech-'));
             const use = actions.some(a => a.id.startsWith('use-'));
+            const score = performanceScore(shot, intent);
             shot.prompt = [
                 shot.prompt,
                 scene.visualDirection && 'Set and light. ' + scene.visualDirection,
@@ -117,6 +171,9 @@ export function directShots(plan: DirectorPlan, intent: Intent): DirectorPlan {
                 speech && shot.audioPolicy === 'GENERATE' && 'Record the scripted lines in sync with the visible speaker. Keep the same vocal register, accent and room tone. No additional speech.',
                 'Closing frame. ' + closingState.trim(),
             ].filter(Boolean).join('\n');
+            for (const cue of score) {
+                if (shot.prompt.length + cue.length + 1 <= 4000) shot.prompt += '\n' + cue;
+            }
             previous = closingState.trim();
         }
     }

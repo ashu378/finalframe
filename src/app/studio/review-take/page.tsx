@@ -1,5 +1,6 @@
 import Link from 'next/link';
 import styles from '../performances.module.css';
+import { AutoEdit } from './auto-edit';
 import { TakePicker } from './take-picker';
 
 export const metadata = { title: 'Edit a video · Final Frame' };
@@ -7,10 +8,14 @@ export const metadata = { title: 'Edit a video · Final Frame' };
 export default async function ReviewTakePage({
     searchParams,
 }: {
-    searchParams: Promise<{ asset?: string | string[] }>;
+    searchParams: Promise<{ asset?: string | string[]; clips?: string }>;
 }) {
-    const { asset } = await searchParams;
+    const { asset, clips } = await searchParams;
     const id = typeof asset === 'string' ? asset : undefined;
+    const saved =
+        typeof clips === 'string' && /^[a-z0-9]{20,40}(,[a-z0-9]{20,40}){0,31}$/.test(clips)
+            ? clips
+            : '';
     return (
         <main className={styles.gallery}>
             <nav>
@@ -24,6 +29,8 @@ export default async function ReviewTakePage({
                     device and use zero AI credits.
                 </p>
             </header>
+            {!id && <AutoEdit key={saved} saved={saved} />}
+            {!id && <h2 className="text-xl font-semibold">Edit one clip</h2>}
             <TakePicker key={id} assetId={id} />
         </main>
     );
