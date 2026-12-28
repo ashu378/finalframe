@@ -1,0 +1,101 @@
+.edit {
+    margin: 20px 0;
+    overflow-wrap: anywhere;
+    font-size: 15px;
+}
+.edit .badge {
+    color: #cbefa7;
+    margin-bottom: 16px;
+    font-weight: 650;
+}
+.edit fieldset {
+    min-width: 0;
+}
+.edit legend {
+    font-weight: 700;
+    margin-bottom: 8px;
+}
+.edit fieldset p,
+.edit [role='status'] {
+    font-size: 14px;
+    color: #c0ccc1;
+}
+.edit [role='alert'] {
+    color: #ffb895;
+}
+.range {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 12px;
+}
+.range label {
+    min-width: 0;
+}
+.range input,
+.edit select {
+    display: block;
+    background: #111512;
+    border: 1px solid #55655a;
+    border-radius: 8px;
+    padding: 8px;
+    width: 100%;
+    margin-top: 6px;
+    font-size: 16px;
+    color: inherit;
+    min-height: 44px;
+}
+.edit button,
+.edit .file::file-selector-button {
+    cursor: pointer;
+    color: #d1edb2;
+    min-height: 44px;
+    text-decoration: underline;
+    text-underline-offset: 3px;
+}
+.edit .toggle {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-height: 48px;
+    margin: 8px 0;
+}
+.toggle input {
+    width: 17px;
+    height: 17px;
+    accent-color: #d1edb2;
+}
+.file {
+    display: block;
+    max-width: 100%;
+    font-size: 14px;
+}
+.file::file-selector-button {
+    margin-right: 12px;
+}
+.edit button:disabled,
+.edit fieldset:disabled {
+    opacity: 0.65;
+    cursor: default;
+}
+.edit [data-export] {
+    background: #d1edb2;
+    color: #101911;
+    padding: 10px 14px;
+    border-radius: 8px;
+    font-weight: 700;
+    margin: 14px 0 8px;
+    width: 100%;
+    text-decoration: none;
+}
+.edit a {
+    display: block;
+    text-decoration: underline;
+    padding: 10px 0;
+    font-weight: bold;
+}
+.edit video {
+    height: auto;
+    max-height: 45vh;
+    border-radius: 8px;
+    margin-top: 14px;
+}

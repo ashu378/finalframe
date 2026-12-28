@@ -129,10 +129,17 @@ function stable(value: unknown): string {
 const generationCreateArgs = { productionId: v.id('productions'), shotId: v.id('shots'), provider: v.string(), model: v.string(), request: v.any(), estimatedCost: v.number(), estimatedProviderCostUsd: v.optional(v.number()), idempotencyKey: v.string(), modality: v.optional(v.string()), capability: v.optional(v.string()), modelVersion: v.optional(v.string()), correlationId: v.optional(v.string()), reservationId: v.optional(v.id('creditReservations')), canonicalReservationId: v.optional(v.id('reservations')), estimateConsent: v.optional(v.object({estimateId:v.id('estimates'),quoteHash:v.string()})) };
 const generationCreateValidator = v.object(generationCreateArgs);
 type GenerationCreateArgs = Infer<typeof generationCreateValidator>;
+// Capture the take visible when the editor requested a price. Two tabs can
+// issue different request IDs for the same shot before either tab confirms.
+async function lastShotTake(ctx: ReadCtx, shotId: Id<'shots'>) {
+    return ctx.db.query('shotVersions').withIndex('by_shot_version', q => q.eq('shotId', shotId)).order('desc').first();
+}
+
 export const previewShotEstimate = mutation({
     args: generationCreateArgs,
     returns: v.object({
         estimateId: v.id('estimates'), quoteHash: v.string(), model: v.string(), operation: v.string(),
+        savedTakeNumber: v.optional(v.number()),
         baseProviderUsd: v.number(), providerHoldMicros: v.number(), totalCredits: v.number(), expiresAt: v.number(),
         qualityTier:v.optional(v.union(v.literal('ECONOMY'),v.literal('STANDARD'),v.literal('PREMIUM'))), generationResolution:v.optional(v.string()), generationDurationSeconds:v.optional(v.number()),plannedUseDurationSeconds:v.optional(v.number()),
     }),
@@ -140,10 +147,11 @@ export const previewShotEstimate = mutation({
         const intent = await resolveGenerationIntent(ctx, args);
         await requireCastReadiness(ctx,intent.access.project._id,intent.version.snapshot,intent.version.planningContextSnapshot);
         const quote = await resolveCanonicalShotQuote(ctx, args, intent);
+        const latest = await lastShotTake(ctx, intent.shot._id);
         const createdAt = Date.now();
         const expiresAt = createdAt + SHOT_ESTIMATE_TTL_MS;
         const { estimateConsent: _consent, ...createArgs } = args;
-        const quoteHash = await shotEstimateHash({ canonicalHash: quote.canonicalHash, createdAt, expiresAt });
+        const quoteHash = await shotEstimateHash({ canonicalHash: quote.canonicalHash, latestTakeId: latest?._id ?? null, latestTakeStatus: latest?.status ?? null, createdAt, expiresAt });
         const estimateId = await ctx.db.insert('estimates', {
             studioExternalId: intent.production.studioExternalId,
             studioId: intent.production.studioId,
@@ -157,6 +165,7 @@ export const previewShotEstimate = mutation({
                 actorUserId: intent.access.user._id,
                 idempotencyKey: intent.idempotencyKey,
                 canonicalHash: quote.canonicalHash,
+                latestTakeId: latest?._id ?? null, latestTakeStatus: latest?.status ?? null,
                 providerHoldMicros: quote.providerHoldMicros,
                 quoteHash,
             },
@@ -165,6 +174,7 @@ export const previewShotEstimate = mutation({
         });
         return {
             estimateId, quoteHash, model: args.model, operation: quote.operation,
+            ...(latest?.status === 'COMPLETED' && latest.assetId ? { savedTakeNumber: latest.versionNumber } : {}),
             baseProviderUsd: quote.estimatedProviderCostUsd, providerHoldMicros: quote.providerHoldMicros,
             totalCredits: quote.estimatedCost, expiresAt,qualityTier:intent.qualityTier,...(typeof quote.normalizedRequest.plannedUseDurationSeconds==='number'?{plannedUseDurationSeconds:quote.normalizedRequest.plannedUseDurationSeconds,generationDurationSeconds:Number(quote.normalizedRequest.duration)}:{}),...(typeof quote.normalizedRequest.resolution==='string'?{generationResolution:quote.normalizedRequest.resolution}:{}),
         };
@@ -467,6 +477,8 @@ async function requireStoredShotEstimate(ctx: ReadCtx,args:GenerationCreateArgs,
     const estimate=await ctx.db.get(consent.estimateId),saved=object(estimate?.policySnapshot);
     if (!estimate || estimate.version!==SHOT_ESTIMATE_VERSION || estimate.projectId!==intent.access.project._id || estimate.productionId!==intent.production._id || estimate.studioExternalId!==intent.production.studioExternalId || saved.actorUserId!==intent.access.user._id || saved.idempotencyKey!==intent.idempotencyKey || saved.canonicalHash!==quote.canonicalHash || saved.quoteHash!==consent.quoteHash || estimate.totalCredits!==quote.estimatedCost || saved.providerHoldMicros!==quote.providerHoldMicros) throw new Error('SHOT_ESTIMATE_CHANGED');
     assertShotEstimateTime(estimate.createdAt,estimate.expiresAt);
+    const latest = await lastShotTake(ctx, intent.shot._id);
+    if (saved.latestTakeId !== (latest?._id ?? null) || saved.latestTakeStatus !== (latest?.status ?? null)) throw new Error('SHOT_ESTIMATE_NEW_TAKE');
     return estimate._id;
 }
 export async function createCanonicalGenerationJob(ctx: MutationCtx, args: GenerationCreateArgs, execution?: RecipeExecution) {
@@ -482,7 +494,14 @@ export async function createCanonicalGenerationJob(ctx: MutationCtx, args: Gener
     const {normalizedRequest,estimatedProviderCostUsd,estimatedCost}=quote;
     const estimateId=execution?undefined:await requireStoredShotEstimate(ctx,args,intent,quote);
     const recipeAdmission = execution ? await assertRecipeAdmission(ctx,execution,{model:args.model,providerCeilingUsd:quote.providerHoldMicros/1e6,credits:estimatedCost}) : null;
-    const latestTake = await ctx.db.query('shotVersions').withIndex('by_shot_version', (q) => q.eq('shotId', shot._id)).order('desc').first();
+    const latestTake = await lastShotTake(ctx, shot._id);
+    // Same-key retries already returned the original job above. A fresh quote
+    // must not buy an identical pending, accepted or unresolved request again.
+    if (!execution) {
+      const recent = await ctx.db.query('generationJobs').withIndex('by_shot', q => q.eq('shotId', shot._id)).order('desc').take(32);
+      if (recent.some(job => job.requestHash === requestHash && job.productionId === production._id &&
+          !['COMPLETED', 'FAILED', 'CANCELED'].includes(job.status))) throw new Error('SHOT_ESTIMATE_IN_FLIGHT');
+    }
     const timestamp = Date.now();
     const shotVersionId = await ctx.db.insert('shotVersions', { studioExternalId: production.studioExternalId, studioId: production.studioId, projectId: access.project._id, productionId: production._id, productionVersionId: version._id, shotId: shot._id, versionNumber: (latestTake?.versionNumber ?? 0) + 1, status: 'QUEUED', promptSnapshot: shot.prompt, contextSnapshot: { request: normalizedRequest, productionVersionId: version._id, ...(normalizedRequest.storyboardSelection?{storyboardSelection:normalizedRequest.storyboardSelection}:{}), ...(normalizedRequest.sourceShotDependency?{sourceShotDependency:normalizedRequest.sourceShotDependency}:{}) }, provider: args.provider, model: args.model, createdAt: timestamp });
     if (normalizedRequest.sourceShotDependency) await synchronizeShotDependencies(ctx,{shotId:shot._id,expectedVersionId:version._id},access.user._id);

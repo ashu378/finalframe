@@ -1,6 +1,7 @@
 import { action,query } from './_generated/server';
 import { internal } from './_generated/api';
-import { v } from 'convex/values';
+import { v, type Infer } from 'convex/values';
+import type { ActionCtx } from './_generated/server';
 import type { FunctionReference } from 'convex/server';
 import { PREPARATION_CHOICES, seedAudioModel } from '../src/lib/ai/model-registry';
 import { quotePreparation, type PreparationKind } from '../src/lib/ai/preparation';
@@ -11,10 +12,13 @@ const imageConsentValidator=v.object({requestHash:v.string(),model:v.string(),ma
 const sfxConsentValidator=v.object({requestHash:v.string(),quoteFingerprint:v.string(),maximumProviderHoldUsd:v.number()});
 const jobs: Record<string, FunctionReference<any, 'internal', any, any>> = (internal as unknown as { generationJobs: Record<string, FunctionReference<any, 'internal', any, any>> }).generationJobs;
 
-export const create = action({
-  args: { choice: v.optional(v.union(v.literal('CLIP'),v.literal('SCORE'),v.literal('ORIGINAL'),v.literal('SCRIBE'),v.literal('VOXTRAL_SMALL'))), seedAudioVersion, productionId: v.id('productions'), kind: v.union(v.literal('CHARACTER_REFERENCE'), v.literal('NARRATION'), v.literal('VOICE_PREVIEW'), v.literal('TRANSCRIPT'),v.literal('MUSIC'),v.literal('SFX')), text: v.optional(v.string()), voiceId: v.optional(v.id('voices')),voiceVersionId:v.optional(v.id('voiceVersions')), primaryVoiceSampleAssetId: v.optional(v.id('assets')), sourceAssetId: v.optional(v.id('assets')), idempotencyKey: v.string(), sfxEstimateConsent:v.optional(sfxConsentValidator), imageEstimateConsent:v.optional(imageConsentValidator) },
-  returns: v.any(),
-  handler: async (ctx, args): Promise<any> => {
+const preparationFields = { choice: v.optional(v.union(v.literal('CLIP'),v.literal('SCORE'),v.literal('ORIGINAL'),v.literal('SCRIBE'),v.literal('VOXTRAL_SMALL'))), seedAudioVersion, productionId: v.id('productions'), kind: v.union(v.literal('CHARACTER_REFERENCE'), v.literal('NARRATION'), v.literal('VOICE_PREVIEW'), v.literal('TRANSCRIPT'),v.literal('MUSIC'),v.literal('SFX')), text: v.optional(v.string()), voiceId: v.optional(v.id('voices')),voiceVersionId:v.optional(v.id('voiceVersions')), primaryVoiceSampleAssetId: v.optional(v.id('assets')), sourceAssetId: v.optional(v.id('assets')), idempotencyKey: v.string(), sfxEstimateConsent:v.optional(sfxConsentValidator), imageEstimateConsent:v.optional(imageConsentValidator) };
+const preparationInput = v.object(preparationFields);
+const audioEstimate = v.object({
+  requestHash: v.string(), model: v.string(), maximumProviderCostUsd: v.number(), expiresAt: v.number(),
+});
+
+async function prepare(ctx: ActionCtx, args: Infer<typeof preparationInput>) {
     if(args.kind==='SFX'&&process.env.FINALFRAME_SFX_PREPARATION_ENABLED!=='true')throw new Error('Sound effect generation is not enabled.');
     if(args.kind!=='CHARACTER_REFERENCE'&&args.imageEstimateConsent)throw new Error('CHARACTER_REFERENCE_ESTIMATE_REVIEW_REQUIRED');
     if(args.kind!=='SFX'&&args.sfxEstimateConsent)throw new Error('SFX_ESTIMATE_REVIEW_REQUIRED');
@@ -48,7 +52,51 @@ export const create = action({
     }
     if(args.kind==='SFX')validateSfxPrompt(args.text);
     const quote = await quotePreparation({ kind: args.kind as PreparationKind, selectedModel: args.choice && PREPARATION_CHOICES[args.choice], text, clone, voiceConfigSnapshot: context.voice?.voiceConfigSnapshot, seedModel: seedAudioModel(args.seedAudioVersion), durationSeconds,durationMeasurement });
-    if(args.imageEstimateConsent)await assertCharacterReferenceConsent(args.imageEstimateConsent,String(args.productionId),text,quote);
+    return { text, context, clone, durationSeconds, quote };
+}
+
+async function audioReview(args: Infer<typeof preparationInput>, prepared: Awaited<ReturnType<typeof prepare>>) {
+  const {quote, text, context, durationSeconds} = prepared;
+  const encoded = JSON.stringify([
+    'AUDIO_REVIEW_V1', args.productionId, args.kind, text, args.idempotencyKey, args.choice,
+    args.voiceId, args.voiceVersionId, args.primaryVoiceSampleAssetId, context.voice?.voiceConfigHash,
+    args.sourceAssetId, context.source?.checksum, durationSeconds, args.seedAudioVersion, quote.model,
+    quote.estimatedProviderCostUsd,
+  ]);
+  const bytes = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(encoded));
+  const requestHash = Array.from(new Uint8Array(bytes), n => n.toString(16).padStart(2, '0')).join('');
+  return { requestHash, model: quote.model, maximumProviderCostUsd: quote.estimatedProviderCostUsd, expiresAt: quote.checkedAt + 60000 };
+}
+
+// Source verification and price discovery only. No generation job or hold.
+export const previewAudio = action({
+  args: preparationFields, returns: audioEstimate,
+  handler: async (ctx, args): Promise<Infer<typeof audioEstimate>> => {
+    if (args.kind === 'CHARACTER_REFERENCE' || args.kind === 'SFX') throw Error('USE_DEDICATED_ESTIMATE');
+    return audioReview(args, await prepare(ctx, args));
+  },
+});
+
+export const create = action({
+  args: { ...preparationFields, audioEstimateConsent: v.optional(audioEstimate) },
+  returns: v.any(),
+  handler: async (ctx, args): Promise<any> => {
+    const audio = args.kind !== 'CHARACTER_REFERENCE' && args.kind !== 'SFX';
+    const consent = args.audioEstimateConsent;
+    if (audio && (!consent || !Number.isFinite(consent.expiresAt) || consent.expiresAt <= Date.now()
+      || consent.expiresAt > Date.now()+61000)) throw Error('AUDIO_ESTIMATE_REVIEW_REQUIRED');
+    const prepared = await prepare(ctx, args);
+    const {quote, context, clone, text, durationSeconds} = prepared;
+    if (audio) {
+      const fresh = await audioReview(args, prepared);
+      if (!consent || consent.expiresAt <= Date.now() || consent.requestHash !== fresh.requestHash ||
+          consent.model !== fresh.model || consent.maximumProviderCostUsd !== fresh.maximumProviderCostUsd)
+        throw Error('AUDIO_ESTIMATE_REVIEW_REQUIRED');
+    }
+    if (args.kind === 'CHARACTER_REFERENCE') {
+      if (!args.imageEstimateConsent) throw Error('CHARACTER_REFERENCE_ESTIMATE_REVIEW_REQUIRED');
+      await assertCharacterReferenceConsent(args.imageEstimateConsent, String(args.productionId), text, quote);
+    }
     if(args.kind==='SFX'){const consent=assertSfxConsent(args.sfxEstimateConsent,String(args.productionId),text,quote.sfxQuote);Object.assign(quote,{sfxEstimateConsent:consent});}
     return ctx.runMutation(jobs.createPreparation, { productionId: args.productionId, kind: args.kind, text, targetVoiceId: args.voiceId,
       ...(context.voice?{voiceVersionId:context.voice.voiceVersionId,voiceConfigSnapshot:context.voice.voiceConfigSnapshot,voiceConfigHash:context.voice.voiceConfigHash}:{}),

@@ -21,6 +21,7 @@ async function tick(ctx,runId){await ctx.call('recipeRunner','advance',{runId});
   const first=await estimate(ctx,runId);
   assert.equal(first.proof.title,'Zip');assert.equal(first.deferred,1);assert.equal(first.wholeRunComplete,false);
   assert.deepEqual(first.stageNodeIds,['detail']);assert.equal(first.lines[0].model,'test/reviewed');
+  assert(first.lines[0].estimatedUsd > 0);assert.equal(first.linkedSteps,0);assert.equal(ctx.count('generationJobs'),0);
   await assert.rejects(ctx.call('recipeEstimates','record',{runId,quotes:{wide:{}},blocked:[]}),/PROOF_REVIEW/);
   await start(ctx,runId,first);await tick(ctx,runId);await tick(ctx,runId);
   const find=key=>ctx.nodes(runId).find(n=>n.nodeId===key);

@@ -74,12 +74,17 @@ export function GenerateShotButton({ productionId, shotId, disabled, label = 'Ge
         {confirmationPending&&<p role="status" className="text-xs text-muted-foreground">This confirmation has been attempted. Check the same request or inspect saved takes before starting different work. Its settings stay frozen.</p>}
         {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
         {quote && <div className="space-y-2 rounded-lg border border-border p-3 text-sm" aria-live="polite">
+            {quote.savedTakeNumber !== undefined && <div className="rounded-lg bg-secondary p-3">
+                <p className="font-medium">Take {quote.savedTakeNumber} is already saved.</p>
+                <p>Play it in Saved takes. You can keep it without spending credits. Confirm only if you want another paid take.</p>
+                <button type="button" className="min-h-11 underline" disabled={loading || confirmationPending} onClick={() => setQuote(undefined)}>Keep saved take · $0</button>
+            </div>}
             <p>{quote.model} · {quote.totalCredits} credits</p><p>{quote.qualityTier ?? qualityTier} · generation {quote.generationResolution ?? 'reviewed route dimensions'} · final export settings unchanged</p>
             {quote.generationDurationSeconds !== undefined && quote.plannedUseDurationSeconds !== undefined && <p>Generate {quote.generationDurationSeconds}s; planned edit {quote.plannedUseDurationSeconds}s. Cost covers the full generated clip. Finish the requested action within the planned edit; review the take before using its first {quote.plannedUseDurationSeconds}s. The approved shot stays unchanged.</p>}
             <p>Estimated provider cost ${quote.baseProviderUsd.toFixed(4)}. Budget hold ${(quote.providerHoldMicros / 1e6).toFixed(4)}.</p>
             <p className="text-xs text-muted-foreground">Estimate valid until {new Date(quote.expiresAt).toLocaleTimeString()}.</p>
             <div className="flex flex-wrap gap-2">
-                <button type="button" className="min-w-11 ff-button-primary min-h-11" disabled={loading || disabled} onClick={() => run(true)}>{confirmationPending?'Check the same confirmation':'Confirm and make take'}</button>
+                <button type="button" className="min-w-11 ff-button-primary min-h-11" disabled={loading || disabled} onClick={() => run(true)}>{confirmationPending?'Check the same confirmation':quote.savedTakeNumber!==undefined?'Buy another take':'Confirm and make take'}</button>
                 <button type="button" className="min-w-11 ff-button-quiet min-h-11" disabled={loading||confirmationPending} onClick={() => setQuote(undefined)}>Close estimate</button>
             </div>
         </div>}

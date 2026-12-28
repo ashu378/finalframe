@@ -21,6 +21,8 @@ if (phase === 'queue') {
   state.quote ??= await quotePreparation({ kind: 'CHARACTER_REFERENCE', text }); save();
   assert(state.quote.estimatedProviderCostUsd <= .2);
   const args = { productionId: source.plan.productionId, kind: 'CHARACTER_REFERENCE', text, idempotencyKey: 'launch-reference-image:' + source.project.projectId };
+  args.imageEstimateConsent = await client.action(api.preparation.previewCharacterReference, { productionId: args.productionId, text });
+  assert(args.imageEstimateConsent.maximumProviderCostUsd <= .2);
   if (!state.job) { state.job = await client.action(api.preparation.create, args); save(); }
   assert.equal((await client.action(api.preparation.create, args))._id, state.job._id);
   console.log(JSON.stringify({ phase, jobId: state.job._id, quote: state.quote, duplicateReused: true }));
