@@ -5,7 +5,7 @@ import { useQuery } from 'convex/react';
 import { api } from '../../../convex/_generated/api';
 import type { Id } from '../../../convex/_generated/dataModel';
 import { Button } from '@/components/ui/button';
-import { previewSoundEffect, previewCharacterReference, queuePreparation } from '@/lib/production/preparation-actions';
+import { type AudioEstimateConsent, previewAudioPreparation, previewSoundEffect, previewCharacterReference, queuePreparation } from '@/lib/production/preparation-actions';
 import type { CharacterReferenceEstimateConsent } from '@/lib/ai/character-reference-estimate';
 import type { SeedAudioVersion } from '@/lib/ai/model-registry';
 import type { PreparationKind } from '@/lib/ai/preparation';
@@ -46,18 +46,35 @@ export function PreparationPanel({ productionId, projectId, voices, assets, canE
   const submission = useRef<{ fingerprint: string; key: string } | null>(null);
   const state = useQuery(api.generationJobs.get, jobId ? { jobId: jobId as Id<'generationJobs'> } : 'skip');
   const job = state?.job;
+  const payload = { productionId, kind, text: kind === 'TRANSCRIPT' ? '' : text, ...(kind === 'MUSIC' ? {choice:musicChoice} : kind === 'TRANSCRIPT' ? {choice:captionChoice} : {}), ...(clone || kind === 'SFX' ? { seedAudioVersion } : {}), ...(kind==='CHARACTER_REFERENCE'&&imageEstimate?{imageEstimateConsent:imageEstimate}:{}), ...(kind === 'NARRATION' || kind === 'VOICE_PREVIEW' ? { voiceId, ...(clone ? { primaryVoiceSampleAssetId } : {}) } : {}), ...(kind === 'TRANSCRIPT' ? { sourceAssetId } : {}), ...(kind==='SFX'&&sfxEstimate?{sfxEstimateConsent:{requestHash:sfxEstimate.requestHash,quoteFingerprint:sfxEstimate.quoteFingerprint,maximumProviderHoldUsd:sfxEstimate.providerHoldUsd}}:{}) };
+  // Quote expiry changes authorization, never the identity of an uncertain image request.
+  const fingerprint = JSON.stringify(kind === 'CHARACTER_REFERENCE' ? { ...payload, imageEstimateConsent: undefined } : payload);
+  const needsQuote = kind !== 'CHARACTER_REFERENCE' && kind !== 'SFX';
+  const [review, setReview] = useState<{ fingerprint: string; estimate: AudioEstimateConsent }>();
+  const price = needsQuote && review?.fingerprint === fingerprint ? review.estimate : undefined;
+  const submitting = useRef(false);
   async function submit() {
+    if (submitting.current) return;
+    submitting.current = true;
     setBusy(true); setError('');
     try {
       if(kind==='CHARACTER_REFERENCE'&&(!imageReviewed||!imageEstimate||imageEstimate.expiresAt<Date.now())){setError('Review a fresh reference-image estimate before generating.');return;}
       if(kind==='SFX'&&(!sfxReviewed||!sfxEstimate||sfxEstimate.expiresAt<Date.now())){setError('Review a fresh sound-effect estimate before generating.');return;}
-      const payload = { productionId, kind, text, ...(kind === 'MUSIC' ? {choice:musicChoice} : kind === 'TRANSCRIPT' ? {choice:captionChoice} : {}), ...(clone || kind === 'SFX' ? { seedAudioVersion } : {}), ...(kind==='CHARACTER_REFERENCE'&&imageEstimate?{imageEstimateConsent:imageEstimate}:{}), ...(kind === 'NARRATION' || kind === 'VOICE_PREVIEW' ? { voiceId, ...(clone ? { primaryVoiceSampleAssetId } : {}) } : {}), ...(kind === 'TRANSCRIPT' ? { sourceAssetId } : {}), ...(kind==='SFX'&&sfxEstimate?{sfxEstimateConsent:{requestHash:sfxEstimate.requestHash,quoteFingerprint:sfxEstimate.quoteFingerprint,maximumProviderHoldUsd:sfxEstimate.providerHoldUsd}}:{}) };
-      // Quote expiry changes authorization, never the identity of an uncertain image request.
-      const fingerprint = JSON.stringify(kind === 'CHARACTER_REFERENCE' ? { ...payload, imageEstimateConsent: undefined } : payload);
       if (submission.current?.fingerprint !== fingerprint) submission.current = { fingerprint, key: `preparation:${crypto.randomUUID()}` };
-      const result = await queuePreparation({ ...payload, idempotencyKey: submission.current.key });
+      const request = { ...payload, idempotencyKey: submission.current.key };
+      if (needsQuote && (!price || price.expiresAt <= Date.now())) {
+        setReview(undefined);
+        const preview = await previewAudioPreparation(request);
+        if (preview.success) setReview({ fingerprint, estimate: preview.estimate });
+        else setError(preview.error);
+        return;
+      }
+      const result = await queuePreparation({ ...request, ...(price ? {audioEstimateConsent: price} : {}) });
+      setReview(undefined);
       if (result.success) setJob(result.jobId); else { setError(result.error); if (kind==='CHARACTER_REFERENCE') { setImageEstimate(undefined); setImageReviewed(false); } }
-    } finally { setBusy(false); }
+    } catch {
+      setError('Connection interrupted. Retry the same request to check its status.');
+    } finally { submitting.current = false; setBusy(false); }
   }
   async function estimateImage(){setBusy(true);setError('');setImageReviewed(false);try{const result=await previewCharacterReference({productionId,text});if(result.success)setImageEstimate(result.estimate);else{setImageEstimate(undefined);setError(result.error);}}finally{setBusy(false);}}
   async function estimateSound(){setBusy(true);setError('');setSfxReviewed(false);try{const result=await previewSoundEffect({productionId,text,seedAudioVersion});if(result.success)setSfxEstimate(result.estimate);else{setSfxEstimate(undefined);setError(result.error);}}finally{setBusy(false);}}
@@ -97,9 +114,13 @@ export function PreparationPanel({ productionId, projectId, voices, assets, canE
     {kind==='CHARACTER_REFERENCE'&&<div className="space-y-3 text-sm"><p className="text-muted-foreground">Describe an original character, outfit, visible face and framing. The image is saved as a draft; review and approve it before creating the character. No image is generated until you confirm the estimate and click Generate.</p><Button type="button" onClick={estimateImage} disabled={!canEdit||busy||!text.trim()}>Review reference-image estimate</Button>{imageEstimate&&<><p>Maximum amount held ${imageEstimate.maximumProviderCostUsd.toFixed(4)} · estimate valid for 30 seconds. Actual charge is recorded when returned.</p><label className="flex items-start gap-3"><input type="checkbox" checked={imageReviewed} onChange={event=>setImageReviewed(event.target.checked)} className="mt-1"/>I reviewed this estimate and approve one image request within this maximum amount.</label></>}</div>}
     {kind==='MUSIC'&&musicChoice==='SCORE'&&<p className="text-sm text-muted-foreground">An original track costs $0.10. We reserve up to $0.13 and check that the result runs between 45 seconds and five minutes. Include your target length in the prompt and check the measured result before using it.</p>}
     {kind==='MUSIC'&&musicChoice==='CLIP'&&<p className="text-sm text-muted-foreground">Creates one music clip for review, usually around 30 seconds. We measure the actual length, which may be shorter. The listed price is $0.04, with up to $0.052 held for the request. Instructions can guide the sound but cannot guarantee exact timing or a particular voice. If an accepted request is interrupted, an administrator may need to check it. It will not be bought again automatically.</p>}
-    {kind==='SFX'&&<div className="space-y-3 text-sm"><p className="text-muted-foreground">Describe the moment and the sound, such as a quiet glass touching a wooden table at 2 seconds. Timing is approximate. Review the draft before using it in an episode.</p><Button onClick={estimateSound} disabled={!canEdit||busy||!availability?.sfx||!text.trim()}>Review sound-effect estimate</Button>{sfxEstimate&&<><p>Provider base ceiling ${sfxEstimate.baseProviderCeilingUsd.toFixed(2)} · maximum amount held ${sfxEstimate.providerHoldUsd.toFixed(6)}. Actual charge is shown when reported.</p><label className="flex items-start gap-3"><input type="checkbox" checked={sfxReviewed} onChange={event=>setSfxReviewed(event.target.checked)} className="mt-1"/>I reviewed this estimate and approve one sound effect within this maximum amount.</label></>}</div>}
+    {kind==='SFX'&&<div className="space-y-3 text-sm"><p className="text-muted-foreground">Describe the moment and the sound, such as a quiet glass touching a wooden table at 2 seconds. Timing is approximate. Review the draft before using it in an episode.</p><Button onClick={estimateSound} disabled={!canEdit||busy||!availability?.sfx||!text.trim()}>Review sound-effect estimate</Button>{sfxEstimate&&<><p>Length is variable, up to {sfxEstimate.maximumOriginalSeconds} seconds. Provider base ceiling ${sfxEstimate.baseProviderCeilingUsd.toFixed(2)} · maximum amount held ${sfxEstimate.providerHoldUsd.toFixed(6)}. Actual charge is shown when reported.</p><label className="flex items-start gap-3"><input type="checkbox" checked={sfxReviewed} onChange={event=>setSfxReviewed(event.target.checked)} className="mt-1"/>I reviewed this estimate and approve one sound effect within this maximum amount.</label></>}</div>}
     {speechFit ? <p role="status" className="text-sm">{speechFit.message}</p> : null}
-    <Button onClick={submit} disabled={!canEdit || busy || speechFit?.fits === false || kind==='CHARACTER_REFERENCE'&&(!imageEstimate||!imageReviewed)||kind==='SFX'&&(!availability?.sfx||!sfxEstimate||!sfxReviewed)||kind==='MUSIC'&&!availability?.music || (clone && (!primaryVoiceSampleAssetId || !primarySamples?.some(sample => sample.assetId === primaryVoiceSampleAssetId))) || (kind === 'TRANSCRIPT' ? !sourceAssetId : !text.trim()) || ((kind === 'NARRATION' || kind === 'VOICE_PREVIEW') && !voiceId)}>{busy ? 'Working…' : kind==='CHARACTER_REFERENCE'&&imageEstimate?`Generate reference image · reserve up to $${imageEstimate.maximumProviderCostUsd.toFixed(4)}`:kind==='SFX'&&sfxEstimate?`Generate sound effect · reserve up to $${sfxEstimate.providerHoldUsd.toFixed(6)}`:'Queue preparation'}</Button>
+    {price && <p role="status" className="text-sm">
+      {price.model} · Hold up to ${price.maximumProviderCostUsd.toFixed(6)} · 1 credit.
+      {' '}Valid until {new Date(price.expiresAt).toLocaleTimeString()}. Expired prices refresh before purchase.
+    </p>}
+    <Button onClick={submit} disabled={!canEdit || busy || speechFit?.fits === false || kind==='CHARACTER_REFERENCE'&&(!imageEstimate||!imageReviewed)||kind==='SFX'&&(!availability?.sfx||!sfxEstimate||!sfxReviewed)||kind==='MUSIC'&&!availability?.music || (clone && (!primaryVoiceSampleAssetId || !primarySamples?.some(sample => sample.assetId === primaryVoiceSampleAssetId))) || (kind === 'TRANSCRIPT' ? !sourceAssetId : !text.trim()) || ((kind === 'NARRATION' || kind === 'VOICE_PREVIEW') && !voiceId)}>{busy ? 'Working…' : kind==='CHARACTER_REFERENCE'&&imageEstimate?`Generate reference image · reserve up to $${imageEstimate.maximumProviderCostUsd.toFixed(4)}`:kind==='SFX'&&sfxEstimate?`Generate sound effect · reserve up to $${sfxEstimate.providerHoldUsd.toFixed(6)}`:!needsQuote?'Queue preparation':price?'Confirm audio · up to $'+price.maximumProviderCostUsd.toFixed(6):'Review audio cost'}</Button>
     {error && <p role="alert" className="text-sm text-red-300">{error}</p>}
     {job && <div role="status" className="space-y-2 text-sm"><p>{job.status} · {Math.round(job.progress || 0)}% · {typeof job.estimatedProviderCostUsd === 'number' ? `Provider estimate $${job.estimatedProviderCostUsd.toFixed(6)}` : 'Provider estimate pending'}</p>{typeof job.providerCostUsd === 'number' && <p>Provider receipt ${job.providerCostUsd.toFixed(6)}</p>}{job.request.preparationKind==='SFX'&&typeof job.providerCostUsd!=='number'&&<p>Provider charge not yet reported.</p>}{job.errorMessage && <p>{job.errorMessage}</p>}{job.transcriptText && <p className="whitespace-pre-wrap">{job.transcriptText}</p>}{job.transcriptAlignmentStatus && <p>{transcriptAlignmentMessage(job.transcriptAlignmentStatus)}</p>}{typeof job.actualDurationSeconds === 'number' && <p>Actual {job.request.preparationKind==='SFX'?'sound-effect':'music'} duration {job.actualDurationSeconds.toFixed(3)} seconds{job.request.preparationKind==='SFX'?' · variable length':job.nominalDurationSeconds===30?' · nominal 30 seconds':' · full track'}. Review before use.</p>}{job.assetId && <><p>Prepared media is saved in the project library. Review it before use.</p>{onPrepared && job.status==='COMPLETED' ? <Button type="button" variant="secondary" onClick={()=>onPrepared(String(job.assetId))}>{referenceOnly ? 'Review this prepared image' : 'Use this prepared recording'}</Button> : null}</>}</div>}
   </section>;

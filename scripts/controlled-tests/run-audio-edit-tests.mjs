@@ -40,6 +40,11 @@ if (phase === 'narration-prepare') {
   const receipt = phase === 'receipt-queue';
   const field = transcript ? 'transcriptJob' : receipt ? 'receiptJob' : 'narrationJob';
   const args = { productionId: state.productionId, kind: transcript ? 'TRANSCRIPT' : 'NARRATION', ...(transcript ? { sourceAssetId: state.narrationResult.assetId } : { text: receipt ? 'Ready for your next scene.' : state.text, voiceId: state.voice.voiceId }), idempotencyKey: (transcript ? 'live-transcript:' : receipt ? 'live-narration-receipt:' : 'live-narration:') + state.project.projectId };
+  const estimate = await client.action(api.preparation.previewAudio, args);
+  console.log(JSON.stringify({ phase, estimate }));
+  assert(estimate.maximumProviderCostUsd > 0 && estimate.maximumProviderCostUsd <= Number(process.env.FINALFRAME_APPROVED_AUDIO_USD),
+    'Set FINALFRAME_APPROVED_AUDIO_USD to the approved per-request ceiling after reviewing the estimate.');
+  args.audioEstimateConsent = estimate;
   if (!state[field]) { state[field] = await client.action(api.preparation.create, args); save(); }
   const replay = await client.action(api.preparation.create, args);
   assert.equal(replay._id, state[field]._id);

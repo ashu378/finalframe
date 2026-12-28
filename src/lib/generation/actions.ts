@@ -40,6 +40,7 @@ function userSafeGenerationError(error: unknown): string {
     if(['RECIPE_CAST_REFERENCES_REQUIRED','RECIPE_CAST_RESOURCE_UNAVAILABLE','RECIPE_CAST_BINDING_CHANGED'].includes(castCode??''))return 'Approve project character references and a bible, then explicitly bind them to the draft shots before buying a new video take. Existing paid results remain retained.';
     if (error instanceof Error && /GENERATION_(FINISH|RESOLUTION)_/.test(error.message)) return 'Choose a supported finish level and generation resolution. Resolution overrides apply only to new footage or frame animation; source operations retain their certified dimensions.';
     if (error instanceof Error && /OUTPUT_PRESET_INVALID/.test(error.message)) return 'Choose a supported video format before reviewing generation costs.';
+    if (error instanceof Error && /SHOT_ESTIMATE_(NEW_TAKE|IN_FLIGHT)/.test(error.message)) return 'Another take was already started for this shot. Check Saved takes first. This confirmation added no charge.';
     if (error instanceof Error && /SHOT_ESTIMATE_(EXPIRED|CHANGED|REVIEW_REQUIRED)/.test(error.message)) return 'This estimate is no longer valid. Review a fresh estimate before making the take.';
     if (error instanceof Error && /budget|paid testing|not configured|not enabled|verified provider cost/i.test(error.message)) return 'Generation needs an active capped testing budget and a verified model route. Ask an administrator to complete setup.';
     const code = typeof error === 'object' && error !== null && 'code' in error ? String((error as { code?: unknown }).code) : '';
@@ -269,7 +270,7 @@ export async function confirmShotGeneration(input: { estimateId: string; quoteHa
         });
         return { success: true as const, jobId: typeof job?._id === 'string' ? job._id : undefined };
     } catch (error) {
-        const safeToRefresh=error instanceof Error && /\bSHOT_ESTIMATE_(?:EXPIRED|CHANGED|REVIEW_REQUIRED)\b/.test(error.message);
+        const safeToRefresh=error instanceof Error && /\bSHOT_ESTIMATE_(?:EXPIRED|CHANGED|REVIEW_REQUIRED|NEW_TAKE|IN_FLIGHT)\b/.test(error.message);
         return { success: false as const, error: userSafeGenerationError(error),safeToRefresh };
     }
 }

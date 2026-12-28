@@ -9,6 +9,7 @@ export interface ShotGenerationEstimate extends ShotEstimateConsent {
     generationResolution?: string;
     generationDurationSeconds?: number;
     plannedUseDurationSeconds?: number;
+    savedTakeNumber?: number;
     baseProviderUsd: number;
     providerHoldMicros: number;
     totalCredits: number;

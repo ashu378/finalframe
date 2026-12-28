@@ -8,8 +8,9 @@ test('replays a shot and captures its displayed frame at the original resolution
     const pathToFilm = path.resolve(
         'public/performances/remasters/late-order/305e226d4594/films.mp4',
     );
-    await page.locator('input[type=file]').setInputFiles(pathToFilm);
+    await page.getByLabel('Select an MP4').setInputFiles(pathToFilm);
     const player = page.locator('video');
+    await page.getByText('Inspect a shot').click();
     const halfSpeed = page.getByRole('button', { name: 'Half-speed playback' });
     await halfSpeed.click();
     await expect(halfSpeed).toHaveAttribute('aria-pressed', 'true');
@@ -25,10 +26,7 @@ test('replays a shot and captures its displayed frame at the original resolution
         .poll(() =>
             player.evaluate(
                 (v: HTMLVideoElement) =>
-                    !v.seeking &&
-                    !v.paused &&
-                    v.currentTime >= 6 &&
-                    v.currentTime < 8,
+                    !v.seeking && !v.paused && v.currentTime >= 6 && v.currentTime < 8,
             ),
         )
         .toBe(true);
@@ -36,23 +34,76 @@ test('replays a shot and captures its displayed frame at the original resolution
     const frame = page.getByRole('link', {
         name: 'Download captured frame (PNG)',
     });
-    await expect(frame).toHaveAttribute(
-        'download',
-        /films-6\.\d{3}s\.png/,
-    );
+    await expect(frame).toHaveAttribute('download', /films-6\.\d{3}s\.png/);
     expect(
         await frame.evaluate(async (link: HTMLAnchorElement) => {
-            const image = await createImageBitmap(
-                await (await fetch(link.href)).blob(),
-            );
+            const image = await createImageBitmap(await (await fetch(link.href)).blob());
             return [image.width, image.height];
         }),
     ).toEqual([960, 540]);
     await page
-        .locator('input[type=file]')
-        .setInputFiles(
-            path.resolve('public/performances/films/rain.mp4'),
-        );
+        .getByLabel('Select an MP4')
+        .setInputFiles(path.resolve('public/performances/films/rain.mp4'));
+    await page.getByText('Inspect a shot').click();
     await expect(halfSpeed).toHaveAttribute('aria-pressed', 'false');
     await expect(frame).toHaveCount(0);
+});
+
+test('opens a saved video, trims and exports an MP4 with captions without a generation request', async ({
+    page,
+}) => {
+    const source =
+        process.env.FF_LOCAL_TEST_FILM ?? path.resolve('public/performances/films/rain.mp4');
+    const asset = 'a'.repeat(32);
+    const requests: string[] = [];
+    await page.route('**/*', async (route) => {
+        const url = new URL(route.request().url());
+        if (url.pathname === '/api/download/asset/' + asset) {
+            return route.fulfill({ path: source, contentType: 'video/mp4' });
+        }
+        if (url.pathname.startsWith('/api/') || route.request().method() === 'POST') {
+            requests.push(url.pathname);
+            return route.abort();
+        }
+        if (
+            url.origin !==
+            new URL(page.url() === 'about:blank' ? route.request().url() : page.url()).origin
+        )
+            return route.abort();
+        return route.continue();
+    });
+    await page.goto('/studio/review-take?asset=' + asset);
+    await expect(page.getByText('Local edit · 0 credits')).toBeVisible();
+    const srt = process.env.FF_LOCAL_TEST_SRT;
+    await page.getByLabel('Burn in captions').setInputFiles(
+        srt || {
+            name: 'test.srt',
+            mimeType: 'text/plain',
+            buffer: Buffer.from('1\n00:00:01,500 --> 00:00:03,500\nA local cut.\n'),
+        },
+    );
+    if (!srt) {
+        await page.getByLabel('Start (sec)').fill('1');
+        await page.getByLabel('End (sec)').fill('4');
+    }
+    await expect(page.getByText(/captions in this cut/)).toBeVisible();
+    await page.getByLabel('Fade picture in and out').check();
+    await page.getByRole('button', { name: 'Export MP4 · 0 credits' }).click();
+    await expect(page.getByRole('status').filter({ hasText: 'Your export is ready.' })).toBeVisible(
+        { timeout: 100000 },
+    );
+    const output = page.getByLabel('Finished edit');
+    await expect
+        .poll(() => output.evaluate((v: HTMLVideoElement) => v.duration))
+        .toBeGreaterThan(0);
+    const duration = await output.evaluate((v: HTMLVideoElement) => v.duration);
+    if (!srt) expect(Math.abs(duration - 3)).toBeLessThan(0.12);
+    const downloadEvent = page.waitForEvent('download');
+    await page.getByText('Save formatted video').click();
+    const download = await downloadEvent;
+    expect(download.suggestedFilename()).toMatch(/-cut-(vertical|wide|square)\.mp4$/);
+    if (process.env.FF_LOCAL_TEST_OUTPUT) await download.saveAs(process.env.FF_LOCAL_TEST_OUTPUT);
+    expect(requests).toEqual([]);
+    await page.getByRole('button', { name: 'Remove captions' }).click();
+    await expect(output).toHaveCount(0);
 });

@@ -2,22 +2,29 @@ import Link from 'next/link';
 import styles from '../performances.module.css';
 import { TakePicker } from './take-picker';
 
-export const metadata = { title: 'Review a video · Final Frame' };
+export const metadata = { title: 'Edit a video · Final Frame' };
 
-export default function ReviewTakePage() {
+export default async function ReviewTakePage({
+    searchParams,
+}: {
+    searchParams: Promise<{ asset?: string | string[] }>;
+}) {
+    const { asset } = await searchParams;
+    const id = typeof asset === 'string' ? asset : undefined;
     return (
         <main className={styles.gallery}>
             <nav>
                 <Link href="/studio">← Studio</Link>
+                <Link href="/dashboard/assets">Your media</Link>
             </nav>
             <header>
-                <h1>Review a video</h1>
+                <h1>Edit a video</h1>
                 <p>
-                    Play your MP4 with its original sound and export it for a
-                    platform. Your file stays on this device.
+                    Trim a clip, add captions and export with the original sound. Edits stay on your
+                    device and use zero AI credits.
                 </p>
             </header>
-            <TakePicker />
+            <TakePicker key={id} assetId={id} />
         </main>
     );
 }

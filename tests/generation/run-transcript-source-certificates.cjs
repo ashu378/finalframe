@@ -17,7 +17,9 @@ await check('actual request probes canonical bytes in verified mode before quoti
  const state=fixture();const action=h.compile('convex/preparation.ts',{'./_generated/server':definitions,'./_generated/api':{internal:h.api},'convex/values':{v},'../src/lib/ai/preparation':h.preparation});let probes=0;
  global.fetch=async(url,init)=>{if(String(url).startsWith('https://openrouter.ai/api/v1/models/')){assert.equal(init.method,undefined);return Response.json(catalog);}assert.equal(url,'https://renderer.fixture/media/probe');assert.equal(init.redirect,'error');assert.equal(init.headers['x-finalframe-worker-secret'],'fixture-only');assert.deepEqual(JSON.parse(init.body),{url:'https://fixture.convex.cloud/api/storage/audio',kind:'audio',verifyAudioDuration:true,checksum,byteSize:bytes.length});probes++;return Response.json(state.probe);};
  state.ctx.runQuery=(_,args)=>state.jobs.preparationContext.handler(state.ctx,args);state.ctx.runMutation=(ref,args)=>ref==='audioCertificates.recordTranscriptProbe'?state.audio.recordTranscriptProbe.handler(state.ctx,args):state.jobs.createPreparation.handler(state.ctx,args);
- const made=await action.create.handler(state.ctx,{productionId:'production',kind:'TRANSCRIPT',sourceAssetId:'audio',idempotencyKey:'transcript-public-contract'});const job=state.rows.get(made._id);assert.equal(probes,1);assert.deepEqual(job.request.transcriptSource,source);assert.equal(job.request.durationSeconds,4.25);assert.equal(job.request.quote.billableInputSeconds,5);assert.equal(job.estimatedProviderCostUsd,.005);
+ const args={productionId:'production',kind:'TRANSCRIPT',sourceAssetId:'audio',idempotencyKey:'transcript-public-contract'};
+  const audioEstimateConsent=await action.previewAudio.handler(state.ctx,args);
+  const made=await action.create.handler(state.ctx,{...args,audioEstimateConsent});const job=state.rows.get(made._id);assert.equal(probes,2);assert.deepEqual(job.request.transcriptSource,source);assert.equal(job.request.durationSeconds,4.25);assert.equal(job.request.quote.billableInputSeconds,5);assert.equal(job.estimatedProviderCostUsd,.005);
 });
 await check('Scribe v3 and Voxtral Small 3.1 recheck exact endpoint pricing and retain timed captions through one fenced call',async()=>{
  const {adapter}=require('./run-sfx-contracts.cjs');
@@ -49,7 +51,9 @@ await check('Scribe v3 and Voxtral Small 3.1 recheck exact endpoint pricing and 
   };
   state.ctx.runQuery=(_,args)=>state.jobs.preparationContext.handler(state.ctx,args);
   state.ctx.runMutation=(ref,args)=>ref==='audioCertificates.recordTranscriptProbe'?state.audio.recordTranscriptProbe.handler(state.ctx,args):state.jobs.createPreparation.handler(state.ctx,args);
-  const made=await action.create.handler(state.ctx,{choice,productionId:'production',kind:'TRANSCRIPT',sourceAssetId:'audio',idempotencyKey:'new-caption-model'});
+  const args={choice,productionId:'production',kind:'TRANSCRIPT',sourceAssetId:'audio',idempotencyKey:'new-caption-model'};
+  const audioEstimateConsent=await action.previewAudio.handler(state.ctx,args);
+  const made=await action.create.handler(state.ctx,{...args,audioEstimateConsent});
   const job=state.rows.get(made._id);
   assert.equal(job.model,model);
   assert.equal(job.request.quote.billableInputSeconds,5);
