@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from 'react';
 import styles from '../performances.module.css';
+import edit from './local-cut.module.css';
 import { LocalCut } from './local-cut';
 
 export function TakePicker({ assetId }: { assetId?: string }) {
@@ -95,15 +96,17 @@ export function TakePicker({ assetId }: { assetId?: string }) {
 
     return (
         <>
-            <label className={styles.picker}>
-                Select an MP4
+            <label className={edit.pick} data-loaded={!!take} aria-disabled={loading}>
+                {take ? 'Choose a different MP4' : 'Select an MP4'}
                 <input
+                    aria-label="Select an MP4"
                     type="file"
                     accept=".mp4,video/mp4"
                     disabled={loading}
                     onChange={(event) => {
                         const file = event.currentTarget.files?.[0];
                         if (!file) return;
+                        event.currentTarget.value = '';
                         setPlayable(false);
                         setFrame(null);
                         setSlow(false);
@@ -115,7 +118,7 @@ export function TakePicker({ assetId }: { assetId?: string }) {
             {loading && <p role="status">Opening your saved video…</p>}
             {!take && error && <p role="alert">{error}</p>}
             {take && (
-                <section className={styles.screen} aria-label="Selected video">
+                <section className={`${styles.screen} ${edit.screen}`} aria-label="Selected video">
                     <video
                         ref={videoRef}
                         key={take.url}
@@ -140,7 +143,7 @@ export function TakePicker({ assetId }: { assetId?: string }) {
                             );
                         }}
                     />
-                    <div className={styles.notes}>
+                    <div className={`${styles.notes} ${edit.settings}`}>
                         <h2 className={styles.takeName}>{take.file.name}</h2>
                         {error && <p role="alert">{error}</p>}
                         {playable && <LocalCut key={take.url} file={take.file} video={videoRef} />}

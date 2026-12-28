@@ -119,10 +119,10 @@ export function LocalCut({
                     />
                     Fade picture in and out
                 </label>
-                <label>
-                    Burn in captions (optional SRT)
+                <label className={styles.file}>
+                    {track ? 'Replace captions' : 'Add captions from an SRT file'}
                     <input
-                        className={styles.file}
+                        aria-label="Burn in captions (optional SRT)"
                         type="file"
                         accept=".srt,application/x-subrip"
                         onChange={(e) => {

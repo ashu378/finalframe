@@ -44,8 +44,7 @@
     color: inherit;
     min-height: 44px;
 }
-.edit button,
-.edit .file::file-selector-button {
+.edit button {
     cursor: pointer;
     color: #d1edb2;
     min-height: 44px;
@@ -64,13 +63,57 @@
     height: 17px;
     accent-color: #d1edb2;
 }
-.file {
-    display: block;
-    max-width: 100%;
-    font-size: 14px;
+.pick, .file {
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
+    gap: 8px;
+    border-radius: 8px;
+    cursor: pointer;
+    color: #d1edb2;
+    overflow: hidden;
+    font-weight: 600;
 }
-.file::file-selector-button {
-    margin-right: 12px;
+.pick {
+    margin-top: 20px;
+    border: 1px solid #738c70;
+    padding: 10px 18px;
+}
+.pick[data-loaded='false'] {
+    background: #d1edb2;
+    color: #101911;
+}
+.pick input, .file input {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    opacity: 0;
+    cursor: pointer;
+}
+.pick:focus-within, .file:focus-within {
+    outline: 3px solid #f3c67b;
+    outline-offset: 2px;
+}
+.pick:hover, .file:hover { text-decoration: underline; }
+.file { margin: 0 0 6px; }
+.screen .settings {
+    min-width: 0;
+    padding: clamp(20px, 3vw, 36px);
+}
+.screen .settings h2 {
+    font-size: clamp(22px, 2.3vw, 32px);
+    margin: 0 0 10px;
+}
+.screen .settings .edit { margin-top: 10px; }
+@media (min-width: 681px) {
+    .screen { align-items: start; overflow: clip; }
+    .screen > video {
+        position: sticky;
+        top: 16px;
+        height: clamp(350px, 76vh, 760px);
+    }
 }
 .edit button:disabled,
 .edit fieldset:disabled {
