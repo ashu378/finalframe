@@ -10,14 +10,21 @@ import {InjectableFFmpegAdapter,InjectableFFprobeAdapter} from '../dist/media/ff
 import {ChildProcessCommandRunner} from '../dist/media/command-runner.js';
 import {mergeMovie,cleanupMovieWork} from '../dist/movie/merge.js';
 const directory=await mkdtemp(join(tmpdir(),'finalframe-movie-thirty-minute-'));const runner=new ChildProcessCommandRunner();const durations=[];let commandCount=0;
-const measure='import sys,subprocess,resource,time,json\nstart=time.monotonic()\nresult=subprocess.run(sys.argv[3:],timeout=float(sys.argv[2]))\nusage=resource.getrusage(resource.RUSAGE_CHILDREN)\nwith open(sys.argv[1],"w") as output: json.dump({"rssKiB":usage.ru_maxrss,"seconds":time.monotonic()-start},output)\nsys.exit(result.returncode)';
+const measure='import sys,subprocess,resource,time,json\nstart=time.monotonic()\nresult=subprocess.run(sys.argv[3:],timeout=float(sys.argv[2]))\nusage=resource.getrusage(resource.RUSAGE_CHILDREN)\nwith open(sys.argv[1],"w") as output: json.dump({"rssKiB":usage.ru_maxrss//1024 if sys.platform=="darwin" else usage.ru_maxrss,"seconds":time.monotonic()-start},output)\nsys.exit(result.returncode)';
 const measuredRunner={run:async(command,args,options)=>{const report=join(directory,`resource-${++commandCount}.json`);const start=performance.now();const result=await runner.run('python3',['-c',measure,report,String(Math.max(1,(options?.timeoutMs??900000)/1000-1)),command,...args],options);const {rssKiB,seconds}=JSON.parse(await readFile(report,'utf8'));durations.push({command,rssKiB,seconds,observedSeconds:(performance.now()-start)/1000});return result;}};
 const ffmpeg=new InjectableFFmpegAdapter({runner:measuredRunner});const ffprobe=new InjectableFFprobeAdapter();
 const fps=24;const frames=60*fps;const palette=['red','blue','green','yellow','magenta','cyan'];const parts=[];const sources=[];const began=performance.now();
 const sourceDirectory=process.env.FINALFRAME_MOVIE_FIXTURE_SOURCE_DIR?resolve(process.env.FINALFRAME_MOVIE_FIXTURE_SOURCE_DIR):directory;
 for(let index=0;index<10;index++){
  const file=join(sourceDirectory,`original-minute-${String(index+1).padStart(2,'0')}.mp4`);const frequency=330+index*20;
- if(sourceDirectory===directory)await ffmpeg.execute(['-hide_banner','-loglevel','error','-y','-f','lavfi','-i',`color=c=${palette[index%palette.length]}:s=160x90:r=${fps}:d=60`,'-f','lavfi','-i',`aevalsrc=0.12*sin(2*PI*${frequency}*t)+0.04*sin(2*PI*220*t):s=48000:d=60`,'-map','0:v','-map','1:a','-vf',`drawtext=text='Original minute ${index+1}':fontsize=12:fontcolor=white:x=5:y=5`,'-c:v','libx264','-preset','medium','-crf','18','-threads','1','-filter_threads','1','-pix_fmt','yuv420p','-ac','2','-c:a','aac','-b:a','192k','-t','60',file],{timeoutMs:60000,maxOutputBytes:8192});
+ // Each minute has a unique position marker. A second marker moves halfway
+ // through so swapped edges fail too. This needs no system fonts or fontconfig.
+ const markers = [
+   `drawbox=x=${5+index*14}:y=5:w=10:h=10:color=white:t=fill`,
+   "drawbox=x=5:y=70:w=18:h=12:color=black:t=fill:enable='lt(t,30)'",
+   "drawbox=x=137:y=70:w=18:h=12:color=black:t=fill:enable='gte(t,30)'",
+ ].join(',');
+ if(sourceDirectory===directory)await ffmpeg.execute(['-hide_banner','-loglevel','error','-y','-f','lavfi','-i',`color=c=${palette[index%palette.length]}:s=160x90:r=${fps}:d=60`,'-f','lavfi','-i',`aevalsrc=0.12*sin(2*PI*${frequency}*t)+0.04*sin(2*PI*220*t):s=48000:d=60`,'-map','0:v','-map','1:a','-vf',markers,'-c:v','libx264','-preset','medium','-crf','18','-threads','1','-filter_threads','1','-pix_fmt','yuv420p','-ac','2','-c:a','aac','-b:a','192k','-t','60',file],{timeoutMs:60000,maxOutputBytes:8192});
  const probe=await ffprobe.probe(file);assert.equal(Number(probe.format.duration),60);assert.equal(Number(probe.streams.find(stream=>stream.codec_type==='video').nb_frames),1440);
  const hash=createHash('sha256');for await(const chunk of createReadStream(file))hash.update(chunk);sources.push({file,frequency,checksum:hash.digest('hex'),byteSize:(await stat(file)).size});
 }

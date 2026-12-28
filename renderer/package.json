@@ -22,6 +22,7 @@
     "test:visual": "npm run build && node tests/run-v5-visual-tests.mjs",
     "test:movie": "npm run build && node tests/run-movie-contract-tests.mjs && node tests/run-movie-outbox-tests.mjs",
     "test:movie:media": "npm run build && node tests/run-movie-media-tests.mjs && node tests/run-movie-v5-media-tests.mjs",
+    "test:movie:rehearse": "tsc --project tsconfig.json && node --require ../tests/generation/offline-only.cjs tests/rehearse-movie.mjs",
     "test:movie:long": "npm run build && node tests/run-movie-thirty-minute-tests.mjs"
   },
   "engines": {

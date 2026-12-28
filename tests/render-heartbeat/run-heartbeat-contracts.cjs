@@ -6,7 +6,8 @@ const ts = require('typescript');
 const Module = require('node:module');
 const { createHmac, webcrypto } = require('node:crypto');
 const root = path.resolve(__dirname, '../..');
-const temp = fs.mkdtempSync(path.join(os.tmpdir(), 'ff-heartbeat-'));
+// Node resolves require() paths through symlinks, including /tmp on macOS.
+const temp = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'ff-heartbeat-')));
 function compile(file, output) { const target = path.join(temp, output); fs.writeFileSync(target, ts.transpileModule(fs.readFileSync(path.join(root, file), 'utf8'), { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText); return target; }
 compile('convex/renderHeartbeatPolicy.ts', 'renderHeartbeatPolicy.js');
 const policy = require(path.join(temp, 'renderHeartbeatPolicy.js'));
