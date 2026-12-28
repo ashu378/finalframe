@@ -24,6 +24,9 @@ const checks = [
     'recipes/run-recipe-ui',
     'assets/run-video-preview-ui',
     'assets/run-local-edit',
+    'assets/run-auto-edit',
+    'planning/run-shot-direction',
+    'recipes/run-director-first-cut-ui',
 ];
 for (const file of checks) {
     const child = spawnSync(

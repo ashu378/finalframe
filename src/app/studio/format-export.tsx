@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from 'react';
 import { paintEdit, type LocalEdit } from '@/lib/short-films/local-edit';
+import type { Finding } from '@/lib/short-films/cut-analysis';
 import { formats, type FilmFormat } from '@/lib/short-films/catalog';
 
 export function FormatExport({
@@ -65,11 +66,8 @@ export function FormatExport({
             });
             const { width, height } = formats[format];
             const paint =
-                edit && (edit.fade || edit.captions.length)
-                    ? paintEdit(width, height, edit)
-                    : undefined;
-            if (!(await input.getPrimaryVideoTrack()))
-                throw Error('Choose a file with a video track.');
+                edit && (edit.fade || edit.captions.length) ? paintEdit(width, height, edit) : undefined;
+            if (!(await input.getPrimaryVideoTrack())) throw Error('Choose a file with a video track.');
             const conversion = await Conversion.init({
                 input,
                 output,
@@ -144,24 +142,14 @@ export function FormatExport({
             <p role="status">{status}</p>
             {ready && (
                 <>
-                    {edit && (
-                        <video
-                            controls
-                            playsInline
-                            preload="metadata"
-                            src={ready.url}
-                            aria-label="Finished edit"
-                        />
-                    )}
+                    {edit && <CheckedExport key={ready.url} file={ready.file} url={ready.url} />}
                     <a href={ready.url} download={ready.file.name}>
                         Save formatted video
                     </a>
                     {navigator.canShare?.({ files: [ready.file] }) && (
                         <button
                             type="button"
-                            onClick={() =>
-                                void navigator.share({ files: [ready.file] }).catch(() => {})
-                            }
+                            onClick={() => void navigator.share({ files: [ready.file] }).catch(() => {})}
                         >
                             Share to an app
                         </button>
@@ -177,5 +165,55 @@ export function FormatExport({
             <summary>Export for a platform</summary>
             {controls}
         </details>
+    );
+}
+
+// A single-clip edit may introduce a silent or frozen export even if its
+// original was healthy. Read the actual local output, never a remote URL.
+function CheckedExport({ file, url }: { file: File; url: string }) {
+    const ref = useRef<HTMLVideoElement>(null);
+    const [findings, setFindings] = useState<Finding[]>();
+    useEffect(() => {
+        const controller = new AbortController();
+        void import('@/lib/short-films/inspect-media')
+            .then(({ scanMedia }) => scanMedia(file, controller.signal))
+            .then(({ findings }) => {
+                if (!controller.signal.aborted) setFindings(findings);
+            })
+            .catch(() => {
+                if (!controller.signal.aborted)
+                    setFindings([{ at: 0, note: 'Check this export manually with sound.' }]);
+            });
+        return () => controller.abort();
+    }, [file]);
+    return (
+        <>
+            <video
+                ref={ref}
+                controls
+                playsInline
+                preload="metadata"
+                src={url}
+                aria-label="Finished edit"
+            />
+            <p aria-live="polite">
+                {findings
+                    ? findings.length
+                        ? 'Review these moments'
+                        : 'Playback scan complete. Check the performance with sound.'
+                    : 'Checking picture and sound…'}
+            </p>
+            {findings?.map(({ at, note }, index) => (
+                <button
+                    key={index}
+                    type="button"
+                    onClick={() => {
+                        if (ref.current) ref.current.currentTime = Math.max(0, at - 0.5);
+                    }}
+                >
+                    {at.toFixed(2)}s · {note}
+                </button>
+            ))}
+        </>
     );
 }
