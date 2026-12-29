@@ -7,6 +7,20 @@ const primaryOrigin = 'https://usefinalframe.com';
 
 /** @type {import('next').NextConfig} */
 const nextConfig = {
+    async headers() {
+        return [
+            {
+                source: '/performance-worker.js',
+                // Worker fetches are independent of the document policy. Permit only
+                // this site's assets and the worker's local, reusable WASM buffer.
+                headers: [{ key: 'Content-Security-Policy', value: "connect-src 'self' blob:" }],
+            },
+            {
+                source: '/vision-1.5.0/:path*',
+                headers: [{ key: 'Cache-Control', value: 'public, max-age=31536000, immutable' }],
+            },
+        ];
+    },
     // Both old hosts must redirect. Browsers may already have a permanent
     // redirect cached from the bare .xyz address to its www variant.
     async redirects() {

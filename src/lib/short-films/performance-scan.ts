@@ -190,7 +190,7 @@ export async function scanPerformance(
     )
         throw Error('Choose up to five minutes of MP4 footage for performance review.');
     status('Loading local tracking models…');
-    const worker = new Worker('/performance-worker.js?v=1');
+    const worker = new Worker('/performance-worker.js?v=2');
     const frames: Sample[] = [];
     try {
         await ask(worker, signal);

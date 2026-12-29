@@ -6,6 +6,18 @@ let face, hands, body, surface;
 async function prepare() {
     importScripts(base + '/vision_bundle.js');
     const files = await Vision.FilesetResolver.forVisionTasks(base);
+    // Three tasks share this binary. Even with HTTP caching disabled, a
+    // review only needs to download it once. The object URL is worker-local.
+    const binary = await fetch(files.wasmBinaryPath, { mode: 'same-origin', redirect: 'error' });
+    if (!binary.ok) throw Error('The tracking engine could not load.');
+    const url = URL.createObjectURL(await binary.blob());
+    try {
+        await startTrackers({ ...files, wasmBinaryPath: url });
+    } finally {
+        URL.revokeObjectURL(url);
+    }
+}
+async function startTrackers(files) {
     const options = (name) => ({
         baseOptions: { modelAssetPath: base + '/' + name + '.task', delegate: 'CPU' },
         runningMode: 'VIDEO',
