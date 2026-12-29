@@ -118,3 +118,17 @@ const appearance = lightChange.map((row, i) => ({
 assert.equal(result(appearance, 3, false).length, 0);
 assert.equal(result(appearance, 3, true)[0].at, 1);
 console.log('PASS changes in brightness alone do not trigger continuity warnings.');
+
+const loop = changeFace((i) => ({
+    x: 120 + 4 * Math.sin((i * Math.PI) / 7),
+    y: 150 + 4 * Math.cos((i * Math.PI) / 7),
+}));
+assert.match(result(loop, 1)[0].note, /loop/);
+assert.equal(
+    result(
+        changeFace((i) => ({ x: 120 + i, y: 150 + i })),
+        1,
+    ).length,
+    0,
+);
+console.log('PASS repeating motion is separated from a steady camera move.');

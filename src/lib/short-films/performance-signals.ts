@@ -185,6 +185,36 @@ function reversals(values: number[], minimum: number, maxGap: number) {
     }
     return false;
 }
+// Short generated loops can repeat a subtle gesture without ever crossing
+// the head-shake threshold. Compare at least 2.5 cycles, require two changing
+// signals and reject static holds and smooth camera moves.
+function repeatedPerformance(faces: Face[]) {
+    const scale = middle(faces.map((f) => f.scale));
+    const signals = [
+        faces.map((f) => f.x / scale),
+        faces.map((f) => f.y / scale),
+        faces.map((f) => f.yaw),
+        faces.map((f) => f.pitch),
+        faces.map((f) => f.mouth),
+        ...faces[0].expression.map((_, i) => faces.map((f) => f.expression[i])),
+    ].filter((v, i) => range(v) > (i < 5 ? 0.04 : 0.14));
+    if (signals.length < 2) return false;
+    const error = (v: number[], lag: number) => {
+        let sum = 0;
+        for (let i = lag; i < v.length; i++) sum += (v[i] - v[i - lag]) ** 2;
+        return sum / (v.length - lag);
+    };
+    for (let lag = 6; lag <= faces.length / 2.5; lag++) {
+        let matches = 0;
+        for (const v of signals) {
+            const half = error(v, Math.round(lag / 2));
+            if (half < 0.0002 || error(v, lag) > 0.25 * half) continue;
+            const second = Math.min(error(v, 2 * lag - 1), error(v, 2 * lag), error(v, 2 * lag + 1));
+            if (second < 0.35 * half && ++matches >= 2) return true;
+        }
+    }
+    return false;
+}
 function snap(a: Limb[], b: Limb[], c: Limb[], limit: number) {
     // Never assume a stable hand order across frames.
     if (!a.length || a.length !== b.length || a.length !== c.length) return false;
@@ -320,6 +350,12 @@ export function analyse(samples: Sample[], onePresenter = false): PerformanceRep
                             at,
                             categories[1],
                             'Several fast head reversals. Check repeated nodding or shaking.',
+                        );
+                    else if (repeatedPerformance(f))
+                        flag(
+                            at,
+                            categories[1],
+                            'A short movement repeats in a loop. Check head motion and expression.',
                         );
                     const variation = Math.max(
                         ...f[0].expression.map((_, j) => range(f.map((p) => p.expression[j]))),
