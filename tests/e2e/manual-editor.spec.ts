@@ -189,3 +189,35 @@ test('Quick edit opens an independent timeline and keeps its cut on return', asy
     await expect(enter).toBeEnabled();
     await expect(edit.getByRole('button', { name: 'Select shot 1, rain.mp4' })).toBeVisible();
 });
+test('An image plan saves the connected files locally before opening the planner', async ({
+    page: p,
+}, info) => {
+    test.skip(
+        info.project.name !== 'desktop',
+        'The mobile layout is covered by the edit and download checks.',
+    );
+    // Stop at the planner boundary. This test cannot submit a plan or send media.
+    await p.route('**/dashboard/create?**', (r) =>
+        r.fulfill({ contentType: 'text/html', body: '<main>Planner boundary</main>' }),
+    );
+    await p.goto('/studio/editor?view=canvas');
+    await p.getByLabel('Brief', { exact: true }).fill('Coffee in Douala');
+    await p.getByLabel('Import files').setInputFiles(path.join(dir, 'posters.jpg'));
+    await expect(button(p, 'Connect from posters.jpg')).toBeVisible();
+    await button(p, 'Video plan').click();
+    await p.getByLabel('Video plan', { exact: true }).fill('Slow push toward the counter');
+    await button(p, 'Save & review AI plan').click();
+    await button(p, 'Save & open planner').click();
+    await p.waitForURL('**/dashboard/create?**');
+    expect(new URL(p.url()).searchParams.get('mode')).toBe('IMAGES');
+    expect(new URL(p.url()).searchParams.get('canvas')).toBe('1');
+    const { project, node } = await p.evaluate(() => JSON.parse(sessionStorage.getItem('ff-plan')!));
+    expect(node).toBeTruthy();
+    expect(project).toBeTruthy();
+    await p.goto('/studio/editor?view=canvas&local=' + project);
+    await expect(p.getByLabel('Brief', { exact: true })).toHaveValue('Coffee in Douala');
+    await expect(p.getByLabel('Video plan', { exact: true })).toHaveValue(
+        'Slow push toward the counter',
+    );
+    await expect(button(p, 'Connect from posters.jpg')).toBeVisible();
+});

@@ -1501,3 +1501,30 @@
         height: 80dvh;
     }
 }
+@media (max-width: 355px) {
+    .top {
+        padding: 0 3px;
+    }
+    .top nav {
+        left: 44%;
+    }
+    .top nav button,
+    .top > div button,
+    .top .primary {
+        padding: 4px;
+    }
+    .top .primary svg,
+    .dock button svg {
+        display: none;
+    }
+    .editor .transport select {
+        width: 58px;
+        padding: 3px;
+    }
+    .transport > div:nth-child(2) {
+        left: 44%;
+    }
+    .tools button {
+        padding: 4px;
+    }
+}

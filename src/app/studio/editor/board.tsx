@@ -190,6 +190,8 @@ export function Board({
     }
     const get = (id: string) => p.cards.find((c) => c.id === id);
     const anchor = get(wire);
+    const chosen = get(highlight);
+    const reference = chosen?.type === 'prompt' || chosen?.type === 'source' ? chosen : undefined;
     const preview = p.items
         .filter((c) => c.asset && c.lane === 'Video')
         .map((c) => p.media.find((m) => m.id === c.asset))
@@ -483,9 +485,16 @@ export function Board({
                             <ImagePlus />
                             Media
                         </button>
-                        <button onClick={() => add('plan')}>
+                        <button
+                            onClick={() => add('plan', reference)}
+                            title={
+                                reference
+                                    ? 'Use the selected card'
+                                    : 'Add a blank plan and connect its inputs'
+                            }
+                        >
                             <Sparkles />
-                            Video plan
+                            {reference ? 'Link plan' : 'New plan'}
                         </button>
                         <button onClick={openEdit}>
                             <Film />
