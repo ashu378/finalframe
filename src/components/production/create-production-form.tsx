@@ -2,7 +2,7 @@
 
 import { UgcBriefControls } from './ugc-brief-controls';
 import { EMPTY_UGC_BRIEF, parseUgcBrief, type UgcBrief } from '@/lib/production/ugc-brief';
-import { useRef, useState } from 'react';
+import { useEffect, useEffectEvent, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
 import { toast } from 'sonner';
@@ -82,6 +82,46 @@ Natural Lagos delivery and phone-camera light. Keep the presenter and pouch cons
 ] as const;
 
 type SuccessfulPlan = Extract<CreateDirectorPlanResult, { success: true }> & { projectId: string; inputAssetIds: string[] };
+
+type CanvasDraft = ReturnType<typeof import('@/lib/timeline/project').brief>;
+
+function CanvasImport({ count, onRestore }: { count: number; onRestore: (draft: CanvasDraft) => void }) {
+    const [id, setId] = useState('');
+    const apply = useEffectEvent(onRestore);
+    useEffect(() => {
+        if (new URLSearchParams(location.search).get('canvas') !== '1') return;
+        let live = true;
+        async function restoreCanvas() {
+            try {
+                const raw = sessionStorage.getItem('ff-plan');
+                if (!raw) return;
+                const { project, node } = JSON.parse(raw);
+                if (typeof project !== 'string' || typeof node !== 'string') return;
+                const [{ loadProject }, { brief }] = await Promise.all([
+                    import('@/lib/timeline/media'), import('@/lib/timeline/project'),
+                ]);
+                const draft = brief(await loadProject(project), node);
+                if (live) {
+                    setId(project);
+                    apply(draft);
+                }
+            } catch {
+                if (live) toast.error('Open your saved canvas on the same browser and try again.');
+            }
+        }
+        void restoreCanvas();
+        return () => { live = false; };
+    }, []);
+    if (!id) return null;
+    return (
+        <div className="ff-card p-4 text-sm">
+            <a className="ff-link" href={'/studio/editor?view=canvas&local=' + encodeURIComponent(id)}>
+                ← Back to saved canvas
+            </a>
+            <p className="mt-2">Review your brief and attachments ({count}) before submitting. Submitting uploads the connected files to this workspace.</p>
+        </div>
+    );
+}
 
 export function CreateProductionForm({ sourceVideo, website, presenter, studioId, existingProjectId, productionId, continuityOptions, initialMode, templateDefaults, productionDefaults, initialCreatorIntent }: { sourceVideo?:string; website?:{brief:string; assets:string[]}; presenter?: {name:string;portrait:string;recording:string;voice:string;clone:boolean}; initialCreatorIntent?: CreatorIntent; studioId?: string; existingProjectId?: string; productionId?: string; initialMode?: ProductionInputMode; templateDefaults?: TemplateDefaults; productionDefaults?: SelectedProductionDefaults; continuityOptions?: PlanningContinuityOptions }) {
     const router = useRouter();
@@ -235,6 +275,15 @@ export function CreateProductionForm({ sourceVideo, website, presenter, studioId
 
     return (
         <div className="space-y-8">
+            {!existingProjectId && !website && !presenter && !sourceVideo && (
+                <CanvasImport count={files.length} onRestore={(draft) => {
+                    if (planningPending.current) return;
+                    setName(value => value || draft.name);
+                    setPrompt(value => value || draft.prompt);
+                    setMode(draft.mode);
+                    setFiles(value => value.length ? value : draft.files);
+                }} />
+            )}
             {website && <p className="ff-card p-4">{website.assets.length} captured website references are included in this brief.</p>}
             {presenter && <p className="ff-card p-4">Presenter: {presenter.name}. Your portrait and {presenter.clone ? 'voice reference' : 'original recording'} are included in this plan.</p>}
             {startsWithProductAd ? (

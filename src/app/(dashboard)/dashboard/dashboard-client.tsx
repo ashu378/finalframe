@@ -21,7 +21,9 @@ export function DashboardClient({ userAccount, studioId, projects, projectsLimit
         <div className="grid gap-3 p-4 sm:grid-cols-2 sm:p-5">
           {[
             {href:'/dashboard/create?intent=CREATE_VIDEO&involvement=HANDLE_FOR_ME',icon:Sparkles,label:'From an idea or script',hint:'Describe it. Review the plan and cost.'},
-            {href:'/studio/review-take',icon:Film,label:'Edit a video',hint:'Record, cut and export. Zero credits.'},
+            {href:'/studio/editor',icon:Film,label:'Video editor',hint:'Trim, layer and mix on a timeline.'},
+            {href:'/studio/editor?view=canvas',icon:Images,label:'Creative canvas',hint:'Connect a brief, images and video.'},
+            {href:'/studio/review-take',icon:ScanFace,label:'Quick edit',hint:'Auto trim and check performances.'},
             {href:'/dashboard/presenter',icon:ScanFace,label:'My presenter',hint:'Use your own face and voice.'},
             {href:'/dashboard/website',icon:Globe,label:'From my website',hint:'Build a product video from a link.'},
             {href:'/studio/photo-editor',icon:Images,label:'Photos and graphics',hint:'Choose images, titles and a format.'},

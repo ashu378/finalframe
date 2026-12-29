@@ -264,6 +264,9 @@ function all(element) {
   function FormStub() { return null; }
   let implicitProductionId;
   const CreatePage = load('src/app/(dashboard)/dashboard/create/page.tsx', {
+    '@/lib/convex/server': { getAuthenticatedConvexClient: async () => { throw Error('Unexpected asset lookup'); } },
+    '../../../../../convex/_generated/api': { api: {} },
+    '@/lib/website/director-actions': { loadWebsiteProduction: async () => { throw Error('Unexpected website lookup'); } },
     'next/link': () => null, 'next/navigation': { notFound() { throw new Error('404'); } },
     '@/lib/guards': { requireAuth: async () => {} }, '@/components/production/create-production-form': { CreateProductionForm: FormStub },
     '@/lib/project/actions': { getStudioContext: async () => ({ studioId: 'unrelated-selected-workspace' }) },

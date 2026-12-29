@@ -100,8 +100,10 @@ export function AssetGrid({ initialAssets, studioId, searchQuery = '', filterTyp
                         </span>
                         {selectedIds.size <= 32 && Array.from(selectedIds).every(id =>
                             assets.some(asset => asset.id === id && asset.mime_type === 'video/mp4')) && (
+                            <><a href={'/studio/editor?clips=' + Array.from(selectedIds).map(encodeURIComponent).join(',')}
+                                className="ff-button-primary min-h-11">Open in timeline</a>
                             <a href={'/studio/review-take?clips=' + Array.from(selectedIds).map(encodeURIComponent).join(',')}
-                                className="ff-button-primary min-h-11">Auto edit · 0 credits</a>
+                                className="ff-button-primary min-h-11">Auto edit · 0 credits</a></>
                         )}
                         <div className="h-6 w-px bg-secondary" />
                         <Button

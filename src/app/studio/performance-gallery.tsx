@@ -61,7 +61,7 @@ export function PerformanceGallery({
         <main className={styles.gallery}>
             <nav>
                 <Link href="/">Final Frame</Link>
-                <Link href="/studio/review-take">Edit video</Link>
+                <Link href="/studio/editor">Edit video</Link>
                 <Link href="/studio/create-performance">
                     Animate a portrait ↗
                 </Link>

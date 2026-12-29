@@ -24,7 +24,7 @@ for (const [route,selected] of [['/dashboard','/dashboard'],['/dashboard/project
   assert.deepEqual(links().filter(x=>x.props['aria-current']==='page').map(x=>x.props.href),[selected]);
 }
 console.log('PASS nested routes mark exactly one studio destination active');
-assert.deepEqual(links().map(x=>x.props.href),['/dashboard','/dashboard/projects','/dashboard/assets','/studio/review-take','/studio/social','/dashboard/templates','/dashboard/settings']);
+assert.deepEqual(links().map(x=>x.props.href),['/dashboard','/dashboard/projects','/dashboard/assets','/studio/editor','/studio/editor?view=canvas','/studio/review-take','/studio/social','/dashboard/templates','/dashboard/settings']);
 links()[0].props.onClick();assert.equal(navigated,1);
 console.log('PASS all existing destinations survive and selection closes mobile navigation');
 let opened=0,closed=0,focused=0,refs=0,effect;

@@ -22,6 +22,9 @@ export default async function ReviewTakePage({
             <nav>
                 <Link href="/studio">← Final Frame</Link>
                 <div className="flex items-center gap-4 text-sm">
+                    <Link href="/studio/editor" className={layout.tour}>
+                        Manual editor
+                    </Link>
                     <Link href="/studio/tour" className={layout.tour}>
                         Take a tour
                     </Link>

@@ -3,6 +3,8 @@
 import { PerformancePanel } from '@/components/production-workspace/performance-panel';
 
 import { useEffect, useRef, useState } from 'react';
+import dynamic from 'next/dynamic';
+import { createPortal } from 'react-dom';
 import { formats, type FilmFormat } from '@/lib/short-films/catalog';
 import { readSubtitles } from '@/lib/short-films/local-edit';
 import { bounds, type SourceClip } from '@/lib/short-films/assembly';
@@ -15,6 +17,7 @@ import { Recorder } from './recorder';
 import { ShotCanvas } from './shot-canvas';
 import styles from './auto-edit.module.css';
 
+const ManualEditor = dynamic(() => import('../editor/editor').then((m) => m.Editor), { ssr: false });
 const stem = (file: File) => file.name.replace(/\.[^.]+$/, '').toLowerCase();
 function InspectMoment({ file, at }: { file: File; at: number }) {
     const preview = useRef<HTMLVideoElement>(null);
@@ -49,6 +52,7 @@ export function AutoEdit({ saved, demo = false }: { saved: string; demo?: boolea
     const [generation, setGeneration] = useState(0);
     const [versions, setVersions] = useState<Cut[]>([]);
     const { clips, title, trim, format } = history.now;
+    const [manual, setManual] = useState(false);
     const [showSocial, setShowSocial] = useState(false);
     const [autoReview, setAutoReview] = useState(false);
     const [startScan, setStartScan] = useState(false);
@@ -261,6 +265,11 @@ export function AutoEdit({ saved, demo = false }: { saved: string; demo?: boolea
         setShowSocial(false);
         setResult({ file, url: URL.createObjectURL(file) });
     }
+    if (manual)
+        return createPortal(
+            <ManualEditor cut={history.now} close={() => setManual(false)} />,
+            document.body,
+        );
     return (
         <>
             <section className={styles.panel} aria-label="Automatic edit" data-loaded={!!clips.length}>
@@ -346,6 +355,16 @@ export function AutoEdit({ saved, demo = false }: { saved: string; demo?: boolea
                         </button>
                     )}
                 </div>
+                {clips.length > 0 && (
+                    <button
+                        type="button"
+                        className={styles.fileButton}
+                        disabled={!!busy}
+                        onClick={() => setManual(true)}
+                    >
+                        Open cut in timeline ↗
+                    </button>
+                )}
                 <Recorder
                     disabled={!!busy}
                     onUse={(file) => run((signal) => prepare([file], signal, !!clips.length))}

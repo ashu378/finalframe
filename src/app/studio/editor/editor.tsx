@@ -1,0 +1,1209 @@
+'use client';
+import { useEffect, useRef, useState, useCallback, type ReactNode } from 'react';
+import {
+    Camera,
+    ArrowLeft,
+    ArrowRight,
+    Copy as CopyIcon,
+    Captions,
+    Clapperboard,
+    Download,
+    FolderOpen,
+    ImagePlus,
+    Keyboard,
+    Maximize,
+    Network,
+    Pause,
+    Play,
+    Plus,
+    Save,
+    Scissors,
+    SkipBack,
+    SkipForward,
+    Sparkles,
+    Trash2,
+    Type,
+    Upload,
+    Video,
+    X,
+} from 'lucide-react';
+import {
+    type Asset,
+    type Project,
+    type Lane,
+    type Item,
+    blank,
+    check,
+    frame,
+    fps,
+    item,
+    uid,
+    duration,
+    end,
+    split,
+    tc,
+    bound,
+    cutRange,
+} from '@/lib/timeline/model';
+import { brief, example, fromCut, importBatch } from '@/lib/timeline/project';
+import type { Cut } from '@/lib/short-films/cut-board';
+import { formats, type FilmFormat } from '@/lib/short-films/catalog';
+import { showcaseItems } from '@/content/marketing';
+import { Recorder } from '../review-take/recorder';
+import { SocialDesk } from '../social/social-desk';
+import { type Controls, mediaType } from './controls';
+import { Timeline, Wave } from './timeline';
+import { Inspector } from './inspector';
+import { Preview } from './preview';
+import { Board } from './board';
+import s from './editor.module.css';
+
+type Panel = 'Media' | 'Insert' | 'Captions' | 'Record' | 'Inspector';
+type Pop = 'Files' | 'Export' | 'Shortcuts' | 'Social' | 'Record' | 'AI plan' | 'Add media';
+const tabs: Panel[] = ['Media', 'Insert', 'Captions', 'Record', 'Inspector'];
+const icons = [FolderOpen, Type, Captions, Video, Clapperboard];
+type Props = {
+    board?: boolean;
+    demo?: boolean;
+    local?: string;
+    saved?: string;
+    cut?: Cut;
+    close?: () => void;
+};
+const sample = showcaseItems.find((i) => i.id === 'late-order')!;
+const fresh = (): Project => ({ ...blank(), id: 'new' });
+function Popup({ title, children, close }: { title: string; children: ReactNode; close: () => void }) {
+    const dialog = useRef<HTMLDialogElement>(null);
+    useEffect(() => {
+        const d = dialog.current!;
+        d.showModal();
+        return () => d.close();
+    }, []);
+    return (
+        <dialog
+            className={s.pop}
+            data-pop={title}
+            aria-label={title}
+            ref={dialog}
+            onCancel={(e) => {
+                e.preventDefault();
+                close();
+            }}
+        >
+            <header>
+                <h2>{title}</h2>
+                <button aria-label="Close dialog" onClick={close}>
+                    <X />
+                </button>
+            </header>
+            {children}
+        </dialog>
+    );
+}
+function briefError(e: unknown) {
+    return e instanceof Error ? e.message : 'Could not finish. Try a smaller file.';
+}
+
+export function Editor({ board = false, demo = false, cut, saved, local, close }: Props) {
+    const [p, set] = useState<Project>(fresh),
+        [draft, preview] = useState<Project>();
+    const [still, setStill] = useState<string>();
+    const [graph, mode] = useState(board),
+        [panel, tab] = useState<Panel>('Media');
+    const [selection, choose] = useState(''),
+        [t, setT] = useState(0),
+        [playing, run] = useState(false);
+    const [popup, open] = useState<Pop>(),
+        [status, notice] = useState(''),
+        [busy, working] = useState('');
+    const [hd, quality] = useState(false),
+        [planNode, selectPlan] = useState('');
+    const [result, ready] = useState<{ file: File; url: string }>();
+    const [projects, list] = useState<{ id: string; name: string; when: number }[]>([]);
+    const [savedVersion, mark] = useState<Project>();
+    const [sampleVersion, rememberSample] = useState<Project>();
+    const past = useRef<Project[]>([]),
+        future = useRef<Project[]>([]);
+    const picker = useRef<HTMLInputElement>(null),
+        stage = useRef<HTMLCanvasElement>(null),
+        urls = useRef(new Set<string>());
+    const abort = useRef<AbortController | null>(null),
+        active = useRef(false);
+    const [error, fail] = useState('');
+    const current = draft || p,
+        total = duration(current);
+    const selected = current.items.find((c) => c.id === selection);
+    const dirty =
+        !!(p.media.length || p.items.length || p.cards.length > 3 || p.cards.some((n) => n.body)) &&
+        p !== savedVersion &&
+        p !== sampleVersion;
+    const wrap = useCallback((m: Asset) => {
+        const url = URL.createObjectURL(m.file);
+        urls.current.add(url);
+        return { ...m, url };
+    }, []);
+    useEffect(() => {
+        const cache = urls.current;
+        return () => {
+            for (const url of cache) URL.revokeObjectURL(url);
+            cache.clear();
+            abort.current?.abort();
+        };
+    }, []);
+    useEffect(() => {
+        if (!dirty) return;
+        const warn = (e: BeforeUnloadEvent) => {
+            e.preventDefault();
+            e.returnValue = true;
+        };
+        window.addEventListener('beforeunload', warn);
+        return () => window.removeEventListener('beforeunload', warn);
+    }, [dirty]);
+    useEffect(() => {
+        if (!status) return;
+        const stop = setTimeout(() => notice(''), 4200);
+        return () => clearTimeout(stop);
+    }, [status]);
+    useEffect(
+        () => () => {
+            if (result) URL.revokeObjectURL(result.url);
+        },
+        [result],
+    );
+    useEffect(() => {
+        if (!playing) return;
+        let id = 0,
+            last = performance.now();
+        function tick(now: number) {
+            const step = (now - last) / 1000;
+            last = now;
+            setT((n) => Math.min(total, n + step));
+            id = requestAnimationFrame(tick);
+        }
+        id = requestAnimationFrame(tick);
+        return () => cancelAnimationFrame(id);
+    }, [playing, total]);
+    useEffect(() => {
+        if (playing && t >= total) {
+            const id = requestAnimationFrame(() => run(false));
+            return () => cancelAnimationFrame(id);
+        }
+    }, [playing, t, total]);
+    function seek(n: number) {
+        run(false);
+        setT(bound(n, 0, duration(p)));
+    }
+    function play() {
+        if (!total) return;
+        if (t >= total) setT(0);
+        run(!playing);
+    }
+    function change(next: Project, key?: string) {
+        try {
+            check(next);
+            const used = new Set(next.items.map((c) => c.asset).filter(Boolean));
+            const links = next.links.filter(
+                (e) => e.to !== 'cut' || !next.media.some((m) => m.id === e.from) || used.has(e.from),
+            );
+            for (const a of used)
+                if (a && !links.some((e) => e.from === a && e.to === 'cut'))
+                    links.push({ from: a, to: 'cut' });
+            const after = { ...next, id: next.id === 'new' ? uid() : next.id, links };
+            past.current = [...past.current.slice(-69), p];
+            future.current = [];
+            set(after);
+            run(false);
+            ready(undefined);
+            if (
+                next.items !== p.items ||
+                next.hidden !== p.hidden ||
+                next.background !== p.background ||
+                next.format !== p.format
+            )
+                setStill(undefined);
+            setT((n) => Math.min(n, duration(after)));
+            if (key !== undefined) choose(key);
+            return true;
+        } catch (e) {
+            notice(briefError(e));
+            return false;
+        }
+    }
+    function restore(back: boolean) {
+        const from = back ? past : future,
+            to = back ? future : past;
+        const next = from.current.pop();
+        if (!next) return;
+        to.current.push(p);
+        set(next);
+        setStill(undefined);
+        ready(undefined);
+        run(false);
+        setT((n) => Math.min(n, duration(next)));
+    }
+    function replace(next: Project, saved = false, sample = false) {
+        past.current = [];
+        future.current = [];
+        set(next);
+        preview(undefined);
+        run(false);
+        setT(0);
+        choose(next.items[0]?.id || '');
+        ready(undefined);
+        setStill(undefined);
+        mark(saved ? next : undefined);
+        rememberSample(sample ? next : undefined);
+        open(undefined);
+        tab('Media');
+        fail('');
+    }
+    async function job(label: string, task: () => Promise<void>) {
+        if (active.current) return false;
+        active.current = true;
+        working(label);
+        fail('');
+        run(false);
+        try {
+            await task();
+            return true;
+        } catch (e) {
+            fail(briefError(e));
+            return false;
+        } finally {
+            working('');
+            active.current = false;
+        }
+    }
+    useEffect(() => {
+        const timer = setTimeout(() => {
+            if (demo)
+                void job('Opening Table Seven…', async () => replace(await example(wrap), false, true));
+            else if (cut) void job('Opening your edit…', async () => replace(await fromCut(cut, wrap)));
+            else if (local)
+                void job('Opening edit…', async () => {
+                    const { loadProject } = await import('@/lib/timeline/media');
+                    const next = await loadProject(local);
+                    replace({ ...next, media: next.media.map(wrap) }, true);
+                });
+            else if (saved)
+                void job('Opening library…', async () => {
+                    const { loadSavedAsset } = await import('@/lib/short-films/review-sequence');
+                    const files: File[] = [];
+                    let room = 512 * 1024 ** 2;
+                    for (const id of saved.split(',')) {
+                        const blob = await loadSavedAsset(id, new AbortController().signal, room);
+                        room -= blob.size;
+                        files.push(
+                            new File([blob], 'Shot ' + (files.length + 1) + '.mp4', {
+                                type: 'video/mp4',
+                            }),
+                        );
+                    }
+                    replace(await importBatch(blank(), files, true, 0, wrap));
+                });
+        }, 0);
+        return () => clearTimeout(timer);
+    }, [demo, cut, local, saved, wrap]);
+    // Release deleted files after their last undo state has gone away.
+    useEffect(() => {
+        const keep = new Set(
+            [p, ...past.current, ...future.current].flatMap((x) => x.media.map((m) => m.url)),
+        );
+        if (!busy)
+            for (const url of urls.current)
+                if (!keep.has(url)) {
+                    URL.revokeObjectURL(url);
+                    urls.current.delete(url);
+                }
+    }, [p, busy]);
+    function importFiles(files: File[], force = false) {
+        return job('Reading media…', async () => {
+            const next = await importBatch(p, files, force || (!p.items.length && !graph), t, wrap);
+            const index = next.items[p.items.length];
+            if (!change(next, index?.id)) throw Error('Could not add this selection.');
+            tab('Media');
+            open(undefined);
+            if (!index)
+                notice(
+                    graph
+                        ? 'Media added. Link its output dot to a video plan or edit.'
+                        : 'Drag media to a track or use + to append.',
+                );
+        });
+    }
+    function discard(asset: Asset) {
+        const clips = p.items.filter((c) => c.asset === asset.id);
+        if (clips.some((c) => p.locked.includes(c.lane))) {
+            notice('Unlock the tracks using this file first.');
+            return;
+        }
+        if (
+            clips.length &&
+            !window.confirm(
+                'Remove ' +
+                    asset.file.name +
+                    ' and its ' +
+                    clips.length +
+                    ' clips from this edit? The source file will stay on your device.',
+            )
+        )
+            return;
+        change(
+            {
+                ...p,
+                media: p.media.filter((m) => m !== asset),
+                items: p.items.filter((c) => c.asset !== asset.id),
+                cards: p.cards.filter((n) => n.asset !== asset.id),
+                links: p.links.filter((l) => l.from !== asset.id && l.to !== asset.id),
+            },
+            clips.some((c) => c.id === selection) ? '' : selection,
+        );
+    }
+    function patch(changes: Partial<Item>) {
+        if (!selected || p.locked.includes(selected.lane)) return;
+        change({ ...p, items: p.items.map((c) => (c.id === selected.id ? { ...c, ...changes } : c)) });
+    }
+    function insert(m: Asset | undefined, lane: Lane, at?: number, text = '') {
+        if (p.locked.includes(lane)) {
+            notice('Unlock ' + lane + ' first.');
+            return;
+        }
+        const audio = lane === 'Audio' || lane === 'Voice';
+        if (
+            m &&
+            ((audio && !m.audio) ||
+                (!audio && (m.kind === 'audio' || lane === 'Titles' || lane === 'Captions')))
+        ) {
+            notice('Choose a matching media track.');
+            return;
+        }
+        const pos =
+            at ??
+            (lane === 'Video' ? Math.max(0, ...p.items.filter((c) => c.lane === lane).map(end)) : t);
+        const c = item(lane, pos, m, text);
+        if (change({ ...p, items: [...p.items, c] }, c.id)) {
+            setT(c.start);
+            if (!m && window.innerWidth < 961) tab('Inspector');
+        }
+    }
+    function remove() {
+        if (!selected || p.locked.includes(selected.lane)) return;
+        change({ ...p, items: p.items.filter((c) => c !== selected) }, '');
+    }
+    function duplicate() {
+        if (!selected || p.locked.includes(selected.lane)) return;
+        const copy = { ...selected, id: uid(), start: frame(end(selected)) };
+        if (change({ ...p, items: [...p.items, copy] }, copy.id)) setT(copy.start);
+    }
+    function slice() {
+        if (!selected || p.locked.includes(selected.lane)) return;
+        try {
+            const [a, b] = split(selected, t);
+            change({ ...p, items: p.items.flatMap((c) => (c === selected ? [a, b] : [c])) }, b.id);
+        } catch (e) {
+            notice(briefError(e));
+        }
+    }
+    function safe() {
+        return !dirty || window.confirm('Discard unsaved changes to this edit?');
+    }
+    function save(asCopy = false) {
+        return job('Saving on this device…', async () => {
+            const { storeProject } = await import('@/lib/timeline/media');
+            const project = asCopy
+                ? { ...p, id: uid(), name: p.name + ' copy' }
+                : p.id === 'new'
+                  ? { ...p, id: uid() }
+                  : p;
+            await storeProject(project);
+            set(project);
+            mark(project);
+            notice('Saved in this browser.');
+            open(undefined);
+            if (asCopy) {
+                past.current = [];
+                future.current = [];
+            }
+        });
+    }
+    async function files() {
+        run(false);
+        open('Files');
+        await job('Finding projects…', async () => {
+            list(await (await import('@/lib/timeline/media')).listProjects());
+        });
+    }
+    function showBoard() {
+        run(false);
+        if (stage.current) setStill(stage.current.toDataURL('image/jpeg', 0.8));
+        mode(true);
+    }
+    function capture() {
+        run(false);
+        const canvas = stage.current;
+        if (!canvas) return;
+        const name = 'Frame ' + tc(t).replaceAll(':', '-') + '.png';
+        void job('Saving frame…', async () => {
+            const blob = await new Promise<Blob>((resolve, reject) =>
+                canvas.toBlob((data) => (data ? resolve(data) : reject(Error('Could not read frame.')))),
+            );
+            const next = await importBatch(
+                p,
+                [new File([blob], name, { type: 'image/png' })],
+                false,
+                t,
+                wrap,
+            );
+            if (change(next)) {
+                tab('Media');
+                notice('Added the frame to Media and Canvas.');
+            }
+        });
+    }
+    function startExport() {
+        run(false);
+        if (!total) {
+            notice('Add media or text to your timeline first.');
+            return;
+        }
+        open('Export');
+        fail('');
+    }
+    async function render() {
+        await job('Starting export…', async () => {
+            const task = new AbortController();
+            abort.current = task;
+            try {
+                const { renderProject } = await import('@/lib/timeline/render');
+                const file = await renderProject(p, hd, task.signal, working);
+                task.signal.throwIfAborted();
+                ready({ file, url: URL.createObjectURL(file) });
+            } finally {
+                abort.current = null;
+            }
+        });
+    }
+    function ai(id: string) {
+        try {
+            brief(p, id);
+            selectPlan(id);
+            open('AI plan');
+            fail('');
+        } catch (e) {
+            notice(briefError(e));
+        }
+    }
+    function handoff() {
+        void job('Saving this edit…', async () => {
+            const { storeProject } = await import('@/lib/timeline/media');
+            const data = brief(p, planNode);
+            await storeProject(p);
+            mark(p);
+            sessionStorage.setItem('ff-plan', JSON.stringify({ project: p.id, node: planNode }));
+            setTimeout(() => location.assign('/dashboard/create?mode=' + data.mode + '&canvas=1'), 100);
+        });
+    }
+    const ctl: Controls = {
+        p: current,
+        selected,
+        t,
+        playing,
+        choose,
+        seek,
+        play,
+        change,
+        ghost: (v) => preview(v === p ? undefined : v),
+        patch,
+        notice,
+        remove,
+        duplicate,
+        split: slice,
+        insert,
+    };
+    useEffect(() => {
+        function keys(e: KeyboardEvent) {
+            if (
+                popup ||
+                busy ||
+                draft ||
+                (e.target instanceof HTMLElement &&
+                    e.target.closest('input,textarea,select,[contenteditable=true]'))
+            )
+                return;
+            const command = e.metaKey || e.ctrlKey;
+            if (command && e.key.toLowerCase() === 'z') restore(!e.shiftKey);
+            else if (command && e.key.toLowerCase() === 's') void save();
+            else if (graph) return;
+            else if (command && e.key.toLowerCase() === 'd') duplicate();
+            else if (e.key === 'Delete' || e.key === 'Backspace') remove();
+            else if (e.code === 'Space') play();
+            else if (e.key === 'ArrowRight' || e.key === 'ArrowLeft')
+                seek(t + (e.key === 'ArrowRight' ? 1 : -1) * (e.shiftKey ? 1 : 1 / fps));
+            else if (!command && e.key.toLowerCase() === 's') slice();
+            else return;
+            e.preventDefault();
+        }
+        window.addEventListener('keydown', keys);
+        return () => window.removeEventListener('keydown', keys);
+    });
+    const captions = p.items.filter((c) => c.lane === 'Captions').sort((a, b) => a.start - b.start);
+    const err = error && (
+        <div role="alert" className={s.error}>
+            {error}
+            <button onClick={() => fail('')} aria-label="Dismiss">
+                <X />
+            </button>
+        </div>
+    );
+    const upload = () => picker.current?.click();
+    const bin = (
+        <>
+            {panel === 'Media' && (
+                <>
+                    <button className={s.import} onClick={upload}>
+                        <Upload />
+                        Import media
+                    </button>
+                    <div className={s.binHead}>
+                        Project media <span>{p.media.length}</span>
+                    </div>
+                    <div className={s.assets}>
+                        {p.media.map((m) => (
+                            <article
+                                key={m.id}
+                                draggable
+                                onDragStart={(e) => {
+                                    e.dataTransfer.setData(mediaType, m.id);
+                                    e.dataTransfer.effectAllowed = 'copy';
+                                }}
+                            >
+                                <button
+                                    className={s.tile}
+                                    onClick={() => insert(m, m.kind === 'audio' ? 'Audio' : 'Video')}
+                                    title={'Add ' + m.file.name}
+                                    aria-label={'Add ' + m.file.name}
+                                >
+                                    <span
+                                        style={{
+                                            backgroundImage:
+                                                m.kind !== 'audio'
+                                                    ? 'url(' + (m.thumbs[0] || m.url) + ')'
+                                                    : undefined,
+                                        }}
+                                    >
+                                        {m.kind === 'audio' && <Wave asset={m} />}
+                                        <small>
+                                            {m.kind === 'image' ? 'Image' : tc(m.duration).slice(0, 5)}
+                                        </small>
+                                        <Plus />
+                                    </span>
+                                    <strong>{m.file.name}</strong>
+                                </button>
+                                <div className={s.assetActions}>
+                                    <button
+                                        className={s.overlay}
+                                        aria-label={'Remove ' + m.file.name + ' from project'}
+                                        title="Remove from project"
+                                        onClick={() => discard(m)}
+                                    >
+                                        <Trash2 />
+                                    </button>
+                                    {m.kind !== 'audio' && (
+                                        <button
+                                            className={s.overlay}
+                                            onClick={() => insert(m, 'Overlay', t)}
+                                        >
+                                            + Overlay
+                                        </button>
+                                    )}
+                                </div>
+                            </article>
+                        ))}
+                    </div>
+                    {!p.media.length ? (
+                        <p>
+                            Drop MP4, JPG, PNG, WebP, MP3, WAV or subtitles here. Up to five minutes and
+                            512 MB.
+                        </p>
+                    ) : (
+                        <p>Drag to a track or tap a thumbnail to add it.</p>
+                    )}
+                    <button
+                        className={s.listButton}
+                        onClick={() => {
+                            run(false);
+                            open('Record');
+                        }}
+                    >
+                        <Video />
+                        Record a take
+                    </button>
+                    <button
+                        className={s.listButton}
+                        onClick={() => insert(undefined, 'Titles', t, 'Your title')}
+                    >
+                        <Type />
+                        Add title
+                    </button>
+                    <button className={s.listButton} onClick={showBoard}>
+                        <Network />
+                        Build on canvas
+                    </button>
+                    <button className={s.listButton} onClick={() => void files()}>
+                        <FolderOpen />
+                        Open saved project
+                    </button>
+                </>
+            )}
+            {panel === 'Insert' && (
+                <>
+                    <h4>Text & graphics</h4>
+                    {['Title', 'Lower third', 'Caption'].map((label, i) => (
+                        <button
+                            key={label}
+                            className={s.preset}
+                            onClick={() => {
+                                const c = item(i === 2 ? 'Captions' : 'Titles', t, undefined, label);
+                                if (p.locked.includes(c.lane)) {
+                                    notice('Unlock this track first.');
+                                    return;
+                                }
+                                if (
+                                    change(
+                                        {
+                                            ...p,
+                                            items: [
+                                                ...p.items,
+                                                i === 1
+                                                    ? {
+                                                          ...c,
+                                                          y: 74,
+                                                          scale: 70,
+                                                          box: true,
+                                                          enter: 'slide',
+                                                      }
+                                                    : c,
+                                            ],
+                                        },
+                                        c.id,
+                                    ) &&
+                                    innerWidth < 961
+                                )
+                                    tab('Inspector');
+                            }}
+                        >
+                            {label}
+                            <Plus />
+                        </button>
+                    ))}
+                    <button className={s.listButton} onClick={upload}>
+                        <ImagePlus />
+                        Import picture
+                    </button>
+                    <p>Drag text on the preview. Change its style in Inspector.</p>
+                </>
+            )}
+            {panel === 'Captions' && (
+                <>
+                    <button className={s.import} onClick={upload}>
+                        <Upload />
+                        Import SRT or VTT
+                    </button>
+                    <button
+                        className={s.listButton}
+                        onClick={() => insert(undefined, 'Captions', t, 'Caption')}
+                    >
+                        <Plus />
+                        New caption
+                    </button>
+                    <p>Choose a line to edit. Scissors remove its time from every track.</p>
+                    {captions.map((c, i) => (
+                        <div className={s.line} key={c.id} data-current={selection === c.id}>
+                            <button
+                                onClick={() => {
+                                    choose(c.id);
+                                    seek(c.start);
+                                }}
+                            >
+                                <small>{tc(c.start)}</small>
+                                {c.text}
+                            </button>
+                            <button
+                                title="Cut this time from all tracks"
+                                aria-label={'Cut line ' + (i + 1)}
+                                onClick={() => {
+                                    try {
+                                        change(cutRange(p, c.start, end(c)), '');
+                                        seek(c.start);
+                                    } catch (e) {
+                                        notice(briefError(e));
+                                    }
+                                }}
+                            >
+                                <Scissors />
+                            </button>
+                        </div>
+                    ))}
+                </>
+            )}
+            {panel === 'Inspector' && <Inspector ctl={ctl} />}
+        </>
+    );
+    return (
+        <main
+            className={s.editor}
+            onDragOver={(e) => {
+                if (e.dataTransfer.types.includes('Files')) e.preventDefault();
+            }}
+            onDrop={(e) => {
+                e.preventDefault();
+                if (!busy && !popup && e.dataTransfer.files.length)
+                    void importFiles([...e.dataTransfer.files]);
+            }}
+        >
+            <input
+                hidden
+                aria-label="Import files"
+                ref={picker}
+                multiple
+                type="file"
+                accept="video/mp4,image/jpeg,image/png,image/webp,audio/mpeg,audio/wav,audio/mp4,.srt,.vtt"
+                onChange={(e) => {
+                    const chosen = [...(e.target.files || [])];
+                    e.target.value = '';
+                    if (chosen.length) void importFiles(chosen);
+                }}
+            />
+            <header className={s.top}>
+                {close ? (
+                    <button
+                        aria-label="Back to quick edit"
+                        onClick={() => {
+                            if (safe()) close();
+                        }}
+                    >
+                        <ArrowLeft />
+                    </button>
+                ) : (
+                    <a href="/dashboard" title="Dashboard" aria-label="Final Frame dashboard">
+                        <span className={s.logo}>
+                            F<span>F</span>
+                        </span>
+                    </a>
+                )}
+                <button onClick={() => void files()} title="Project files" aria-label="Project files">
+                    <FolderOpen />
+                </button>
+                <input
+                    className={s.name}
+                    aria-label="Project name"
+                    value={p.name}
+                    maxLength={60}
+                    onChange={(e) => change({ ...p, name: e.target.value })}
+                />
+                <small>
+                    {p === savedVersion
+                        ? 'Saved locally'
+                        : p === sampleVersion
+                          ? 'Sample edit'
+                          : dirty
+                            ? 'Unsaved'
+                            : 'Local edit'}
+                </small>
+                <nav>
+                    <button aria-pressed={graph} onClick={showBoard}>
+                        <Network />
+                        Canvas
+                    </button>
+                    <button aria-pressed={!graph} onClick={() => mode(false)}>
+                        <Clapperboard />
+                        Timeline
+                    </button>
+                </nav>
+                <div>
+                    <button
+                        className={s.shortcut}
+                        title="Keyboard shortcuts"
+                        aria-label="Keyboard shortcuts"
+                        onClick={() => open('Shortcuts')}
+                    >
+                        <Keyboard />
+                    </button>
+                    <button
+                        onClick={() => void save()}
+                        title="Save on this device"
+                        aria-label="Save project"
+                    >
+                        <Save />
+                        <span>Save</span>
+                    </button>
+                    <button className={s.primary} onClick={startExport}>
+                        <Download />
+                        Export
+                    </button>
+                </div>
+            </header>
+            {graph ? (
+                <Board
+                    still={still}
+                    ctl={ctl}
+                    openEdit={() => mode(false)}
+                    upload={upload}
+                    exportFilm={startExport}
+                    plan={ai}
+                />
+            ) : (
+                <>
+                    <section className={s.workspace}>
+                        <aside className={s.library}>
+                            <div className={s.tabs}>
+                                {tabs.map((name, i) => {
+                                    const Icon = icons[i];
+                                    return (
+                                        <button
+                                            key={name}
+                                            onClick={() => {
+                                                if (name === 'Record') {
+                                                    run(false);
+                                                    open('Record');
+                                                } else tab(name);
+                                            }}
+                                            aria-pressed={panel === name}
+                                        >
+                                            <Icon />
+                                            {name}
+                                        </button>
+                                    );
+                                })}
+                            </div>
+                            <div className={s.bin}>{bin}</div>
+                        </aside>
+                        <div className={s.viewer}>
+                            {p.items.length ? (
+                                <Preview ctl={ctl} stage={stage} />
+                            ) : (
+                                <div className={s.intro}>
+                                    {p.media.length > 0 ? (
+                                        <p>Open Media and tap a thumbnail to add it to the timeline.</p>
+                                    ) : (
+                                        <button
+                                            className={s.sample}
+                                            style={{
+                                                backgroundImage:
+                                                    'linear-gradient(#0002,#000a),url(' +
+                                                    sample.image +
+                                                    ')',
+                                            }}
+                                            onClick={() => {
+                                                if (safe())
+                                                    void job('Opening sample…', async () =>
+                                                        replace(await example(wrap), false, true),
+                                                    );
+                                            }}
+                                        >
+                                            <Play fill="currentColor" />
+                                            <strong>Try Table Seven</strong>
+                                            <small>Open a 1-minute sample edit · 7 MB</small>
+                                        </button>
+                                    )}
+                                    <button onClick={upload}>
+                                        <Upload />
+                                        Add your footage
+                                    </button>
+                                </div>
+                            )}
+                            <div className={s.transport}>
+                                <span>
+                                    {tc(t)} <small>/ {tc(total)}</small>
+                                </span>
+                                <div>
+                                    <button
+                                        title="Previous frame"
+                                        aria-label="Previous frame"
+                                        onClick={() => seek(t - 1 / fps)}
+                                    >
+                                        <SkipBack />
+                                    </button>
+                                    <button
+                                        className={s.play}
+                                        aria-label={playing ? 'Pause' : 'Play'}
+                                        onClick={play}
+                                        disabled={!total}
+                                    >
+                                        {playing ? (
+                                            <Pause fill="currentColor" />
+                                        ) : (
+                                            <Play fill="currentColor" />
+                                        )}
+                                    </button>
+                                    <button
+                                        title="Next frame"
+                                        aria-label="Next frame"
+                                        onClick={() => seek(t + 1 / fps)}
+                                    >
+                                        <SkipForward />
+                                    </button>
+                                </div>
+                                <div>
+                                    <select
+                                        aria-label="Aspect ratio"
+                                        value={p.format}
+                                        onChange={(e) =>
+                                            change({ ...p, format: e.target.value as FilmFormat })
+                                        }
+                                    >
+                                        <option value="wide">16:9</option>
+                                        <option value="vertical">9:16</option>
+                                        <option value="square">1:1</option>
+                                    </select>
+                                    <button
+                                        title="Save frame to media"
+                                        aria-label="Save frame to media"
+                                        onClick={capture}
+                                        disabled={!total}
+                                    >
+                                        <Camera />
+                                    </button>
+                                    <button
+                                        title="Full screen"
+                                        aria-label="Full screen"
+                                        disabled={!total}
+                                        onClick={() => void stage.current?.requestFullscreen?.()}
+                                    >
+                                        <Maximize />
+                                    </button>
+                                </div>
+                            </div>
+                        </div>
+                        <aside className={s.details}>
+                            <div className={s.inspectorHead}>
+                                Inspector
+                                <label title="Canvas background">
+                                    <input
+                                        type="color"
+                                        aria-label="Canvas background"
+                                        value={p.background}
+                                        onChange={(e) => change({ ...p, background: e.target.value })}
+                                    />{' '}
+                                    Background
+                                </label>
+                            </div>
+                            <Inspector ctl={ctl} />
+                        </aside>
+                    </section>
+                    <Timeline
+                        ctl={ctl}
+                        undo={past.current.length ? () => restore(true) : undefined}
+                        redo={future.current.length ? () => restore(false) : undefined}
+                    />
+                </>
+            )}
+            {!popup && err}
+            {status && !popup && (
+                <div className={s.toast} role="status">
+                    {status}
+                </div>
+            )}
+            {!!busy && !popup && (
+                <div className={s.loading} role="status">
+                    {busy}
+                </div>
+            )}
+            {popup && (
+                <Popup
+                    title={popup}
+                    close={() => {
+                        if (busy) abort.current?.abort();
+                        else {
+                            open(undefined);
+                            fail('');
+                        }
+                    }}
+                >
+                    {popup === 'Shortcuts' && (
+                        <div className={s.keys}>
+                            {[
+                                ['Play or pause', 'Space'],
+                                ['Split clip', 'S'],
+                                ['Step a frame', '←  →'],
+                                ['Step a second', 'Shift + ←  →'],
+                                ['Delete clip', 'Backspace'],
+                                ['Undo / redo', '⌘ Z / ⇧ ⌘ Z'],
+                                ['Duplicate', '⌘ D'],
+                                ['Save locally', '⌘ S'],
+                            ].map(([a, b]) => (
+                                <div key={a}>
+                                    {a}
+                                    <kbd>{b}</kbd>
+                                </div>
+                            ))}
+                            <p>Use Ctrl on Windows.</p>
+                        </div>
+                    )}
+                    {popup === 'Record' && (
+                        <Recorder disabled={!!busy} onUse={(file) => importFiles([file], true)} />
+                    )}
+                    {popup === 'Files' && (
+                        <>
+                            <p>
+                                Projects include source media. Saved on this browser, accessible to
+                                anyone using this profile.
+                            </p>
+                            <label>
+                                Project name
+                                <input
+                                    aria-label="Rename project"
+                                    value={p.name}
+                                    maxLength={60}
+                                    onChange={(e) => change({ ...p, name: e.target.value })}
+                                />
+                            </label>
+                            <div className={s.fileActions}>
+                                <button
+                                    disabled={!!busy}
+                                    onClick={() => {
+                                        if (safe()) replace(blank());
+                                    }}
+                                >
+                                    <Plus />
+                                    New edit
+                                </button>
+                                <button disabled={!!busy} onClick={() => void save(true)}>
+                                    <CopyIcon />
+                                    Save a copy
+                                </button>
+                            </div>
+                            {projects.map((v) => (
+                                <div className={s.project} key={v.id}>
+                                    <button
+                                        disabled={!!busy}
+                                        onClick={() => {
+                                            if (safe())
+                                                void job('Opening…', async () => {
+                                                    const { loadProject } =
+                                                        await import('@/lib/timeline/media');
+                                                    const data = await loadProject(v.id);
+                                                    replace(
+                                                        { ...data, media: data.media.map(wrap) },
+                                                        true,
+                                                    );
+                                                });
+                                        }}
+                                    >
+                                        {v.name || 'Untitled'}
+                                        <small>{new Date(v.when).toLocaleString()}</small>
+                                    </button>
+                                    <button
+                                        disabled={!!busy}
+                                        aria-label={'Delete local project ' + v.name}
+                                        onClick={() => {
+                                            if (
+                                                confirm(
+                                                    'Delete this saved project and its local media from this browser?',
+                                                )
+                                            )
+                                                void job('Deleting…', async () => {
+                                                    const { forgetProject } =
+                                                        await import('@/lib/timeline/media');
+                                                    await forgetProject(v.id);
+                                                    list(projects.filter((o) => o.id !== v.id));
+                                                    if (p.id === v.id) mark(undefined);
+                                                });
+                                        }}
+                                    >
+                                        <Trash2 />
+                                    </button>
+                                </div>
+                            ))}
+                            <a href="/dashboard/assets">Online media library ↗</a>
+                            <a href="/studio/review-take">Quick edit & performance checks ↗</a>
+                        </>
+                    )}
+                    {popup === 'AI plan' && (
+                        <>
+                            <p>
+                                Save this project on this browser and open the connected brief and
+                                references in Final Frame’s planner. Review the files before submitting.
+                                No generation starts here.
+                            </p>
+                            <button className={s.primary} disabled={!!busy} onClick={handoff}>
+                                <Sparkles />
+                                Save & open planner
+                            </button>
+                        </>
+                    )}
+                    {popup === 'Export' && (
+                        <>
+                            {result ? (
+                                <>
+                                    <video
+                                        src={result.url}
+                                        controls
+                                        playsInline
+                                        aria-label="Finished MP4"
+                                    />
+                                    <p>Frame count and track timing verified.</p>
+                                    <div className={s.fileActions}>
+                                        <a
+                                            className={s.primary}
+                                            download={result.file.name}
+                                            href={result.url}
+                                        >
+                                            <Download />
+                                            Download MP4
+                                        </a>
+                                        <button onClick={() => open('Social')}>
+                                            Social studio <ArrowRight />
+                                        </button>
+                                        <button onClick={() => ready(undefined)}>Export again</button>
+                                    </div>
+                                </>
+                            ) : (
+                                <>
+                                    <p>MP4 · H.264 · 30 fps · {tc(total)} · 0 credits</p>
+                                    <label>
+                                        Resolution
+                                        <select
+                                            disabled={!!busy}
+                                            value={hd ? 'hd' : 'standard'}
+                                            onChange={(e) => quality(e.target.value === 'hd')}
+                                        >
+                                            <option value="standard">
+                                                {formats[p.format].width} × {formats[p.format].height}
+                                            </option>
+                                            <option value="hd">
+                                                {p.format === 'wide'
+                                                    ? '1920 × 1080'
+                                                    : p.format === 'vertical'
+                                                      ? '1080 × 1920'
+                                                      : '1080 × 1080'}
+                                            </option>
+                                        </select>
+                                    </label>
+                                    {!busy ? (
+                                        <button className={s.primary} onClick={() => void render()}>
+                                            Create MP4
+                                        </button>
+                                    ) : (
+                                        <button onClick={() => abort.current?.abort()}>
+                                            Cancel export
+                                        </button>
+                                    )}
+                                </>
+                            )}
+                        </>
+                    )}
+                    {popup === 'Social' && result && (
+                        <SocialDesk
+                            movie={result.file}
+                            title={p.name}
+                            lines={captions.map((c) => c.text)}
+                        />
+                    )}
+                    {busy && <p role="status">{busy}</p>}
+                    {err}
+                </Popup>
+            )}
+        </main>
+    );
+}

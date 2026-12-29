@@ -8,7 +8,7 @@ export default function SocialPage() {
         <main className={s.page}>
             <nav>
                 <Link href="/dashboard">← Final Frame</Link>
-                <Link href="/studio/review-take">Edit video ↗</Link>
+                <Link href="/studio/editor">Edit video ↗</Link>
             </nav>
             <header>
                 <h1>Social studio</h1>

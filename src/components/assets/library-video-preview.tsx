@@ -14,6 +14,8 @@ export function LibraryVideoPreview({ assetId, url, name, mimeType }: Props) {
         </details>
         {mimeType === 'video/mp4' && <a href={`/studio/review-take?asset=${encodeURIComponent(assetId)}`}
             aria-label={`Edit video ${name} for free`} className="ff-link inline-flex min-h-11 items-center px-2">Edit · 0 credits</a>}
+        {mimeType === 'video/mp4' && <a href={'/studio/editor?clips=' + encodeURIComponent(assetId)}
+            aria-label={'Manual edit ' + name} className="ff-link inline-flex min-h-11 items-center px-2">Timeline</a>}
         {canDownload
             ? <a href={`/api/download/asset/${encodeURIComponent(assetId)}`} download className="ff-link inline-flex min-h-11 items-center px-2" aria-label={`Download video ${name}`}>Download video</a>
             : <a href={url} target="_blank" rel="noreferrer" className="ff-link inline-flex min-h-11 items-center px-2">Open original video</a>}

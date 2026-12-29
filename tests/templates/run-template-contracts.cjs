@@ -135,6 +135,9 @@ const ctx = { db: {
 
   function FormStub() { return null; }
   const CreatePage = load('src/app/(dashboard)/dashboard/create/page.tsx', {
+    '@/lib/convex/server': { getAuthenticatedConvexClient: async () => { throw Error('Unexpected asset lookup'); } },
+    '../../../../../convex/_generated/api': { api: {} },
+    '@/lib/website/director-actions': { loadWebsiteProduction: async () => { throw Error('Unexpected website lookup'); } },
     'next/link': () => null,
     '@/lib/guards': { requireAuth: async () => {} },
     '@/components/production/create-production-form': { CreateProductionForm: FormStub },

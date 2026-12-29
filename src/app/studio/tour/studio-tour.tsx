@@ -48,9 +48,9 @@ const stops = [
     {
         name: 'Video',
         heading: 'Cut a scene by its lines.',
-        copy: 'Open Table Seven on the canvas. Jump to a caption, cut that line with its sound, then keep a second version. Your source stays intact.',
+        copy: 'Try Table Seven. Open Captions to cut a line with its sound, drag clips on the timeline or add a title. Save a copy to try a different edit.',
         steps: ['Footage', 'Transcript', 'Second cut'],
-        href: '/studio/review-take?demo=table-seven',
+        href: '/studio/editor?demo=table-seven',
         action: 'Try this edit · 7 MB',
     },
     {
