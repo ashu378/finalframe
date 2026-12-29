@@ -1,5 +1,7 @@
 'use client';
 
+import { PerformancePanel } from '@/components/production-workspace/performance-panel';
+
 import { useEffect, useRef, useState } from 'react';
 import { formats, type FilmFormat } from '@/lib/short-films/catalog';
 import { readSubtitles } from '@/lib/short-films/local-edit';
@@ -40,6 +42,9 @@ function InspectMoment({ file, at }: { file: File; at: number }) {
 export function AutoEdit({ saved }: { saved: string }) {
     const [clips, setClips] = useState<SourceClip[]>([]);
     const [title, setTitle] = useState('');
+    const [autoReview, setAutoReview] = useState(false);
+    const [startScan, setStartScan] = useState(false);
+    const [order, setOrder] = useState(0);
     const [trim, setTrim] = useState(true);
     const [format, setFormat] = useState<FilmFormat>('wide');
     const [busy, setBusy] = useState('');
@@ -146,6 +151,8 @@ export function AutoEdit({ saved }: { saved: string }) {
                   ? 'square'
                   : 'vertical',
         );
+        setStartScan(autoReview);
+        setOrder((n) => n + 1);
         setClips(list);
     }
     const seconds = clips.reduce(
@@ -155,7 +162,9 @@ export function AutoEdit({ saved }: { saved: string }) {
     const anyTrim = clips.some((c) => c.scan.start > 0 || c.scan.end < c.scan.duration);
     function move(i: number, by: number) {
         const list = [...clips];
+        setStartScan(false);
         list.splice(i + by, 0, ...list.splice(i, 1));
+        setOrder((n) => n + 1);
         setClips(list);
         setResult(undefined);
     }
@@ -211,6 +220,16 @@ export function AutoEdit({ saved }: { saved: string }) {
                     ? 'Review your media library selection in the order you chose it. You can change the order below.'
                     : 'Select MP4s together. Include matching captions if you have them, e.g. Film.mp4 and Film.srt.'}
             </p>
+            <label className="mt-3 flex items-center gap-2 text-sm">
+                <input
+                    type="checkbox"
+                    checked={autoReview}
+                    disabled={!!busy}
+                    onChange={(e) => setAutoReview(e.target.checked)}
+                />
+                Automatically run performance checks on the next clips I choose · 0 credits · up to 32 MB
+                on first use
+            </label>
             {!!clips.length && (
                 <fieldset disabled={!!busy} className={styles.options}>
                     <legend>
@@ -289,6 +308,7 @@ export function AutoEdit({ saved }: { saved: string }) {
                                 type="checkbox"
                                 checked={trim}
                                 onChange={(e) => {
+                                    setStartScan(false);
                                     setTrim(e.target.checked);
                                     setResult(undefined);
                                 }}
@@ -300,6 +320,17 @@ export function AutoEdit({ saved }: { saved: string }) {
                             s
                         </label>
                     )}
+                    <PerformancePanel
+                        key={order + '-' + trim}
+                        autoStart={startScan}
+                        disabled={!!busy}
+                        source={clips.map(({ file, scan, captions }) => ({
+                            file,
+                            captions,
+                            start: trim ? scan.start : 0,
+                            duration: trim ? scan.end - scan.start : scan.duration,
+                        }))}
+                    />
                     <div className={styles.fields}>
                         <label>
                             Film title (optional)

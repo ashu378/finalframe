@@ -173,3 +173,58 @@ test('auto edit rejects mismatched subtitles before encoding', async ({ page }) 
     await expect(editor.getByRole('alert')).toContainText('same filename');
     await expect(editor.getByRole('button', { name: 'Create MP4 · 0 credits' })).toHaveCount(0);
 });
+
+test('runs four local performance checks on a trimmed clip, handles cancellation and clears stale evidence', async ({
+    page,
+    baseURL,
+}) => {
+    const origin = new URL(baseURL!).origin;
+    const forbidden: string[] = [];
+    const models = new Set<string>();
+    await page.route('**/*', async (route) => {
+        const request = route.request(),
+            url = new URL(request.url());
+        if (request.method() !== 'GET' || url.pathname.startsWith('/api/') || url.origin !== origin) {
+            forbidden.push(request.method() + ' ' + url.pathname);
+            return route.abort();
+        }
+        if (url.pathname.endsWith('.task')) models.add(url.pathname);
+        return route.continue();
+    });
+    await page.goto('/studio/review-take');
+    await page
+        .getByLabel('Select an MP4')
+        .setInputFiles(path.resolve('public/performances/films/rain.mp4'));
+    await page.getByLabel('End (sec)').fill('3');
+    const panel = page.getByRole('region', { name: 'Performance checks' });
+    const scan = panel.getByRole('button', { name: 'Run all four checks · 0 credits' });
+    await expect(scan).toBeVisible();
+    expect(models.size).toBe(0);
+    await scan.click();
+    await panel.getByRole('button', { name: 'Cancel scan' }).click();
+    await expect(scan).toBeVisible();
+    await expect(panel.getByRole('alert')).toHaveCount(0);
+    await scan.click();
+    await expect(panel.getByText(/Reviewed 48 frames/)).toBeVisible({ timeout: 60000 });
+    for (const label of ['Lip timing', 'Expression & head', 'Hands & body', 'Character continuity'])
+        await expect(panel.getByText(label, { exact: true })).toBeVisible();
+    expect(models.size).toBe(3);
+    await panel.getByLabel('Follow one presenter across cuts').check();
+    await expect(panel.getByText(/Reviewed/)).toHaveCount(0);
+    expect(forbidden).toEqual([]);
+});
+
+test('Auto edit starts one local scan on selection when enabled', async ({ page }) => {
+    await page.goto('/studio/review-take');
+    const editor = page.getByRole('region', { name: 'Automatic edit' });
+    await editor.getByLabel(/Automatically run performance checks/).check();
+    await editor
+        .getByLabel('Choose clips for auto edit')
+        .setInputFiles(path.resolve('public/performances/films/rain.mp4'));
+    const panel = editor.getByRole('region', { name: 'Performance checks' });
+    await panel.getByRole('button', { name: 'Cancel scan' }).click({ timeout: 30000 });
+    await expect(panel.getByRole('button', { name: /Run all four/ })).toBeVisible();
+    await editor.getByLabel('Film title').fill('Updated');
+    await expect(panel.getByRole('button', { name: 'Cancel scan' })).toHaveCount(0);
+    await expect(panel.getByText(/Reviewed/)).toHaveCount(0);
+});

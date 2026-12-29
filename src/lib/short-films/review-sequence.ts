@@ -9,9 +9,9 @@ interface Window {
     mimeType: string;
 }
 
-interface SavedSequence {
+export interface SavedSequence {
     clips: (Window & { audioPolicy: 'MUTE' | 'KEEP_SOURCE' })[];
-    audio: (Window & { gain?: number })[];
+    audio: (Window & { gain?: number; kind?: string })[];
 }
 
 // Only the authenticated same-origin asset route can supply the bytes. The

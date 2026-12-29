@@ -25,6 +25,7 @@ const checks = [
     'assets/run-video-preview-ui',
     'assets/run-local-edit',
     'assets/run-auto-edit',
+    'assets/run-performance',
     'planning/run-shot-direction',
     'recipes/run-director-first-cut-ui',
 ];

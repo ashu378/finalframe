@@ -1,5 +1,7 @@
 'use client';
 
+import { PerformancePanel } from '@/components/production-workspace/performance-panel';
+
 import { useState, type RefObject } from 'react';
 import { cutCaptions, readSubtitles, type Cue } from '@/lib/short-films/local-edit';
 import { FormatExport } from '../format-export';
@@ -150,6 +152,9 @@ export function LocalCut({
                     </button>
                 )}
             </fieldset>
+            {valid && !error && !reading && <PerformancePanel key={[start,end,revision].join('-')}
+                disabled={busy} source={[{file,start,duration:end-start,captions:track?.cues}]}
+                jump={at=>{if(video.current)video.current.currentTime=start+at;}}/>}
             {valid && !error && !reading && (!track || captions.length > 0) ? (
                 <FormatExport
                     key={JSON.stringify([start, end, fade, !!track, revision])}
