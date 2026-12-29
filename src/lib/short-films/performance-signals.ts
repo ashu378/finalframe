@@ -3,7 +3,7 @@
 export const rate = 16;
 export type Point = [number, number, number];
 export type Detection = {
-    faces: { points: Record<number, Point>; expression: number[] }[];
+    faces: { points: Record<number, Point>; contrast?: number[]; expression: number[] }[];
     palms?: Point[][];
     skeleton?: Point[];
 };
@@ -16,6 +16,7 @@ type Face = {
     yaw: number;
     pitch: number;
     shape: number[];
+    contrast?: number[];
     frontal: boolean;
 };
 type Limb = { x: number; y: number; span: number; side?: number; fingers?: number[] };
@@ -51,6 +52,7 @@ export function signal(d: Detection, w: number, h: number) {
                 frontal: Math.abs(yaw) < 0.22 && pitch > 0.2 && pitch < 0.6 && scale >= 32,
                 mouth: ratio(13, 14),
                 expression,
+                contrast: d.faces[0].contrast,
                 shape: [
                     ratio(133, 362),
                     ratio(234, 454),
@@ -205,7 +207,14 @@ function snap(a: Limb[], b: Limb[], c: Limb[], limit: number) {
     });
 }
 function baseline(faces: Face[]) {
-    return faces[0].shape.map((_, i) => middle(faces.map((f) => f.shape[i])));
+    const contrast = faces.flatMap((f) => (f.contrast ? [f.contrast] : []));
+    return {
+        shape: faces[0].shape.map((_, i) => middle(faces.map((f) => f.shape[i]))),
+        contrast:
+            contrast.length >= 5
+                ? contrast[0].map((_, i) => middle(contrast.map((v) => v[i])))
+                : undefined,
+    };
 }
 export function analyse(samples: Sample[], onePresenter = false): PerformanceReport {
     const findings: Alert[] = [];
@@ -228,7 +237,7 @@ export function analyse(samples: Sample[], onePresenter = false): PerformanceRep
         if (!findings.some((f) => f.type === type && Math.abs(f.at - at) < 1.7))
             findings.push({ at, type, note });
     };
-    let presenter: number[] | undefined;
+    let presenter: ReturnType<typeof baseline> | undefined;
     let shot: Sample[] = [];
     function processShot() {
         if (!shot.length) return;
@@ -257,7 +266,7 @@ export function analyse(samples: Sample[], onePresenter = false): PerformanceRep
                 );
         }
         let track: Sample[] = [];
-        let base: number[] | undefined;
+        let base: ReturnType<typeof baseline> | undefined;
         function evaluate() {
             if (!track.length) return;
             const faces = track.map((s) => s.face!);
@@ -271,11 +280,18 @@ export function analyse(samples: Sample[], onePresenter = false): PerformanceRep
                 const reference = onePresenter ? presenter : base;
                 if (reference) {
                     report.comparisons++;
-                    if (rms(current, reference) > 0.085)
+                    const geometry = rms(current.shape, reference.shape);
+                    const tone =
+                        current.contrast && reference.contrast
+                            ? rms(current.contrast, reference.contrast)
+                            : 0;
+                    // Brightness by itself cannot flag a character change. Require
+                    // both shape and pattern differences for subtle changes.
+                    if (geometry > 0.085 || (geometry > 0.04 && tone > 0.6))
                         flag(
                             track[i].at,
                             categories[3],
-                            'Frontal face proportions changed. Compare the character, camera angle and lighting.',
+                            'Frontal appearance changed. Compare the character, camera angle and lighting.',
                         );
                 } else if (onePresenter) presenter = current;
                 else base = current;

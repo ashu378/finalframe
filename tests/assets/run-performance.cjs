@@ -105,3 +105,16 @@ assert.equal(result(occluded, 2).length, 0);
 snap[8].wrists = [];
 assert.equal(result(snap, 2).length, 0);
 console.log('PASS one-frame wrist and finger pops, occlusion and cut guards');
+
+const lightChange = changeFace((i) => ({
+    contrast: [i < rate ? 0.1 : 0.95, -0.5, 0.12, -0.8].map((v) => (i < rate ? v : -v)),
+}));
+assert.equal(result(lightChange, 3, true).length, 0);
+const appearance = lightChange.map((row, i) => ({
+    ...row,
+    cut: i % rate === 0,
+    face: { ...row.face, shape: row.face.shape.map((n) => n + (i >= rate ? 0.05 : 0)) },
+}));
+assert.equal(result(appearance, 3, false).length, 0);
+assert.equal(result(appearance, 3, true)[0].at, 1);
+console.log('PASS changes in brightness alone do not trigger continuity warnings.');

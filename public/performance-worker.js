@@ -34,6 +34,35 @@ const expressionKeys = [
     'eyeWideLeft',
     'eyeWideRight',
 ];
+// A small light/dark pattern between the hairline and upper cheeks adds
+// appearance information that the generic face mesh does not carry. Align
+// with the eyes, ignore the moving mouth and normalize exposure per frame.
+let grid;
+function contrast(points) {
+    const [x, y] = points[33],
+        [right, bottom] = points[263];
+    const span = Math.hypot(right - x, bottom - y);
+    if (span < 32) return;
+    grid ??= new OffscreenCanvas(8, 8).getContext('2d', { willReadFrequently: true });
+    grid.save();
+    grid.clearRect(0, 0, 8, 8);
+    grid.translate(4, 4.8);
+    grid.scale(7 / span, 7 / span);
+    grid.rotate(-Math.atan2(bottom - y, right - x));
+    grid.translate(-(x + right) / 2, -(y + bottom) / 2);
+    grid.drawImage(surface, 0, 0);
+    grid.restore();
+    const pixels = grid.getImageData(0, 0, 8, 8).data;
+    const cells = [];
+    for (let i = 0; i < pixels.length; i += 4) {
+        if (pixels[i + 3] < 240) return;
+        cells.push(0.25 * pixels[i] + 0.5 * pixels[i + 1] + 0.25 * pixels[i + 2]);
+    }
+    const mean = cells.reduce((sum, n) => sum + n, 0) / cells.length;
+    const deviation = Math.sqrt(cells.reduce((sum, n) => sum + (n - mean) ** 2, 0) / cells.length);
+    if (deviation >= 6) return cells.map((v) => Math.max(-2, Math.min(2, (v - mean) / deviation)));
+}
+
 function measure(frame, ms, full) {
     const { width: w, height: h } = frame;
     if (!surface || surface.width !== w || surface.height !== h) surface = new OffscreenCanvas(w, h);
@@ -51,7 +80,11 @@ function measure(frame, ms, full) {
             1, 10, 13, 14, 33, 61, 93, 127, 133, 152, 168, 234, 263, 291, 323, 356, 362, 454,
         ])
             points[n] = point(mesh[n]);
-        return { points, expression: expressionKeys.map((k) => values[k] ?? 0) };
+        return {
+            points,
+            contrast: contrast(points),
+            expression: expressionKeys.map((k) => values[k] ?? 0),
+        };
     });
     if (!full) return { faces };
     const palms = hands.detectForVideo(surface, ms).landmarks.map((hand) => hand.map(point));
