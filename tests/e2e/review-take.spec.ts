@@ -181,6 +181,9 @@ test('runs four local performance checks on a trimmed clip, handles cancellation
     const origin = new URL(baseURL!).origin;
     const forbidden: string[] = [];
     const models = new Set<string>();
+    let wasmDownloads = 0;
+    const policy = await page.request.get('/performance-worker.js?v=2');
+    expect(policy.headers()['content-security-policy']).toBe("connect-src 'self' blob:");
     await page.route('**/*', async (route) => {
         const request = route.request(),
             url = new URL(request.url());
@@ -189,6 +192,7 @@ test('runs four local performance checks on a trimmed clip, handles cancellation
             return route.abort();
         }
         if (url.pathname.endsWith('.task')) models.add(url.pathname);
+        if (url.pathname.endsWith('.wasm')) wasmDownloads++;
         return route.continue();
     });
     await page.goto('/studio/review-take');
@@ -204,11 +208,13 @@ test('runs four local performance checks on a trimmed clip, handles cancellation
     await panel.getByRole('button', { name: 'Cancel scan' }).click();
     await expect(scan).toBeVisible();
     await expect(panel.getByRole('alert')).toHaveCount(0);
+    wasmDownloads = 0;
     await scan.click();
     await expect(panel.getByText(/Reviewed 48 frames/)).toBeVisible({ timeout: 60000 });
     for (const label of ['Lip timing', 'Expression & head', 'Hands & body', 'Character continuity'])
         await expect(panel.getByText(label, { exact: true })).toBeVisible();
     expect(models.size).toBe(3);
+    expect(wasmDownloads).toBe(1);
     await panel.getByLabel('Follow one presenter across cuts').check();
     await expect(panel.getByText(/Reviewed/)).toHaveCount(0);
     expect(forbidden).toEqual([]);
