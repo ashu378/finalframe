@@ -1,5 +1,5 @@
 'use client';
-import { useEffect, useRef, useState, useMemo } from 'react';
+import { useEffect, useEffectEvent, useRef, useState, useMemo } from 'react';
 import {
     ArrowRight,
     ChevronLeft,
@@ -91,6 +91,7 @@ export function ShotCanvas({ history, change, busy, library, versions, saveVersi
     const stage = useRef<HTMLCanvasElement>(null),
         media = useRef<HTMLVideoElement>(null);
     const playing = useRef(false);
+    const pendingSeek = useRef(start);
     const [running, setRunning] = useState(false);
     const [position, positionTo] = useState(start);
     const [failure, setFailure] = useState('');
@@ -109,7 +110,9 @@ export function ShotCanvas({ history, change, busy, library, versions, saveVersi
     function scrub(time: number) {
         stop();
         positionTo(time);
-        if (media.current) media.current.currentTime = time;
+        // A scrub can land while the new file is still reading metadata.
+        pendingSeek.current = time;
+        if (media.current?.readyState) media.current.currentTime = time;
     }
     function select(i: number) {
         stop();
@@ -141,10 +144,22 @@ export function ShotCanvas({ history, change, busy, library, versions, saveVersi
             track.scrollLeft = card.offsetLeft - (track.clientWidth - card.offsetWidth) / 2;
         }
     }, [active, clips.length]);
+    // Repaint style changes without replacing the decoder or resetting the playhead.
+    const repaint = useEffectEvent(() => {
+        const el = media.current;
+        const ctx = stage.current?.getContext('2d');
+        if (!el || !ctx || el.readyState < 2 || el.seeking) return;
+        const local = Math.max(0, el.currentTime - start);
+        paint(ctx, el, part, local, title, part.first / fps + local, frames / fps, null);
+    });
+    useEffect(() => {
+        if (media.current) media.current.muted = !!part.muted;
+        repaint();
+    }, [part, title, format, fps, frames]);
+    const partCount = parts.length;
     useEffect(() => {
         const el = media.current!;
-        const canvas = stage.current!;
-        const ctx = canvas.getContext('2d');
+        pendingSeek.current = start;
         const url = URL.createObjectURL(file);
         let disposed = false,
             id = 0,
@@ -159,16 +174,15 @@ export function ShotCanvas({ history, change, busy, library, versions, saveVersi
             if (done || !playing.current || disposed) return;
             done = true;
             el.pause();
-            if (active + 1 < parts.length) setIndex(active + 1);
+            if (active + 1 < partCount) setIndex(active + 1);
             else {
                 stop();
                 positionTo(end);
             }
         };
         function draw() {
-            if (disposed || !ctx || el.readyState < 2 || el.seeking) return;
-            const local = Math.max(0, el.currentTime - start);
-            paint(ctx, el, part, local, title, part.first / fps + local, frames / fps, null);
+            if (disposed || el.readyState < 2 || el.seeking) return;
+            repaint();
             positionTo(Math.min(end, el.currentTime));
             if (el.currentTime >= end) finish();
         }
@@ -177,7 +191,7 @@ export function ShotCanvas({ history, change, busy, library, versions, saveVersi
             if (!disposed && !el.paused) id = requestAnimationFrame(loop);
         };
         el.onloadedmetadata = () => {
-            if (!disposed) el.currentTime = start;
+            if (!disposed) el.currentTime = pendingSeek.current;
         };
         el.onloadeddata = draw;
         el.onseeked = draw;
@@ -189,9 +203,8 @@ export function ShotCanvas({ history, change, busy, library, versions, saveVersi
             loop();
         };
         el.onerror = fail;
-        el.muted = !!part.muted;
         el.src = url;
-        if (playing.current && !busy) void el.play().catch(fail);
+        if (playing.current) void el.play().catch(fail);
         return () => {
             disposed = true;
             cancelAnimationFrame(id);
@@ -208,7 +221,7 @@ export function ShotCanvas({ history, change, busy, library, versions, saveVersi
             el.load();
             URL.revokeObjectURL(url);
         };
-    }, [file, part, parts, start, end, active, title, format, fps, frames, busy]);
+    }, [file, start, end, active, partCount]);
     useEffect(() => {
         if (busy) stop();
     }, [busy]);

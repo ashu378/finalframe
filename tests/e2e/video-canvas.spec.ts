@@ -55,8 +55,10 @@ test('cut lines, save versions, re-open decisions, export the revised clip and p
     await button(/Select shot 2/).click();
     await button('Remove selected shot').click();
     await page.getByLabel('Motion title').fill('Table Seven');
+    const position = page.getByLabel('Position in shot');
+    await position.fill('2.2');
     await page.getByLabel('Entrance').selectOption('wipe');
-    await page.getByLabel('Position in shot').fill('2.2');
+    await expect(position).toHaveValue('2.2');
     await button('Split').click();
     await button(/Select shot 2/).click();
     await button('Mute').click();
