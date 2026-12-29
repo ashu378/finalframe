@@ -1,0 +1,335 @@
+.page {
+    min-height: 100vh;
+    background: #0b0d0d;
+    color: #f8f8f6;
+    padding: 20px max(5vw, calc((100vw - 1090px) / 2)) 64px;
+    font-family: Manrope, sans-serif;
+}
+.page nav {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 10px 0 23px;
+    border-bottom: 1px solid #303332;
+    font-weight: 650;
+}
+.page nav a:last-child {
+    color: #c8f249;
+    font-size: 14px;
+}
+.page header {
+    padding: 30px 0 26px;
+}
+.page h1 {
+    font:
+        700 clamp(42px, 6vw, 66px)/1.1 'Bricolage Grotesque',
+        Manrope,
+        sans-serif;
+    letter-spacing: -0.05em;
+}
+.page header p {
+    margin-top: 6px;
+    color: #b8bdb8;
+}
+.desk {
+    --lime: #c6f33b;
+    --border: #363c39;
+    background: #141715;
+    border-radius: 19px;
+    color: #f7faf3;
+    padding: clamp(14px, 3vw, 30px);
+    font:
+        500 15px/1.55 Manrope,
+        sans-serif;
+    border: 1px solid var(--border);
+    overflow-wrap: anywhere;
+}
+.desk fieldset {
+    margin: 0;
+    min-width: 0;
+    padding: 0;
+    border: 0;
+}
+.desk h2 {
+    font-size: 23px;
+    font-weight: 700;
+    letter-spacing: -0.04em;
+}
+.desk svg {
+    width: 17px;
+    height: 17px;
+    flex: none;
+}
+.tabs,
+.channels,
+.row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+}
+.tabs {
+    border-bottom: 1px solid var(--border);
+    padding-bottom: 16px;
+    gap: 3px;
+}
+.desk button,
+.desk .picker,
+.desk summary,
+.download {
+    display: inline-flex;
+    min-height: 42px;
+    align-items: center;
+    justify-content: center;
+    gap: 7px;
+    cursor: pointer;
+    position: relative;
+    background: #252b28;
+    padding: 10px 14px;
+    border-radius: 9px;
+    color: #f2f5ed;
+    font-size: 14px;
+    font-weight: 650;
+    border: 1px solid var(--border);
+}
+.desk button:disabled {
+    opacity: 0.45;
+    cursor: default;
+}
+.desk :is(button, a, summary):focus-visible,
+.picker:focus-within {
+    outline: 3px solid var(--lime);
+    outline-offset: 2px;
+}
+.desk .tabs button,
+.desk .channels button {
+    border-color: transparent;
+    background: transparent;
+    color: #bbc0bc;
+}
+.desk .tabs button[aria-pressed='true'],
+.desk .primary {
+    background: var(--lime);
+    color: #131710;
+}
+.desk .channels button[aria-pressed='true'] {
+    background: #283021;
+    border-color: #789044;
+    color: #d7f884;
+}
+.channels {
+    margin-top: 20px;
+    gap: 4px;
+}
+.desk .channels button {
+    padding: 6px 12px;
+    min-height: 36px;
+}
+.desk button:enabled:hover,
+.desk .picker:hover,
+.desk summary:hover {
+    filter: brightness(1.18);
+    border-color: #889888;
+}
+.grid {
+    display: grid;
+    grid-template-columns: minmax(0, 1.3fr) minmax(280px, 0.9fr);
+    gap: clamp(20px, 4vw, 50px);
+    margin-top: 26px;
+}
+.main,
+.form,
+.grid aside,
+.confirm,
+.rules {
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 14px;
+}
+.desk .picker {
+    background: #1a201b;
+    border: 1px dashed #79877b;
+    min-height: 70px;
+    text-align: center;
+    overflow: hidden;
+}
+.picker input {
+    position: absolute;
+    inset: 0;
+    opacity: 0;
+    width: 100%;
+    cursor: pointer;
+}
+.desk label {
+    display: block;
+    font-size: 14px;
+    font-weight: 640;
+    min-width: 0;
+}
+.desk .check {
+    display: flex;
+    align-items: flex-start;
+    gap: 9px;
+    font-weight: 500;
+}
+.check input {
+    accent-color: var(--lime);
+    margin-top: 4px;
+    width: 16px;
+    height: 16px;
+    flex: none;
+}
+.desk input:not([type='file'], [type='checkbox']),
+.desk textarea,
+.desk select {
+    width: 100%;
+    min-width: 0;
+    display: block;
+    margin-top: 7px;
+    padding: 11px 13px;
+    border: 1px solid #444e48;
+    border-radius: 10px;
+    background: #0d100f;
+    color: #fff;
+    font:
+        500 16px/1.5 Manrope,
+        sans-serif;
+    resize: vertical;
+    color-scheme: dark;
+}
+.desk :is(input, select, textarea):focus {
+    outline: 2px solid #c6f33b;
+    outline-offset: 1px;
+}
+.desk small {
+    font-size: 13px;
+    color: #b6bfb7;
+}
+.desk p {
+    font-size: 14px;
+    color: #c4cdc5;
+    white-space: pre-wrap;
+    margin: 6px 0;
+}
+.desk .error {
+    color: #ffb790;
+}
+.desk .success {
+    color: var(--lime);
+}
+.pair {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 10px;
+}
+.preview,
+.desk article,
+.confirm {
+    border: 1px solid var(--border);
+    background: #0e110f;
+    border-radius: 14px;
+    padding: 16px;
+}
+.preview p {
+    max-height: 220px;
+    overflow: auto;
+}
+.desk .preview video,
+.empty {
+    width: 100%;
+    margin: 14px 0;
+    min-height: 135px;
+    max-height: 360px;
+    object-fit: contain;
+    background: #050705;
+    border-radius: 8px;
+}
+.empty {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 12px;
+    aspect-ratio: 16/9;
+    color: #a4afa7;
+    font-size: 14px;
+}
+.empty svg {
+    width: 32px;
+    height: 32px;
+}
+.connect summary {
+    color: var(--lime);
+    width: 100%;
+}
+.connect button {
+    margin-top: 10px;
+}
+.desk a {
+    color: #d6f776;
+    text-underline-offset: 3px;
+    text-decoration: underline;
+}
+.desk .download {
+    text-decoration: none;
+}
+@media (max-width: 740px) {
+    .grid {
+        grid-template-columns: minmax(0, 1fr);
+    }
+    .tabs button,
+    .desk .channels button {
+        gap: 5px;
+        padding: 7px 9px;
+        font-size: 13px;
+    }
+    .desk .pair {
+        grid-template-columns: 1fr;
+    }
+    .desk summary {
+        min-height: 46px;
+    }
+}
+.desk .phone {
+    position: relative;
+    aspect-ratio: 9/16;
+    margin: 12px auto;
+    width: min(216px, 100%);
+    border-radius: 20px;
+    overflow: hidden;
+    background: linear-gradient(135deg, #2a3730, #101411);
+    box-shadow: 0 0 0 1px #515853;
+}
+.desk .phone :is(video, .empty) {
+    margin: 0;
+    width: 100%;
+    height: 100%;
+    max-height: none;
+    background: transparent;
+}
+.phone .empty span {
+    max-width: 145px;
+    text-align: center;
+}
+.rail {
+    position: absolute;
+    bottom: 21%;
+    right: 10px;
+    display: grid;
+    gap: 16px;
+    pointer-events: none;
+    filter: drop-shadow(0 1px 2px #09120c);
+}
+.rail svg {
+    width: 20px;
+    height: 20px;
+}
+.desk .feed video {
+    aspect-ratio: 16/9;
+}
+.desk [data-net='linkedin'] .feed video,
+.desk [data-net='facebook'] .feed video {
+    aspect-ratio: 1/1;
+}

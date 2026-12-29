@@ -1,0 +1,326 @@
+.canvas {
+    --stroke: #3b473e;
+    --accent: #d0f2a9;
+    background: #121714;
+    color: #f3f7ef;
+    border-radius: 16px;
+    padding: clamp(12px, 2vw, 22px);
+    margin: 18px 0;
+    border: 1px solid var(--stroke);
+    min-width: 0;
+    font-size: 14px;
+    line-height: 1.45;
+}
+.canvas small {
+    display: block;
+    color: #b8c6bc;
+    font-size: 13px;
+    overflow-wrap: anywhere;
+}
+.canvas svg {
+    width: 17px;
+    height: 17px;
+    flex: none;
+}
+.row,
+.toolbar,
+.transport,
+.versions,
+.link {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+}
+.row,
+.toolbar {
+    flex-wrap: wrap;
+}
+.toolbar {
+    justify-content: space-between;
+    margin-bottom: 8px;
+}
+.toolbar strong {
+    font-size: 17px;
+    letter-spacing: -0.03em;
+}
+.canvas button,
+.canvas a {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    min-height: 38px;
+    min-width: 38px;
+    padding: 7px 10px;
+    color: inherit;
+    background: #26302a;
+    border: 1px solid var(--stroke);
+    border-radius: 8px;
+    text-decoration: none;
+    font-size: 13px;
+    font-weight: 650;
+}
+.canvas button:hover:enabled,
+.canvas a:hover {
+    background: #37443a;
+}
+.canvas button[aria-pressed='true'],
+.canvas .auto {
+    color: var(--accent);
+    border-color: var(--accent);
+    background: #263622;
+}
+.versions {
+    overflow: auto;
+    padding: 5px 4px 10px;
+}
+.versions button {
+    white-space: nowrap;
+    min-height: 32px;
+    max-width: 300px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    display: block;
+    flex-shrink: 0;
+}
+.sequence {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    overflow-x: auto;
+    background:
+        radial-gradient(#37423a 0.86px, transparent 1px) 0 0 / 14px 14px,
+        #0b100d;
+    padding: 16px;
+    border: 1px solid #303933;
+    border-radius: 12px;
+    margin: 14px 0 18px;
+    position: relative;
+    scrollbar-color: #526257 #121714;
+}
+.link {
+    flex: none;
+    color: #839582;
+}
+.canvas .node {
+    color: #eef0eb;
+    flex: none;
+    display: grid;
+    text-align: left;
+    justify-content: stretch;
+    gap: 0;
+    width: 142px;
+    cursor: grab;
+    padding: 0;
+    overflow: hidden;
+}
+.canvas .node:active {
+    cursor: grabbing;
+}
+.node canvas {
+    display: block;
+    width: 100%;
+    height: 73px;
+    object-fit: cover;
+    background: #0c130e;
+}
+.node span,
+.node strong {
+    padding: 0 9px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+.node span {
+    font-size: 11px;
+    padding-top: 6px;
+    letter-spacing: 0.02em;
+    font-variant-numeric: tabular-nums;
+}
+.node strong {
+    padding-bottom: 8px;
+}
+.output {
+    flex: none;
+    display: grid;
+    padding: 12px 15px;
+    font-size: 12px;
+    background: #22311c;
+    color: var(--accent);
+    border-radius: 12px;
+    border: 1px solid #667954;
+}
+.output strong {
+    font-size: 18px;
+}
+.grid {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(252px, 32%);
+    gap: 18px;
+    align-items: start;
+}
+.left,
+.inspector {
+    min-width: 0;
+}
+.stage {
+    background: #060907;
+    display: grid;
+    place-items: center;
+    border-radius: 10px;
+    overflow: hidden;
+    height: clamp(245px, 35vw, 420px);
+}
+.stage canvas {
+    max-width: 100%;
+    max-height: 100%;
+    object-fit: contain;
+    width: 100%;
+    height: 100%;
+    min-height: 0;
+    min-width: 0;
+}
+.stage video {
+    display: none;
+}
+.transport {
+    padding: 12px 0;
+    flex-wrap: wrap;
+    font-size: 12px;
+    font-variant-numeric: tabular-nums;
+}
+.transport input {
+    accent-color: var(--accent);
+    min-width: 60px;
+    flex: 1;
+    width: 0;
+}
+.transport button {
+    background: var(--accent);
+    color: #121714;
+}
+.transport button:hover:enabled {
+    background: #edfcd9;
+}
+.inspector {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+}
+.inspector .toolbar {
+    margin: 0;
+}
+.inspector label {
+    font-size: 13px;
+    color: #d5ded3;
+    font-weight: 550;
+}
+.inspector input,
+.inspector select {
+    display: block;
+    margin-top: 5px;
+    width: 100%;
+    min-width: 0;
+    min-height: 42px;
+    padding: 7px 10px;
+    background: #090e0a;
+    border-radius: 8px;
+    border: 1px solid #49584e;
+    font-size: 16px;
+    color: #f4f7f4;
+}
+.auto {
+    margin-top: 10px;
+}
+@media (max-width: 820px) {
+    .grid {
+        grid-template-columns: minmax(0, 1fr);
+    }
+    .stage {
+        height: clamp(160px, 65vw, 345px);
+    }
+    .canvas button,
+    .canvas a {
+        min-height: 40px;
+    }
+    .canvas .node {
+        width: 120px;
+    }
+    .canvas .node canvas {
+        height: 62px;
+    }
+    .canvas .sequence {
+        padding: 12px;
+    }
+}
+.transcript {
+    border-top: 1px solid var(--stroke);
+    padding-top: 14px;
+    margin-top: 15px;
+}
+.canvas .transcript summary {
+    font-weight: 650;
+    color: var(--accent);
+    padding-bottom: 6px;
+}
+.lines {
+    margin-top: 10px;
+    max-height: 265px;
+    overflow: auto;
+}
+.lines > div {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding: 5px;
+    border-radius: 8px;
+}
+.lines > div[data-now='true'] {
+    background: #293923;
+}
+.lines button:first-child {
+    flex: 1;
+    border: none;
+    background: none;
+    justify-content: start;
+    text-align: left;
+    font-weight: 500;
+    overflow-wrap: anywhere;
+}
+.lines span {
+    color: var(--accent);
+    font-size: 11px;
+    flex-shrink: 0;
+    margin-right: 6px;
+}
+.cover {
+    margin: auto;
+    padding: clamp(14px, 2vw, 24px);
+    width: min(95vw, 920px);
+    max-height: 94dvh;
+    overflow: auto;
+    background: #101713;
+    color: #f8faf6;
+    border: 1px solid var(--stroke);
+    border-radius: 18px;
+}
+.cover::backdrop {
+    background: #030705df;
+}
+.cover input[type='range'] {
+    padding: 0;
+    min-height: 22px;
+    accent-color: var(--accent);
+    cursor: pointer;
+}
+.cover .stage {
+    position: sticky;
+    top: 0;
+    z-index: 1;
+}
+@media (max-width: 820px) {
+    .cover .stage {
+        height: min(31dvh, 60vw);
+    }
+}

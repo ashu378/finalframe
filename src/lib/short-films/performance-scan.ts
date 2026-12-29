@@ -11,6 +11,7 @@ import { analyse, rate, signal as measure, type Detection, type Sample } from '.
 import { loadSavedAsset, type SavedSequence } from './review-sequence';
 
 export type LocalPart = {
+    muted?: boolean;
     file: File;
     start: number;
     duration: number;

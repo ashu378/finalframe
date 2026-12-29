@@ -1,24 +1,39 @@
 'use client';
 
 import Link from 'next/link';
-import { ArrowRight, Film, FolderOpen, Package, Sparkles } from 'lucide-react';
-import { CREATOR_PATHS } from '@/lib/production/creator-intent';
+import { ArrowRight, Film, FolderOpen, Package, Sparkles, ScanFace, Globe, CalendarDays, Images } from 'lucide-react';
+import { StudioTour } from '@/app/studio/tour/studio-tour';
 import { countProjectLifecycles, projectLifecyclePresentation, type LifecycleProjectCard } from '@/lib/project/lifecycle-presentation';
 
 interface DashboardClientProps { userAccount: string; projects: LifecycleProjectCard[]; projectsLimited?: boolean; studioId?: string; title?: string; stats?: { totalProjects: number; activeJobs: number; totalAssets: number; creditsRemaining: number; summaryLimited?: boolean }; activities?: { id: string; type: string; label: string; description: string; timestamp: string }[]; }
 
-export function DashboardClient({ userAccount, projects, projectsLimited, stats, activities }: DashboardClientProps) {
+export function DashboardClient({ userAccount, studioId, projects, projectsLimited, stats, activities }: DashboardClientProps) {
   const projectCounts = countProjectLifecycles(projects);
   return <div className="space-y-10">
     <header className="flex flex-col gap-5 sm:flex-row sm:items-end sm:justify-between">
       <div className="min-w-0"><h1 className="ff-display text-3xl font-semibold sm:text-4xl">Your next video starts here.</h1><p className="mt-3 max-w-xl text-base leading-7 text-muted-foreground">Bring an idea, start with your footage, or pick up where you left off.</p></div>
-      <span className="max-w-full break-all rounded-lg border border-border px-3 py-2 text-xs text-muted-foreground">{userAccount}</span>
+      <div className="flex max-w-full flex-wrap items-center gap-3"><span className="max-w-full break-all text-xs text-muted-foreground">{userAccount}</span><StudioTour firstVisit={studioId}/></div>
     </header>
 
     <div className="grid items-start gap-6 xl:grid-cols-[minmax(0,1fr)_19rem]">
       <section aria-labelledby="starting-points" className="overflow-hidden rounded-2xl border border-border bg-card">
         <div className="border-b border-border p-5 sm:p-7"><h2 id="starting-points" className="ff-display text-2xl font-semibold">What would you like to make?</h2><p className="mt-2 text-sm leading-6 text-muted-foreground">Choose a starting point. You will review the plan and cost before new media is made.</p></div>
-        <div className="divide-y divide-border"><Link href="/studio" className="block p-5 hover:bg-secondary sm:px-7"><strong>Make a short film</strong><span className="mt-1 block text-sm text-muted-foreground">Watch speaking films, download an MP4 or animate your own portrait and voice.</span></Link><Link href="/dashboard/website" className="block p-5 hover:bg-secondary sm:px-7"><strong>Create from my website</strong><span className="mt-1 block text-sm text-muted-foreground">Turn your public website into a launch film with your real screens and music.</span></Link><Link href="/studio/review-take" className="block p-5 hover:bg-secondary sm:px-7"><strong>Auto edit · 0 credits</strong><span className="mt-1 block text-sm text-muted-foreground">Join videos, check picture and sound, and export a captioned MP4.</span></Link><Link href="/dashboard/presenter" className="block p-5 hover:bg-secondary sm:px-7"><strong>Use my face and voice</strong><span className="mt-1 block text-sm text-muted-foreground">Enroll a personal presenter for adverts and content.</span></Link>{CREATOR_PATHS.map((mode, index) => <Link href={mode.id === 'IMPROVE_FOOTAGE' ? '/dashboard/recut' : `/dashboard/create?intent=${mode.id}`} key={mode.id} className="group flex min-w-0 items-start gap-4 p-5 transition-colors hover:bg-secondary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring sm:items-center sm:px-7"><span className={`grid size-12 shrink-0 place-items-center rounded-xl ${index === 0 ? 'bg-primary text-primary-foreground' : 'bg-secondary text-foreground'}`} aria-hidden="true">{index === 0 ? <Sparkles className="size-5" /> : index === 1 ? <Film className="size-5" /> : <FolderOpen className="size-5" />}</span><span className="min-w-0 flex-1"><span className="block text-base font-semibold">{mode.label}</span><span className="mt-1 block max-w-xl text-sm leading-6 text-muted-foreground">{mode.description}</span></span><ArrowRight className="mt-3 size-5 shrink-0 text-muted-foreground transition-transform group-hover:translate-x-1 motion-reduce:transition-none sm:mt-0" aria-hidden="true" /></Link>)}</div>
+        <div className="grid gap-3 p-4 sm:grid-cols-2 sm:p-5">
+          {[
+            {href:'/dashboard/create?intent=CREATE_VIDEO&involvement=HANDLE_FOR_ME',icon:Sparkles,label:'From an idea or script',hint:'Describe it. Review the plan and cost.'},
+            {href:'/studio/review-take',icon:Film,label:'Edit a video',hint:'Record, cut and export. Zero credits.'},
+            {href:'/dashboard/presenter',icon:ScanFace,label:'My presenter',hint:'Use your own face and voice.'},
+            {href:'/dashboard/website',icon:Globe,label:'From my website',hint:'Build a product video from a link.'},
+            {href:'/studio/photo-editor',icon:Images,label:'Photos and graphics',hint:'Choose images, titles and a format.'},
+            {href:'/studio/social',icon:CalendarDays,label:'Social studio',hint:'Plan posts, schedules and replies.'},
+          ].map(({href,icon:Icon,label,hint})=><Link key={href} href={href} className="group rounded-2xl border border-border bg-background/50 p-5 transition hover:border-primary/40 hover:bg-secondary">
+            <div className="mb-4 flex items-center justify-between"><Icon className="size-5 text-primary"/><ArrowRight className="size-4 text-muted-foreground transition-transform group-hover:translate-x-1"/></div>
+            <strong className="block text-base font-semibold">{label}</strong><span className="mt-1 block text-sm leading-6 text-muted-foreground">{hint}</span>
+          </Link>)}
+        </div>
+        <div className="flex flex-wrap gap-x-5 gap-y-3 px-6 pb-6 text-sm font-semibold">
+          <Link href="/studio" className="ff-link">Watch examples</Link><Link href="/dashboard/recut" className="ff-link">Edit with AI</Link><Link href="/dashboard/create?intent=FOCUSED_TOOL" className="ff-link">Single image or clip</Link>
+        </div>
       </section>
       <aside className="space-y-5" aria-label="Workspace at a glance">
         <Link href="/dashboard/create?mode=AD" className="group flex min-h-12 items-center gap-3 rounded-xl border border-border px-4 py-3 hover:border-primary/50">

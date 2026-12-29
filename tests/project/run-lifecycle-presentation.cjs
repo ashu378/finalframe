@@ -18,6 +18,7 @@ const Link = ({ href, children, ...props }) => React.createElement('a', { ...pro
 const DashboardClient = load('src/app/(dashboard)/dashboard/dashboard-client.tsx', {
   'next/link': Link, 'next/image': ({ src, alt }) => React.createElement('img', { src, alt }),
   '@/lib/ui/labels': load('src/lib/ui/labels.ts'), '@/lib/production/creator-intent': load('src/lib/production/creator-intent.ts'), '@/lib/project/lifecycle-presentation': helper,
+  '@/app/studio/tour/studio-tour': {StudioTour:()=>null},
   '@/components/threeui/ambient': { ThreeUIAmbient: () => null },
 }).DashboardClient;
 const api = { account: { ensureAccount: 'ensure-account' }, app: { dashboard: 'dashboard' } };

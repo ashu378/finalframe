@@ -1,0 +1,86 @@
+.wrap {
+    margin: 12px 0;
+}
+.wrap button,
+.wrap a {
+    display: inline-flex;
+    justify-content: center;
+    align-items: center;
+    gap: 8px;
+    padding: 10px 15px;
+    min-height: 42px;
+    font-size: 14px;
+    font-weight: 650;
+    border: 1px solid #445348;
+    border-radius: 10px;
+}
+.wrap .toggle {
+    color: #d7ecbd;
+}
+.box {
+    margin: 10px auto;
+    background: #0d120e;
+    border-radius: 14px;
+    padding: 16px;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 12px;
+}
+.box video {
+    width: 100%;
+    max-height: 380px;
+    object-fit: contain;
+    background: #070807;
+    border-radius: 10px;
+}
+.box textarea,
+.box input {
+    display: block;
+    width: 100%;
+    padding: 10px;
+    background: #1a1e1b;
+    border: 1px solid #556354;
+    border-radius: 10px;
+    margin-top: 5px;
+}
+.row {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    flex-wrap: wrap;
+}
+.row button:first-child {
+    background: #caef56;
+    color: #121410;
+}
+.stage {
+    position: relative;
+}
+.prompt {
+    position: absolute;
+    inset: 5% 6% auto;
+    max-height: 40%;
+    overflow: hidden;
+    text-align: center;
+    text-shadow: 1px 1px 4px black;
+    font-size: clamp(17px, 2vw, 29px);
+    line-height: 1.4;
+    font-weight: 680;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+    background: #0b100fa8;
+}
+.stop {
+    background: #932c21;
+}
+.roll {
+    animation: read linear forwards;
+}
+@keyframes read {
+    from {
+        transform: translateY(0);
+    }
+    to {
+        transform: translateY(calc(-100% + 1.4em));
+    }
+}

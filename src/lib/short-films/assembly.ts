@@ -2,7 +2,20 @@ import type { Scan } from './inspect-media';
 import type { Cue } from './local-edit';
 import { cutCaptions } from './local-edit';
 
-export type SourceClip = { file: File; scan: Scan; captions: Cue[] };
+export type SourceClip = {
+    file: File;
+    scan: Scan;
+    captions: Cue[];
+    cut?: { start: number; end: number };
+    muted?: boolean;
+    heading?: string;
+    transition?: 'cut' | 'fade' | 'wipe';
+};
+
+export function bounds(clip: SourceClip, trim: boolean) {
+    const { scan } = clip;
+    return clip.cut ?? (trim ? { start: scan.start, end: scan.end } : { start: 0, end: scan.duration });
+}
 
 /** Conform to one frame clock. Rounding the cumulative duration prevents a
  * fractional frame of drift from being added at every cut. */
@@ -13,9 +26,9 @@ export function planAssembly(clips: SourceClip[], trim: boolean) {
     );
     let total = 0,
         frames = 0;
-    const parts = clips.map(({ file, scan, captions }) => {
-        const start = trim ? scan.start : 0,
-            end = trim ? scan.end : scan.duration;
+    const parts = clips.map((clip) => {
+        const { file, scan, captions, heading, transition, muted } = clip;
+        const { start, end } = bounds(clip, trim);
         if (start < 0 || !(end > start) || end > scan.duration || !Number.isFinite(end))
             throw Error('Check the trim for ' + file.name);
         const first = frames;
@@ -25,6 +38,9 @@ export function planAssembly(clips: SourceClip[], trim: boolean) {
         return {
             file,
             scan,
+            muted,
+            heading,
+            transition,
             start,
             end,
             first,
@@ -32,7 +48,7 @@ export function planAssembly(clips: SourceClip[], trim: boolean) {
             captions: cutCaptions(captions, start, end),
         };
     });
-    return { parts, fps, frames, hasAudio: clips.some((c) => c.scan.hasAudio) };
+    return { parts, fps, frames, hasAudio: clips.some((c) => c.scan.hasAudio && !c.muted) };
 }
 
 // Copy each channel against its own source clock. A mono source feeds both

@@ -161,3 +161,225 @@
     width: 100%;
     background: #090e0b;
 }
+.actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px;
+    margin: 10px 0 18px;
+}
+.fileButton,
+.example {
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+    overflow: hidden;
+    border-radius: 10px;
+    border: 1px solid #56645a;
+    padding: 10px 14px;
+    font-size: 14px;
+    font-weight: 620;
+    color: #deefcf;
+    min-height: 44px;
+}
+.fileButton input {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    opacity: 0;
+    cursor: pointer;
+}
+.fileButton:focus-within {
+    outline: 3px solid #ffc787;
+    outline-offset: 3px;
+}
+.example {
+    margin-top: 12px;
+}
+.reports {
+    margin: 16px 0;
+}
+.panel .reports > summary {
+    color: #dbead9;
+    font-weight: 600;
+}
+.panel .alert {
+    position: sticky;
+    bottom: 10px;
+    z-index: 1;
+    background: #352615;
+    border: 1px solid #916a41;
+    padding: 12px;
+    border-radius: 8px;
+    cursor: auto;
+}
+.options legend {
+    max-width: 100%;
+    font-variant-numeric: tabular-nums;
+}
+.hub {
+    background: #0c0e0d;
+    color: #f5f7f3;
+}
+.hub header h1 {
+    font-family: 'Bricolage Grotesque', Manrope, sans-serif;
+    font-size: clamp(42px, 5.5vw, 68px);
+}
+.hub .panel {
+    background: #171b18;
+    border-color: #343b36;
+    padding: clamp(15px, 2.5vw, 26px);
+    margin: 24px 0 16px;
+}
+.start[data-empty='true'] {
+    display: grid;
+    grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr);
+    gap: 18px;
+}
+.start[data-empty='true'] .intro {
+    flex-direction: column;
+    justify-content: center;
+    text-align: center;
+    display: flex;
+    padding: 20px 16px;
+    min-height: 265px;
+    border: 1px dashed #667662;
+    border-radius: 14px;
+    background:
+        radial-gradient(#343c36 0.7px, transparent 1px) 0 0/16px 16px,
+        #101411;
+}
+.start .intro p {
+    max-width: 375px;
+    font-size: 15px;
+    color: #bdcabe;
+}
+.start .choose,
+.panel .primary {
+    display: inline-flex;
+    justify-content: center;
+    align-items: center;
+    gap: 8px;
+    background: #c6f33b;
+    color: #111610;
+}
+.limit {
+    font-size: 13px;
+    color: #b4bfb7;
+}
+.start .example {
+    display: flex;
+    align-items: flex-start;
+    justify-content: end;
+    flex-direction: column;
+    gap: 5px;
+    font-size: 19px;
+    letter-spacing: -0.03em;
+    margin: 0;
+    background-size: cover;
+    background-position: center;
+    border-radius: 14px;
+    padding: 21px 24px;
+    color: white;
+    border-color: #4d554d;
+}
+.start .example span,
+.launch button {
+    display: inline-flex;
+    align-items: center;
+    gap: 9px;
+}
+.start small {
+    letter-spacing: 0;
+    font-size: 13px;
+    color: #f2f4ef;
+}
+.shortcuts {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 12px;
+    margin: 18px 0;
+}
+.shortcuts a {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    font-size: 15px;
+    min-height: 64px;
+    padding: 12px 16px;
+    border-radius: 12px;
+    background: #191d1b;
+    border: 1px solid #353c37;
+    font-weight: 640;
+}
+.shortcuts svg {
+    width: 20px;
+    flex-shrink: 0;
+    color: #c6f33b;
+}
+.shortcuts a:hover,
+.fileButton:hover,
+.example:hover {
+    border-color: #c6f33b;
+}
+.advanced {
+    margin: 20px 0 0;
+    padding-top: 18px;
+    border-top: 1px solid #343c36;
+}
+.advanced summary {
+    cursor: pointer;
+    color: #c5cec7;
+    min-height: 42px;
+    font-size: 15px;
+}
+.hub .panel[data-loaded='true'] {
+    padding: clamp(9px, 1.5vw, 20px);
+}
+.panel[data-loaded='true'] .intro {
+    display: flex;
+    flex-wrap: wrap;
+}
+.panel[data-loaded='true'] .intro h2 {
+    font-size: 22px;
+}
+.launch > button {
+    margin-bottom: 10px;
+    background: #c6f33b;
+    color: #101710;
+}
+.panel .fields {
+    margin-bottom: 4px;
+}
+@media (max-width: 800px) {
+    .shortcuts {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+    .start[data-empty='true'] {
+        grid-template-columns: minmax(0, 1fr);
+        gap: 12px;
+    }
+    .start[data-empty='true'] .intro {
+        min-height: 220px;
+    }
+    .start .example {
+        min-height: 142px;
+        font-size: 18px;
+        padding: 14px;
+    }
+    .shortcuts a {
+        font-size: 14px;
+        padding: 10px;
+        gap: 7px;
+    }
+}
+.hub nav a.tour:first-child {
+    font-size: 14px;
+    letter-spacing: 0;
+    font-weight: 620;
+}
+.hub nav {
+    flex-wrap: wrap;
+}
+.hub header h1 {
+    letter-spacing: -0.035em;
+}

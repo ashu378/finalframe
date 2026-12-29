@@ -50,6 +50,7 @@ export function readFrame(rgba: Uint8ClampedArray, previous: Uint8Array | null) 
     }
     return {
         gray,
+        delta: previous ? change / gray.length : 0,
         reading: {
             black: brightest <= 9,
             still: !!previous && peakChange <= 4 && change <= gray.length * 0.3,
@@ -130,4 +131,22 @@ export function inspectCut(m: Measurements, allowTrim: boolean) {
             flag(Math.max(start, m.audioEnd!), 'Sound ends before the picture');
     }
     return { start, end, findings: findings.sort((a, b) => a.at - b.at) };
+}
+
+// Isolated hard edits cause a much larger change than their neighbours.
+// Ignore flash frames, moving cameras and the middle of a line of speech.
+export function sceneBreaks(
+    deltas: number[],
+    duration: number,
+    captions: Measurements['captions'] = [],
+) {
+    const cuts: number[] = [];
+    for (let i = 2; i < deltas.length - 2; i++) {
+        const t = i / steps;
+        if (t - (cuts.at(-1) ?? 0) < 1 || duration - t < 1 || deltas[i] < 23) continue;
+        const nearby = Math.max(deltas[i - 2], deltas[i - 1], deltas[i + 1], deltas[i + 2]);
+        if (deltas[i] < 2.4 * nearby || captions.some((c) => c.start < t && c.end > t)) continue;
+        cuts.push(t);
+    }
+    return cuts;
 }

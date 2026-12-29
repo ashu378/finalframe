@@ -2,12 +2,14 @@
 
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import { FolderOpen, Images, LayoutGrid, LayoutTemplate, Settings } from 'lucide-react';
+import { FolderOpen, Images, LayoutGrid, LayoutTemplate, Settings, CalendarClock, Clapperboard } from 'lucide-react';
 
 const items = [
   { href: '/dashboard', label: 'Dashboard', icon: LayoutGrid },
   { href: '/dashboard/projects', label: 'Projects', icon: FolderOpen },
   { href: '/dashboard/assets', label: 'Media library', icon: Images },
+  { href: '/studio/review-take', label: 'Video canvas', icon: Clapperboard },
+  { href: '/studio/social', label: 'Social studio', icon: CalendarClock },
   { href: '/dashboard/templates', label: 'Templates', icon: LayoutTemplate },
   { href: '/dashboard/settings', label: 'Settings & credits', icon: Settings },
 ];

@@ -106,6 +106,8 @@ export function TakePicker({ assetId }: { assetId?: string }) {
                     onChange={(event) => {
                         const file = event.currentTarget.files?.[0];
                         if (!file) return;
+                        const details=event.currentTarget.closest('details');
+                        if(details) details.open=true;
                         event.currentTarget.value = '';
                         setPlayable(false);
                         setFrame(null);

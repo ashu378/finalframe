@@ -3,6 +3,7 @@ import {
     holdsFrame,
     inspectCut,
     readFrame,
+    sceneBreaks,
     steps,
     type FrameReading,
     type Measurements,
@@ -79,6 +80,7 @@ export async function scanMedia(
         const sink = new CanvasSink(video, { width: 48, height: 27, fit: 'fill', poolSize: 2 });
         const times = Array.from({ length: Math.ceil(duration * steps) }, (_, i) => start + i / steps);
         const frames: FrameReading[] = [];
+        const deltas: number[] = [];
         let previous: Uint8Array | null = null,
             anchor: Uint8Array | null = null;
         for await (const item of sink.canvasesAtTimestamps(times)) {
@@ -93,6 +95,7 @@ export async function scanMedia(
             }
             previous = frame.gray;
             frames.push(frame.reading);
+            deltas.push(frame.delta);
         }
         if (frames.length !== times.length)
             throw Error('Picture checks stopped before the end of the take.');
@@ -109,6 +112,7 @@ export async function scanMedia(
             rate,
             hasAudio: !!audio,
             samples: frames.length,
+            breaks: sceneBreaks(deltas, duration, captions),
         };
     } finally {
         input.dispose();
