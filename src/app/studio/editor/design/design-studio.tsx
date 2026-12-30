@@ -49,6 +49,8 @@ import {
 import { history, initial } from './history';
 import { saveDesign, openDesign } from './project';
 import { decode, fromImage, lift, output, splitSheet } from './render';
+import type { RetouchPlan } from './retouch';
+import { RetouchEditor } from './retouch-editor';
 import s from './design.module.css';
 
 type Props = {
@@ -56,6 +58,7 @@ type Props = {
     onClose: () => void;
     onUse: (file: File) => Promise<void>;
     onGrid: (files: File[], instruction: string) => Promise<void>;
+    onRetouch?: (request: RetouchPlan) => Promise<void>;
     onPlan?: (file: File, instruction: string, angles?: boolean) => Promise<void>;
 };
 const graphics = {
@@ -69,7 +72,8 @@ const graphics = {
 function message(error: unknown) {
     return error instanceof Error ? error.message : 'Could not complete the edit.';
 }
-export function DesignStudio({ source, onClose, onUse, onPlan, onGrid }: Props) {
+export function DesignStudio({ source, onClose, onUse, onPlan, onGrid, onRetouch }: Props) {
+    const [editing, retouch] = useState(false);
     const projectPicker = useRef<HTMLInputElement>(null);
     const dialog = useRef<HTMLDialogElement>(null),
         picker = useRef<HTMLInputElement>(null);
@@ -614,6 +618,7 @@ export function DesignStudio({ source, onClose, onUse, onPlan, onGrid }: Props) 
                         select={select}
                         change={change}
                         importFiles={importFiles}
+                        onRetouch={onRetouch ? () => retouch(true) : undefined}
                     />
                     <aside className={s.inspector}>
                         <nav>
@@ -733,6 +738,14 @@ export function DesignStudio({ source, onClose, onUse, onPlan, onGrid }: Props) 
                     </aside>
                 </div>
             </div>
+            {editing && onRetouch && (
+                <RetouchEditor
+                    doc={doc}
+                    name={name}
+                    onClose={() => retouch(false)}
+                    onRetouch={onRetouch}
+                />
+            )}
             {(busy || discard) && (
                 <div className={s.cover}>
                     {busy ? (

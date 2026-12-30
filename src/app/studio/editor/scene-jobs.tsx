@@ -1,11 +1,26 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffectEvent, useEffect, useRef, useState } from 'react';
 import { Check, LoaderCircle, RefreshCw, X } from 'lucide-react';
 import { type Project, type Asset, check } from '@/lib/timeline/model';
-import { requestFor, signature, updateShot, connectResult } from '@/lib/timeline/story';
+import {
+    assetFor,
+    inputFor,
+    requestFor,
+    signature,
+    updateShot,
+    connectResult,
+} from '@/lib/timeline/story';
 import type { CanvasKind, CanvasQuote } from '@/lib/timeline/production/types';
 import css from './scenes.module.css';
 
-export type Review = { kind: CanvasKind; ids: string[]; resume?: boolean; workflow?: boolean };
+import { authorizeRun, reserveBatch, pendingSteps, type Run } from '@/lib/timeline/production/run';
+export type Review = {
+    unattended?: Run;
+    append?: boolean;
+    kind: CanvasKind;
+    ids: string[];
+    resume?: boolean;
+    workflow?: boolean;
+};
 type Entry = {
     id: string;
     label: string;
@@ -14,6 +29,41 @@ type Entry = {
     error?: string;
     done?: boolean;
 };
+// Keep full-resolution artwork on the device. Only downsize a copy for
+// reference upload when the original exceeds the server's per-batch limit.
+async function requestWithGuide(data: Project, id: string, kind: CanvasKind) {
+    const scene = data.story!.shots.find((s) => s.id === id)!;
+    const ref = inputFor(data, scene, kind);
+    const image = assetFor(data, ref);
+    if (!image || ref?.remote || image.file.size <= 4000000) return requestFor(data, scene, kind);
+    const bitmap = await createImageBitmap(image.file);
+    try {
+        for (const side of [2048, 1280, 960]) {
+            const scale = Math.min(1, side / Math.max(bitmap.width, bitmap.height));
+            const canvas = document.createElement('canvas');
+            canvas.width = Math.max(1, Math.round(bitmap.width * scale));
+            canvas.height = Math.max(1, Math.round(bitmap.height * scale));
+            const c = canvas.getContext('2d')!;
+            c.imageSmoothingQuality = 'high';
+            c.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+            const blob = await new Promise<Blob | null>((resolve) =>
+                canvas.toBlob(resolve, 'image/webp', 0.96),
+            );
+            if (!blob || blob.size > 4000000) continue;
+            const file = new File([blob], 'Frame.' + (blob.type === 'image/webp' ? 'webp' : 'png'), {
+                type: blob.type,
+            });
+            return requestFor(
+                { ...data, media: data.media.map((m) => (m === image ? { ...m, file } : m)) },
+                scene,
+                kind,
+            );
+        }
+    } finally {
+        bitmap.close();
+    }
+    throw Error('Reduce the size of this reference in Design.');
+}
 function explain(e: unknown) {
     return e instanceof Error ? e.message : 'Unable to connect to the studio. Try again.';
 }
@@ -25,7 +75,7 @@ export function SceneJobs({
     wrap,
     advance,
 }: {
-    advance: (p: Project) => void;
+    advance: (p: Project, run?: Run) => void;
     p: Project;
     request: Review;
     close: () => void;
@@ -47,6 +97,14 @@ export function SceneJobs({
     const [error, fail] = useState(''),
         [clock, tick] = useState(0);
     const kind = request.kind;
+    const [automatic, automaticMode] = useState(false),
+        [budget, setBudget] = useState('');
+    const [pass, setPass] = useState(request.unattended);
+    const [halted, halt] = useState(false);
+    const schedule = request.workflow ? pendingSteps(p) : undefined;
+    const linked = !!request.unattended && !halted;
+    const live = !!pass && !halted;
+    const canFinish = !p.items.length || !!request.append;
     const active = phase === 'pricing' || phase === 'submitting';
     const quoted = rows.filter((v) => v.quote);
     const seconds = Math.floor((Math.min(...quoted.map((v) => v.quote!.expiresAt)) - clock) / 1000);
@@ -88,13 +146,8 @@ export function SceneJobs({
         try {
             const { previewCanvasBatch } = await import('@/lib/timeline/production/actions');
             const data = latest.current;
-            const inputs = rows.map((r) =>
-                requestFor(
-                    data,
-                    data.story!.shots.find((s) => s.id === r.id)!,
-                    kind,
-                ),
-            );
+            const inputs = [];
+            for (const row of rows) inputs.push(await requestWithGuide(data, row.id, kind));
             // Check browser persistence before creating projects or approving a paid job.
             await checkpoint(data);
             let projectId = data.story!.projectId;
@@ -131,7 +184,8 @@ export function SceneJobs({
             tick(Date.now());
             step('quote');
         } catch (e) {
-            step('review');
+            step(request.unattended ? 'finished' : 'review');
+            if (request.unattended) halt(true);
             fail(explain(e));
         } finally {
             lock.current = false;
@@ -145,6 +199,28 @@ export function SceneJobs({
             quoted.some((q) => q.quote!.expiresAt <= Date.now())
         )
             return;
+        if (request.unattended || automatic) {
+            try {
+                const permit =
+                    request.unattended ?? authorizeRun(latest.current, Number(budget), !!request.append);
+                const reserved = reserveBatch(
+                    permit,
+                    latest.current,
+                    kind,
+                    request.ids,
+                    quoted.map((r) => r.quote!),
+                    Date.now(),
+                );
+                setPass(reserved);
+            } catch (e) {
+                fail(explain(e));
+                if (request.unattended) {
+                    halt(true);
+                    step('finished');
+                }
+                return;
+            }
+        }
         lock.current = true;
         fail('');
         step('submitting');
@@ -170,6 +246,7 @@ export function SceneJobs({
                 if (confirmed.some((r) => !r.ok) || confirmed.length !== batch.length) break;
             }
         } catch (e) {
+            halt(true);
             fail(explain(e) + ' Check your project jobs before requesting another take.');
         } finally {
             lock.current = false;
@@ -213,7 +290,15 @@ export function SceneJobs({
                             job.kind,
                             'Scene ' + (latest.current.story!.shots.findIndex((n) => n.id === s.id) + 1),
                         );
-                        const info = await inspect(file);
+                        let output = file;
+                        if (job.kind === 'image' && s.retouch) {
+                            const reference = assetFor(latest.current, s.retouch.guide)?.file;
+                            if (!reference)
+                                throw Error('Reopen the project containing the retouch guide.');
+                            const { compositeRetouch } = await import('./design/retouch');
+                            output = await compositeRetouch({ ...s.retouch, reference }, file);
+                        }
+                        const info = await inspect(output);
                         if (disposed) return;
                         const next = connectResult(
                             latest.current,
@@ -249,6 +334,27 @@ export function SceneJobs({
             clearTimeout(timer);
         };
     }, [phase, request, wrap, checkpoint]);
+    // An unattended step can only be reached through an explicit capped approval
+    // on the first quote. No timers or approvals survive closing the dialog.
+    const moveOn = useEffectEvent(() => {
+        if (lock.current || halted || error) return;
+        if (request.unattended && phase === 'review') void price();
+        else if (request.unattended && phase === 'quote') {
+            if (quoted.some((r) => r.quote!.expiresAt <= Date.now())) {
+                halt(true);
+                fail('A price expired. Review the remaining scenes.');
+                step('finished');
+                return;
+            }
+            void confirm();
+        } else if (phase === 'finished' && pass && rows.every((r) => r.done))
+            advance(latest.current, pass);
+    });
+    useEffect(() => {
+        if (!pass || halted || error || !['quote', 'review', 'finished'].includes(phase)) return;
+        const timer = setTimeout(() => moveOn(), 80);
+        return () => clearTimeout(timer);
+    }, [phase, pass, halted, error]);
     return (
         <dialog
             ref={dialog}
@@ -267,20 +373,45 @@ export function SceneJobs({
                     <X />
                 </button>
             </header>
-            {phase === 'review' && (
+            {live && pass && (
+                <div className={css.runBox}>
+                    <strong>
+                        Automatic finish · {pass.reserved} of {pass.ceiling} credits reserved
+                    </strong>
+                    <progress value={pass.reserved} max={pass.ceiling} />
+                    <p>Keep this tab open. Closing stops future batches. Submitted jobs still finish.</p>
+                </div>
+            )}
+            {phase === 'review' && !live && (
                 <p>
-                    Getting prices saves this project in this browser, sends the selected instructions
-                    and references to your signed-in studio and approves those references for this
-                    production. Generation starts only when you confirm the cost.
+                    Getting prices saves locally, sends your instructions to your studio and approves the
+                    selected references for this project. Generation waits for your approval.
                 </p>
             )}
             {phase === 'review' && (
                 <p>
-                    {kind === 'image'
-                        ? 'Images are square at 1K. Keep essential details in the centre for the video crop.'
-                        : 'Each video starts from the selected image. The timeline trims each clip to the scene length.'}
+                    {kind === 'image' &&
+                    rows.some((r) => p.story!.shots.find((q) => q.id === r.id)?.retouch)
+                        ? 'The model receives the marked guide. For masked edits, Final Frame restores the original pixels outside the selection on this device.'
+                        : kind === 'image'
+                          ? 'Images are square at 1K. Keep essential details in the centre for the video crop.'
+                          : 'Each video starts from the selected image. The timeline trims each clip to the scene length.'}
                 </p>
             )}
+            {phase === 'review' &&
+                rows.some((r) => {
+                    const guide = inputFor(
+                        p,
+                        p.story!.shots.find((s) => s.id === r.id)!,
+                        kind,
+                    );
+                    return !guide?.remote && (assetFor(p, guide)?.file.size || 0) > 4000000;
+                }) && (
+                    <p>
+                        Large references are resized for upload. Your full-resolution originals stay in
+                        this project.
+                    </p>
+                )}
             {phase === 'watch' && (
                 <p>
                     You can close this window. Jobs keep running. Use Check jobs to collect completed
@@ -291,7 +422,13 @@ export function SceneJobs({
                 <div className={css.quote} key={row.id}>
                     <div>
                         <strong>{row.label}</strong>{' '}
-                        <span>{p.story!.shots.find((s) => s.id === row.id)?.text.slice(0, 100)}</span>
+                        <span>
+                            {(
+                                (kind === 'image' &&
+                                    p.story!.shots.find((s) => s.id === row.id)?.retouch?.instruction) ||
+                                p.story!.shots.find((s) => s.id === row.id)?.text
+                            )?.slice(0, 170)}
+                        </span>
                     </div>
                     <small>
                         {row.error ||
@@ -308,11 +445,48 @@ export function SceneJobs({
                     Sign in to Final Frame ↗
                 </a>
             )}
-            {request.workflow && (
-                <p>
-                    Each batch needs price approval. Completed takes are reused. After the last batch you
-                    can assemble the scenes in order.
-                </p>
+            {schedule && !pass && (phase === 'quote' || phase === 'review') && (
+                <div className={css.runBox}>
+                    <strong>
+                        Remaining work · {schedule.images.length} images · {schedule.clips.length} clips
+                    </strong>
+                    {canFinish ? (
+                        <label>
+                            <input
+                                type="checkbox"
+                                checked={automatic}
+                                onChange={(e) => automaticMode(e.target.checked)}
+                            />{' '}
+                            Finish automatically
+                        </label>
+                    ) : (
+                        <p>To finish automatically and keep your edit, choose Append in Scenes.</p>
+                    )}
+                    {automatic ? (
+                        <>
+                            <label>
+                                Maximum total credits
+                                <input
+                                    aria-label="Maximum total credits"
+                                    type="number"
+                                    inputMode="numeric"
+                                    min={1}
+                                    step={1}
+                                    value={budget}
+                                    onChange={(e) => setBudget(e.target.value)}
+                                    placeholder="Set limit"
+                                />
+                            </label>
+                            <p>
+                                This limit covers all remaining images and videos, including this batch.
+                                Later prices and models can vary. The editor stops before exceeding your
+                                limit. Keep this tab open to finish the MP4.
+                            </p>
+                        </>
+                    ) : (
+                        <p>Review each batch separately. Finished takes are reused.</p>
+                    )}
+                </div>
             )}
             {error && (
                 <p role="alert" className={css.warning}>
@@ -327,24 +501,41 @@ export function SceneJobs({
                 </p>
             )}
             <footer>
-                {phase === 'finished' && request.workflow && rows.every((r) => r.done) && (
-                    <button className={css.cta} onClick={() => advance(latest.current)}>
-                        Continue workflow
-                    </button>
-                )}
+                {phase === 'finished' &&
+                    request.workflow &&
+                    !pass &&
+                    !error &&
+                    rows.every((r) => r.done) && (
+                        <button className={css.cta} onClick={() => advance(latest.current)}>
+                            Continue workflow
+                        </button>
+                    )}
                 {active ? (
                     <span>
                         <LoaderCircle className={css.spin} />
                         {phase === 'pricing' ? 'Getting prices…' : 'Submitting approved jobs…'}
                     </span>
+                ) : live && phase !== 'finished' ? (
+                    <button onClick={close}>Stop after submitted jobs</button>
+                ) : linked && !error && rows.every((r) => r.done) ? (
+                    <span>Preparing the next step…</span>
                 ) : phase === 'review' || (phase === 'quote' && seconds <= 0) ? (
                     <button className={css.cta} onClick={price}>
                         <RefreshCw />
                         Get prices
                     </button>
                 ) : phase === 'quote' ? (
-                    <button className={css.cta} onClick={confirm}>
-                        Generate for {total} credits
+                    <button
+                        className={css.cta}
+                        disabled={
+                            automatic &&
+                            (!Number.isSafeInteger(Number(budget)) || Number(budget) < total)
+                        }
+                        onClick={confirm}
+                    >
+                        {automatic
+                            ? 'Approve up to ' + (budget || '…') + ' credits and run'
+                            : 'Generate for ' + total + ' credits'}
                     </button>
                 ) : (
                     <button className={css.cta} onClick={close}>

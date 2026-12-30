@@ -1,7 +1,7 @@
 'use client';
 
 import Link from 'next/link';
-import { ArrowRight, Film, FolderOpen, Package, Sparkles, ScanFace, Globe, CalendarDays, Images } from 'lucide-react';
+import { Box, ArrowRight, Film, FolderOpen, Package, Sparkles, ScanFace, Globe, CalendarDays, Images } from 'lucide-react';
 import { StudioTour } from '@/app/studio/tour/studio-tour';
 import { countProjectLifecycles, projectLifecyclePresentation, type LifecycleProjectCard } from '@/lib/project/lifecycle-presentation';
 
@@ -23,6 +23,8 @@ export function DashboardClient({ userAccount, studioId, projects, projectsLimit
             {href:'/dashboard/create?intent=CREATE_VIDEO&involvement=HANDLE_FOR_ME',icon:Sparkles,label:'From an idea or script',hint:'Describe it. Review the plan and cost.'},
             {href:'/studio/editor?view=scenes',icon:Film,label:'Script to scenes',hint:'Plan images, animate takes and assemble a video.'},
             {href:'/studio/editor?view=design',icon:Images,label:'Design studio',hint:'Edit images, layers, type and masks.'},
+            {href:'/studio/editor?view=3d',icon:Box,label:'3D studio',hint:'Light, style and animate a product.'},
+            {href:'/studio/editor?view=web',icon:Globe,label:'Website studio',hint:'Build a page and turn it into scenes.'},
             {href:'/studio/editor',icon:Film,label:'Video editor',hint:'Trim, layer and mix on a timeline.'},
             {href:'/studio/editor?view=canvas',icon:Images,label:'Creative canvas',hint:'Connect a brief, images and video.'},
             {href:'/studio/review-take',icon:ScanFace,label:'Quick edit',hint:'Auto trim and check performances.'},

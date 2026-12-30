@@ -10,6 +10,7 @@ export default async function Page({
         <Editor
             scenes={view === 'scenes'}
             design={view === 'design'}
+            workspace={view === '3d' || view === 'web' ? view : undefined}
             map={view === 'map'}
             board={view === 'canvas' || view === 'map'}
             demo={demo === 'table-seven'}

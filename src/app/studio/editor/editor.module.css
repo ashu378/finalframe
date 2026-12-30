@@ -1623,3 +1623,101 @@
         font-size: 10px;
     }
 }
+
+.loadingTool {
+    position: absolute;
+    inset: 54px 0 0;
+    z-index: 12;
+    display: grid;
+    place-items: center;
+    background: #0d0e10;
+    color: #c8c9d0;
+    font-size: 13px;
+}
+.editor .top .toolPicker {
+    background: #212327;
+    border: 1px solid var(--stroke);
+    font-weight: 600;
+}
+.editor .top .toolPicker svg {
+    color: var(--accent);
+}
+.toolsMenu {
+    display: grid;
+    gap: 8px;
+}
+.editor .toolsMenu button {
+    display: flex;
+    align-items: center;
+    justify-content: flex-start;
+    text-align: left;
+    gap: 14px;
+    border: 1px solid var(--stroke);
+    border-radius: 12px;
+    padding: 16px 14px;
+    height: auto;
+    white-space: normal;
+    background: #18191d;
+}
+.editor .toolsMenu button > svg {
+    width: 20px;
+    height: 20px;
+    color: var(--accent);
+}
+.editor .toolsMenu button > svg:last-child {
+    margin-left: auto;
+    color: var(--muted);
+    width: 15px;
+}
+.toolsMenu span {
+    display: grid;
+    gap: 4px;
+    font-size: 14px;
+    font-weight: 620;
+}
+.toolsMenu small {
+    color: #a8aab3;
+    font-size: 12px;
+    font-weight: 430;
+}
+@media (max-width: 1300px) {
+    .editor .top small {
+        display: none;
+    }
+    .editor .top .name {
+        width: 112px;
+    }
+}
+@media (max-width: 1040px) {
+    .toolPicker span {
+        display: none;
+    }
+    .editor .top .name {
+        width: 90px;
+    }
+    .top nav button {
+        padding: 5px 8px;
+    }
+}
+@media (max-width: 905px) {
+    .editor .top .name {
+        display: none;
+    }
+}
+@media (max-width: 450px) {
+    .top > a {
+        display: none;
+    }
+    .editor .top .toolPicker {
+        padding: 3px 5px;
+    }
+}
+@media (max-width: 355px) {
+    .top nav button {
+        font-size: 9.5px;
+        padding: 3px;
+    }
+    .top nav {
+        padding: 2px;
+    }
+}

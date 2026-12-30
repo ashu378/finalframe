@@ -1,6 +1,9 @@
 'use client';
 import { useEffect, useRef, useState, useCallback, type ReactNode } from 'react';
 import {
+    Box,
+    Globe,
+    LayoutGrid,
     Camera,
     Shapes,
     ArrowLeft,
@@ -61,16 +64,38 @@ import { assemble, linkedStory, connectResult, removeSource, shot, story } from 
 import { Board } from './board';
 import s from './editor.module.css';
 
-const StoryMap = dynamic(() => import('./story-map').then((m) => m.StoryMap), { ssr: false });
-const Scenes = dynamic(() => import('./scenes').then((m) => m.Scenes), { ssr: false });
+import type { RetouchPlan } from './design/retouch';
+import { attachRetouch } from '@/lib/timeline/story';
+function Opening() {
+    return (
+        <div className={s.loadingTool} role="status">
+            Opening studio…
+        </div>
+    );
+}
+const ModelStudio = dynamic(() => import('./model3d/model-studio').then((m) => m.ModelStudio), {
+    ssr: false,
+    loading: Opening,
+});
+const WebStudio = dynamic(() => import('./web/web-studio').then((m) => m.WebStudio), {
+    ssr: false,
+    loading: Opening,
+});
+const StoryMap = dynamic(() => import('./story-map').then((m) => m.StoryMap), {
+    ssr: false,
+    loading: Opening,
+});
+const Scenes = dynamic(() => import('./scenes').then((m) => m.Scenes), { ssr: false, loading: Opening });
 const DesignStudio = dynamic(() => import('./design/design-studio').then((m) => m.DesignStudio), {
     ssr: false,
 });
 type Panel = 'Media' | 'Insert' | 'Captions' | 'Record' | 'Inspector';
-type Pop = 'Files' | 'Export' | 'Shortcuts' | 'Social' | 'Record' | 'AI plan' | 'Add media';
+type Pop =
+    'Creative tools' | 'Files' | 'Export' | 'Shortcuts' | 'Social' | 'Record' | 'AI plan' | 'Add media';
 const tabs: Panel[] = ['Media', 'Insert', 'Captions', 'Record', 'Inspector'];
 const icons = [FolderOpen, Type, Captions, Video, Clapperboard];
 type Props = {
+    workspace?: '3d' | 'web';
     board?: boolean;
     design?: boolean;
     scenes?: boolean;
@@ -116,6 +141,7 @@ function briefError(e: unknown) {
 }
 
 export function Editor({
+    workspace,
     map = false,
     scenes = false,
     design = false,
@@ -126,6 +152,7 @@ export function Editor({
     local,
     close,
 }: Props) {
+    const [tool, setTool] = useState(workspace);
     const [append, setAppend] = useState(false);
     const [sceneView, setSceneView] = useState(scenes);
     const [freeBoard, free] = useState(false);
@@ -211,7 +238,7 @@ export function Editor({
         run,
         total,
         projectId: p.id,
-        disabled: !!(sceneView || art || graph || popup || busy || draft),
+        disabled: !!(sceneView || tool || art || graph || popup || busy || draft),
     });
     const { seek, play } = transport;
     function change(next: Project, key?: string) {
@@ -258,6 +285,13 @@ export function Editor({
         setT((n) => Math.min(n, duration(next)));
     }
     const checkpoint = useCallback((next: Project, saved = false) => {
+        // A reload after a handoff should return to the saved jobs, not a new
+        // design, a blank compose screen, or a fresh copy of the sample.
+        if (saved && location.pathname === '/studio/editor' && /^[0-9a-f-]{36}$/.test(next.id)) {
+            const path = '/studio/editor?view=scenes&local=' + next.id;
+            if (location.pathname + location.search !== path)
+                window.history.replaceState(null, '', path);
+        }
         // Undo must never roll back a provider job or turn a retry into a new charge.
         past.current = [];
         future.current = [];
@@ -473,6 +507,52 @@ export function Editor({
             list(await (await import('@/lib/timeline/media')).listProjects());
         });
     }
+    async function useModel(file: File) {
+        const next = await importBatch(p, [file], true, t, wrap);
+        const asset = next.media.at(-1)!;
+        const clip = next.items.find((c) => c.asset === asset.id);
+        if (!change(next, clip?.id)) throw Error('Could not import your model render.');
+        setT(clip?.start ?? 0);
+        setTool(undefined);
+        setSceneView(false);
+        mode(false);
+        tab('Media');
+        notice('3D render added to the timeline.');
+    }
+    function openShots(next: Project, id: string) {
+        if (!change(next)) throw Error('Could not add this to Scenes.');
+        setTool(undefined);
+        designFor(undefined);
+        targetScene(id);
+        setSceneView(true);
+        tab('Media');
+    }
+    async function useWebsite(content: string, files: File[]) {
+        if (p.story?.shots.some((q) => q.pending))
+            throw Error('Collect current jobs before adding a page.');
+        const script = content
+            .split(/\r?\n/)
+            .map((s) => s.trim())
+            .filter(Boolean)
+            .map((s, i) => 'Scene ' + (i + 1) + ': ' + s)
+            .join('\n');
+        if (!script) throw Error('Add a section with text to your site first.');
+        const next = await importBatch(p, files, false, 0, wrap);
+        const st = linkedStory(
+            next,
+            script,
+            next.media.slice(p.media.length).map((a) => a.file),
+        );
+        openShots({ ...next, story: st }, st.shots[p.story?.shots.length || 0].id);
+    }
+    async function useRetouch(plan: RetouchPlan) {
+        if (p.story?.shots.some((q) => q.pending))
+            throw Error('Collect your current jobs before editing another image.');
+        const next = await importBatch(p, [plan.reference], false, 0, wrap);
+        const updated = attachRetouch(next, next.media.at(-1)!, plan, art?.scene);
+        openShots(updated, art?.scene || updated.story!.shots.at(-1)!.id);
+        notice('Retouch prepared. Review the image price in Scenes before generating.');
+    }
     async function acceptGrid(files: File[], instruction: string) {
         if (p.story?.shots.some((v) => v.pending))
             throw Error('Collect your jobs before adding a new sheet.');
@@ -622,13 +702,13 @@ export function Editor({
         open('Export');
         fail('');
     }
-    async function render() {
+    async function render(source = p) {
         await job('Starting export…', async () => {
             const task = new AbortController();
             abort.current = task;
             try {
                 const { renderProject } = await import('@/lib/timeline/render');
-                const file = await renderProject(p, hd, task.signal, working);
+                const file = await renderProject(source, hd, task.signal, working);
                 task.signal.throwIfAborted();
                 ready({ file, url: URL.createObjectURL(file) });
             } finally {
@@ -677,6 +757,7 @@ export function Editor({
     useEffect(() => {
         function keys(e: KeyboardEvent) {
             if (
+                tool ||
                 art ||
                 popup ||
                 document.querySelector('dialog[open]') ||
@@ -936,6 +1017,7 @@ export function Editor({
             onDrop={(e) => {
                 e.preventDefault();
                 if (
+                    !tool &&
                     !art &&
                     !busy &&
                     !popup &&
@@ -945,11 +1027,14 @@ export function Editor({
                     void importFiles([...e.dataTransfer.files]);
             }}
         >
+            {tool === '3d' && <ModelStudio onClose={() => setTool(undefined)} onUse={useModel} />}
+            {tool === 'web' && <WebStudio onClose={() => setTool(undefined)} onScenes={useWebsite} />}
             {art && (
                 <DesignStudio
                     source={art.file}
                     onClose={() => designFor(undefined)}
                     onUse={(file) => acceptArtwork(file)}
+                    onRetouch={useRetouch}
                     onGrid={acceptGrid}
                     onPlan={acceptArtwork}
                 />
@@ -984,6 +1069,18 @@ export function Editor({
                         </span>
                     </a>
                 )}
+                <button
+                    aria-label="Creative tools"
+                    title="Creative tools"
+                    className={s.toolPicker}
+                    onClick={() => {
+                        run(false);
+                        open('Creative tools');
+                    }}
+                >
+                    <LayoutGrid />
+                    <span>Tools</span>
+                </button>
                 <button onClick={() => void files()} title="Project files" aria-label="Project files">
                     <FolderOpen />
                 </button>
@@ -1058,12 +1155,16 @@ export function Editor({
                     run={job}
                     notice={notice}
                     design={(scene, file) => designFor({ scene, file })}
-                    edit={(next) => {
+                    edit={(next, exportNow) => {
                         if (change(next, next.items[0]?.id)) {
                             setT(0);
                             setSceneView(false);
                             mode(false);
                             tab('Media');
+                            if (exportNow) {
+                                open('Export');
+                                void render(next);
+                            }
                         }
                     }}
                     openDemo={() => {
@@ -1365,6 +1466,58 @@ export function Editor({
                             <a href="/dashboard/assets">Online media library ↗</a>
                             <a href="/studio/review-take">Quick edit & performance checks ↗</a>
                         </>
+                    )}
+                    {popup === 'Creative tools' && (
+                        <div className={s.toolsMenu}>
+                            <button
+                                onClick={() => {
+                                    open(undefined);
+                                    designFor({});
+                                }}
+                            >
+                                <Shapes />
+                                <span>
+                                    Design studio<small>Layers, retouching and storyboard sheets</small>
+                                </span>
+                                <ArrowRight />
+                            </button>
+                            <button
+                                onClick={() => {
+                                    open(undefined);
+                                    setTool('3d');
+                                }}
+                            >
+                                <Box />
+                                <span>
+                                    3D studio<small>Light a product and animate the camera</small>
+                                </span>
+                                <ArrowRight />
+                            </button>
+                            <button
+                                onClick={() => {
+                                    open(undefined);
+                                    setTool('web');
+                                }}
+                            >
+                                <Globe />
+                                <span>
+                                    Website studio<small>Build a page or turn it into scenes</small>
+                                </span>
+                                <ArrowRight />
+                            </button>
+                            <button
+                                onClick={() => {
+                                    open(undefined);
+                                    newStory();
+                                }}
+                            >
+                                <Sparkles />
+                                <span>
+                                    Script to video<small>Plan scenes and produce a finished cut</small>
+                                </span>
+                                <ArrowRight />
+                            </button>
+                        </div>
                     )}
                     {popup === 'AI plan' && (
                         <>

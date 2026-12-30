@@ -13,7 +13,7 @@ import {
 } from './document';
 
 type Context = CanvasRenderingContext2D;
-function surface(w: number, h: number) {
+export function surface(w: number, h: number) {
     const canvas = document.createElement('canvas');
     canvas.width = w;
     canvas.height = h;
@@ -211,12 +211,20 @@ export async function output(doc: Artwork, format: 'png' | 'jpg', name: string) 
     await loadFonts();
     const c = surface(doc.w, doc.h);
     paint(c, doc, format === 'jpg');
+    return imageFile(c.canvas, name, format);
+}
+export async function imageFile(
+    canvas: HTMLCanvasElement,
+    name: string,
+    format: 'png' | 'jpg' = 'png',
+    quality = 0.95,
+) {
     const type = format === 'jpg' ? 'image/jpeg' : 'image/png';
     const blob = await new Promise<Blob>((resolve, reject) =>
-        c.canvas.toBlob(
+        canvas.toBlob(
             (b) => (b ? resolve(b) : reject(Error('Could not export. Try smaller dimensions.'))),
             type,
-            0.95,
+            quality,
         ),
     );
     return new File([blob], (name.trim() || 'Design') + '.' + format, { type });

@@ -37,6 +37,8 @@ import {
     coverage,
     breakdown,
     assetFor,
+    inputFor,
+    needsFirst,
     assemble,
     connectResult,
     missing,
@@ -45,6 +47,7 @@ import {
     maxScenes,
 } from '@/lib/timeline/story';
 import { importBatch } from '@/lib/timeline/project';
+import type { Run } from '@/lib/timeline/production/run';
 import type { CanvasKind } from '@/lib/timeline/production/types';
 import { type Review, SceneJobs } from './scene-jobs';
 import s from './scenes.module.css';
@@ -58,7 +61,7 @@ type Props = {
     commit: (p: Project, saved?: boolean) => void;
     run: (label: string, task: () => Promise<void>) => Promise<boolean>;
     design: (scene?: string, file?: File) => void;
-    edit: (p: Project) => void;
+    edit: (p: Project, exportNow?: boolean) => void;
     notice: (message: string) => void;
     openDemo: () => void;
 };
@@ -230,7 +233,7 @@ export function Scenes({
     const running = shots.filter((q) => q.pending);
     const ready = shots.filter((x) => selectedLength(p, x) > 0 && !x.pending);
     const lengths = shots.reduce((a, v) => a + selectedLength(p, v), 0);
-    const missingImages = shots.length ? missing(p, 'image') : [];
+    const missingImages = shots.length ? missing(p, 'image').filter((s) => !needsFirst(p, s)) : [];
     const missingVideos = shots.length ? missing(p, 'video') : [];
     const hasEdit = duration(p) > 0;
     const template = (v: (typeof films)[number]) => {
@@ -264,9 +267,17 @@ export function Scenes({
         next.splice(other, 0, v);
         patch({ shots: next });
     }
-    function split() {
+    function split(produce = false) {
         try {
-            const parts = count ? coverage(st.script, count) : breakdown(st.script);
+            let parts = count ? coverage(st.script, count) : breakdown(st.script);
+            if (
+                produce &&
+                !count &&
+                parts.length === 1 &&
+                st.script.trim().length <= 640 &&
+                !/^\s*(\[\d+s\]|scene\s*\d+)/i.test(st.script)
+            )
+                parts = coverage(st.script, 3);
             if (
                 shots.length &&
                 !confirm(
@@ -280,6 +291,7 @@ export function Scenes({
                 return i === -1 ? s : pool.splice(i, 1)[0];
             });
             patch({ shots: next });
+            if (produce) workflow({ ...p, story: { ...st, shots: next } });
             focusOn(next[0].id);
             column.current?.scrollTo(0, 0);
             if (innerWidth < 900) toggle(true);
@@ -342,9 +354,15 @@ export function Scenes({
             if (innerWidth < 900) toggle(true);
         });
     }
-    function workflow(next: Project) {
+    function workflow(next: Project, unattended?: Run) {
         if (!next.story?.shots.length) return;
-        const images = missing(next, 'image').filter((v) => !selectedLength(next, v));
+        const needs = missing(next, 'image').filter((v) => !selectedLength(next, v));
+        const images = needs.filter((v) => !needsFirst(next, v));
+        if (needs.length && !images.length) {
+            reviewJobs(undefined);
+            notice('Choose an image for the first scene, or turn off Match first image.');
+            return;
+        }
         const videos = missing(next, 'video');
         const work = images.length ? images : videos;
         if (!work.length) {
@@ -358,7 +376,7 @@ export function Scenes({
             )
                 return;
             try {
-                edit(assemble(next, append));
+                edit(assemble(next, append), !!unattended);
             } catch (e) {
                 notice((e as Error).message);
             }
@@ -373,9 +391,11 @@ export function Scenes({
             kind: images.length ? 'image' : 'video',
             ids: work.slice(0, 3).map((q) => q.id),
             workflow: true,
+            append,
+            unattended,
         });
     }
-    function assembleNow() {
+    function assembleNow(exportNow = false) {
         try {
             if (
                 hasEdit &&
@@ -385,7 +405,7 @@ export function Scenes({
                 )
             )
                 return;
-            edit(assemble(p, append));
+            edit(assemble(p, append), exportNow);
         } catch (e) {
             notice((e as Error).message);
         }
@@ -396,8 +416,8 @@ export function Scenes({
             take = takes[0],
             m = assetFor(p, take),
             stale = outdated(p, q, kind);
-        const blocked = video && (!q.image.length || outdated(p, q, 'image'));
-        const ref = !video && !m ? assetFor(p, q.reference || st.reference) : undefined;
+        const blocked = video ? !q.image.length || outdated(p, q, 'image') : needsFirst(p, q);
+        const ref = !video && (!m || q.retouch) ? assetFor(p, inputFor(p, q, 'image')) : undefined;
         const thumb = video
             ? m?.thumbs[
                   Math.min(
@@ -405,7 +425,7 @@ export function Scenes({
                       Math.floor((((take?.offset ?? 0) + q.seconds / 2) / m.duration) * m.thumbs.length),
                   )
               ]
-            : (m?.url ?? ref?.url);
+            : (ref?.url ?? m?.url);
         const choose = () => {
             if (running.length) return notice('Collect the queued scenes first.');
             select({ kind, id: q.id });
@@ -452,11 +472,19 @@ export function Scenes({
                 <button
                     className={s.thumb}
                     style={thumb ? { backgroundImage: 'url(' + thumb + ')' } : undefined}
-                    onClick={() => (m ? view({ take, asset: m, seconds: q.seconds }) : choose)}
+                    onClick={() =>
+                        ref && q.retouch
+                            ? view({ take: q.retouch.guide, asset: ref, seconds: q.seconds })
+                            : m
+                              ? view({ take, asset: m, seconds: q.seconds })
+                              : choose()
+                    }
                 >
                     {m ? (
                         <>
-                            <span>{video ? 'Play take' : 'View image'}</span>
+                            <span>
+                                {video ? 'Play take' : q.retouch ? 'Retouch guide' : 'View image'}
+                            </span>
                             {video && (
                                 <small>
                                     {(take.length || Math.min(m.duration, q.seconds)).toFixed(1)}s
@@ -464,7 +492,7 @@ export function Scenes({
                             )}
                         </>
                     ) : ref ? (
-                        <span>Reference · change</span>
+                        <span>{q.retouch ? 'Retouch guide' : 'Reference · change'}</span>
                     ) : (
                         <>
                             <Plus />
@@ -473,10 +501,12 @@ export function Scenes({
                     )}
                 </button>
                 <footer>
-                    {!video && q.reference && (
+                    {!video && (q.reference || q.retouch) && (
                         <button
-                            aria-label={'Clear reference ' + (i + 1)}
-                            onClick={() => modify(q, { reference: undefined })}
+                            aria-label={(q.retouch ? 'Cancel retouch ' : 'Clear reference ') + (i + 1)}
+                            onClick={() =>
+                                modify(q, q.retouch ? { retouch: undefined } : { reference: undefined })
+                            }
                         >
                             <X />
                         </button>
@@ -507,7 +537,7 @@ export function Scenes({
                             Frame
                         </button>
                     )}
-                    {stale ? (
+                    {stale && !(kind === 'image' && q.retouch) ? (
                         <button
                             onClick={() =>
                                 modify(q, { [kind]: [{ ...take, input: undefined }, ...takes.slice(1)] })
@@ -530,7 +560,13 @@ export function Scenes({
                             onClick={() => generate(kind, [q])}
                         >
                             {m ? <RefreshCw /> : <Sparkles />}
-                            {m ? 'Retake' : video ? 'Animate' : 'Generate'}
+                            {!video && q.retouch
+                                ? 'Price edit'
+                                : m
+                                  ? 'Retake'
+                                  : video
+                                    ? 'Animate'
+                                    : 'Generate'}
                         </button>
                     )}
                 </footer>
@@ -585,6 +621,15 @@ export function Scenes({
                         )}
                     </>
                 )}
+                {!!shots.length && ready.length === shots.length && (
+                    <button
+                        onClick={() => assembleNow(true)}
+                        title="Assemble and export this cut using your existing clips"
+                    >
+                        <Film />
+                        Finish MP4
+                    </button>
+                )}
                 {hasEdit && shots.length > 0 && (
                     <label>
                         <input
@@ -598,7 +643,7 @@ export function Scenes({
                 <button
                     className={s.cta}
                     disabled={!shots.length || ready.length !== shots.length}
-                    onClick={assembleNow}
+                    onClick={() => assembleNow()}
                 >
                     <Scissors />
                     Assemble <ArrowRight />
@@ -644,11 +689,21 @@ export function Scenes({
                         <button
                             className={s.cta}
                             disabled={!!running.length || !st.script.trim()}
-                            onClick={split}
+                            onClick={() => split()}
                         >
                             <Layers />
                             {shots.length ? 'Rebuild scenes' : 'Build scenes'}
                         </button>
+                        {!shots.length && (
+                            <button
+                                className={s.produce}
+                                onClick={() => split(true)}
+                                disabled={!st.script.trim()}
+                            >
+                                <Sparkles />
+                                Produce from prompt
+                            </button>
+                        )}
                         <label>
                             Shared direction
                             <textarea
@@ -691,8 +746,28 @@ export function Scenes({
                                 </button>
                             )}
                         </div>
+                        {!st.reference && (
+                            <label className={s.continuity}>
+                                <span>
+                                    <input
+                                        type="checkbox"
+                                        checked={!!st.matchFirst}
+                                        disabled={!!running.length}
+                                        onChange={(e) => patch({ matchFirst: e.target.checked })}
+                                    />
+                                    Match first image
+                                </span>
+                                <small>
+                                    Use the first scene’s image as a reference for later images without
+                                    their own reference.
+                                </small>
+                            </label>
+                        )}
                         <div className={s.attach}>
-                            <button onClick={() => select({ kind: 'voice' })}>
+                            <button
+                                disabled={!!running.length}
+                                onClick={() => select({ kind: 'voice' })}
+                            >
                                 <Music2 />
                                 {p.media.find((m) => m.id === st.voice)?.file.name ||
                                     'Voice or soundtrack'}

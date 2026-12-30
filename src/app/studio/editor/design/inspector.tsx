@@ -70,7 +70,7 @@ function Field({
         </label>
     );
 }
-function Slider({
+export function Slider({
     name,
     value,
     min = 0,

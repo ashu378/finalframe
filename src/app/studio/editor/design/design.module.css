@@ -711,3 +711,22 @@
         padding-inline: 5px;
     }
 }
+.studio .tools .aiEdit {
+    margin-left: 6px;
+    background: #262a1e;
+    color: var(--accent);
+}
+@media (max-width: 1120px) {
+    .tools button span {
+        display: none;
+    }
+}
+@media (max-width: 385px) {
+    .tools button {
+        padding-inline: 5px;
+    }
+    .studio .tools .aiEdit {
+        gap: 2px;
+        margin-left: 0;
+    }
+}

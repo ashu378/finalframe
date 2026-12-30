@@ -1,5 +1,16 @@
 import { useEffect, useRef, useState, type PointerEvent } from 'react';
-import { Crop, Eraser, Hand, Maximize, Minus, MousePointer2, Plus, RotateCw, Brush } from 'lucide-react';
+import {
+    Crop,
+    Eraser,
+    Hand,
+    Maximize,
+    Minus,
+    MousePointer2,
+    Plus,
+    RotateCw,
+    Brush,
+    WandSparkles,
+} from 'lucide-react';
 import {
     clamp,
     contains,
@@ -42,8 +53,19 @@ type Props = {
     select: (id: string, edit?: boolean) => void;
     change: (next: Artwork, key?: string) => void;
     importFiles: (files: FileList) => void;
+    onRetouch?: () => void;
 };
-export function Stage({ doc, layer, tool, brush, onTool, select, change, importFiles }: Props) {
+export function Stage({
+    doc,
+    layer,
+    tool,
+    brush,
+    onTool,
+    select,
+    change,
+    importFiles,
+    onRetouch,
+}: Props) {
     const viewport = useRef<HTMLDivElement>(null),
         canvas = useRef<HTMLCanvasElement>(null),
         cursor = useRef<HTMLDivElement>(null);
@@ -133,7 +155,10 @@ export function Stage({ doc, layer, tool, brush, onTool, select, change, importF
         const g = gesture.current;
         if (!g || e.pointerId !== g.pointer) return;
         if (g.tool === 'Pan') {
-            pan({ x: offset.x + (p.x - g.start.x) * scale, y: offset.y + (p.y - g.start.y) * scale });
+            pan({
+                x: offset.x + (p.x - g.start.x) * scale,
+                y: offset.y + (p.y - g.start.y) * scale,
+            });
             return;
         }
         const l = g.layer;
@@ -198,6 +223,17 @@ export function Stage({ doc, layer, tool, brush, onTool, select, change, importF
                         <span>{name}</span>
                     </button>
                 ))}
+                {onRetouch && (
+                    <button
+                        className={s.aiEdit}
+                        aria-label="AI edit"
+                        title="AI edit"
+                        onClick={onRetouch}
+                    >
+                        <WandSparkles />
+                        AI edit
+                    </button>
+                )}
             </div>
             <div
                 ref={viewport}

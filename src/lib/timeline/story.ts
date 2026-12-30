@@ -12,6 +12,7 @@ import {
 } from './model';
 import type { CanvasRequest, CanvasKind } from './production/types';
 
+import type { RetouchPlan } from '@/app/studio/editor/design/retouch';
 export type Take = {
     labels?: Item[];
     media: string;
@@ -30,9 +31,11 @@ export type Shot = {
     image: Take[];
     video: Take[];
     reference?: Take;
+    retouch?: Omit<RetouchPlan, 'reference'> & { guide: Take };
     pending?: { kind: CanvasKind; id: string; input: string };
 };
 export type Story = {
+    matchFirst?: boolean;
     script: string;
     look: string;
     shots: Shot[];
@@ -171,7 +174,23 @@ export function assetFor(p: Project, take?: Take) {
     return p.media.find((m) => m.id === take?.media);
 }
 export function inputFor(p: Project, s: Shot, kind: CanvasKind) {
-    return kind === 'video' ? s.image[0] : s.reference || p.story?.reference;
+    if (kind === 'video') return s.image[0];
+    const root = p.story?.shots[0];
+    const linked = p.story?.matchFirst && root && root.id !== s.id ? root.image[0] : undefined;
+    return s.retouch?.guide || s.reference || p.story?.reference || linked;
+}
+export function needsFirst(p: Project, s: Shot) {
+    const st = p.story,
+        root = st?.shots[0];
+    return !!(
+        st?.matchFirst &&
+        root &&
+        root.id !== s.id &&
+        !s.retouch &&
+        !s.reference &&
+        !st.reference &&
+        (!root.image.length || outdated(p, root, 'image'))
+    );
 }
 export function signature(p: Project, s: Shot, k: CanvasKind) {
     return JSON.stringify([
@@ -184,6 +203,7 @@ export function signature(p: Project, s: Shot, k: CanvasKind) {
     ]);
 }
 export function outdated(p: Project, s: Shot, kind: CanvasKind): boolean {
+    if (kind === 'image' && s.retouch) return true;
     const take = s[kind][0];
     return !!take?.input && take.input !== signature(p, s, kind);
 }
@@ -195,10 +215,27 @@ export function requestFor(p: Project, s: Shot, kind: CanvasKind): CanvasRequest
     const ref = inputFor(p, s, kind);
     if (kind === 'video' && (!ref || outdated(p, s, 'image')))
         throw Error('Choose the current image for scene ' + n + ' first.');
+    if (kind === 'image' && needsFirst(p, s))
+        throw Error('Finish the first image before matching the next scenes.');
     const image = assetFor(p, ref);
     if (ref && image?.kind !== 'image') throw Error('Reconnect the reference image.');
     if (!ref?.remote && image && image.file.size > 4000000)
         throw Error('Use a reference under 4 MB. Try a JPEG export from Design.');
+    if (kind === 'image' && s.retouch) {
+        if (!image || s.retouch.guide.media !== image.id)
+            throw Error('Reconnect the retouch guide in Design.');
+        return {
+            kind,
+            sceneId: s.id,
+            title: 'Retouch · ' + s.retouch.name.slice(0, 55),
+            prompt: s.retouch.instruction,
+            aspectRatio: '1:1',
+            durationSeconds: s.seconds,
+            projectTitle: p.name,
+            projectId: st.projectId,
+            referenceFile: image.file,
+        };
+    }
     const goal =
         kind === 'image'
             ? ref
@@ -226,6 +263,39 @@ export function requestFor(p: Project, s: Shot, kind: CanvasKind): CanvasRequest
               : {}),
     };
 }
+export function attachRetouch(p: Project, guide: Asset, plan: RetouchPlan, id?: string): Project {
+    const st = p.story ?? story();
+    if (st.shots.some((q) => q.pending))
+        throw Error('Collect current jobs before changing a reference.');
+    if (!id && st.shots.length >= maxScenes) throw Error('Use up to 24 scenes.');
+    if (
+        guide.kind !== 'image' ||
+        guide.file.size > 4000000 ||
+        !plan.instruction.trim() ||
+        plan.instruction.length > 1800
+    )
+        throw Error('Use a smaller guide or shorter edit instructions.');
+    const edit = {
+        guide: { id: uid(), media: guide.id },
+        name: plan.name,
+        original: plan.original,
+        mask: plan.mask,
+        instruction: plan.instruction,
+    };
+    if (id) return updateShot(p, id, (s) => ({ ...s, retouch: edit }));
+    const q = shot(
+        'Animate the edited image naturally. Preserve the subject, design and framing.',
+        st.shots.length,
+    );
+    return {
+        ...p,
+        story: {
+            ...st,
+            script: [st.script, q.text].filter(Boolean).join('\n'),
+            shots: [...st.shots, { ...q, retouch: edit }],
+        },
+    };
+}
 export function connectResult(
     p: Project,
     id: string,
@@ -237,6 +307,15 @@ export function connectResult(
     if (m.kind !== kind) throw Error('Choose a matching ' + kind + ' file.');
     const source = p.media.some((a) => a.id === m.id) ? p : putMedia(p, [m], false);
     return updateShot(source, id, (s) => {
+        if (kind === 'image' && s.retouch) {
+            // The stored provider image is only a square proposal. Video must use the
+            // actual finished local composite. Keep the old takes for comparison.
+            const old = s.video.map((t) => (t.input ? t : { ...t, input: 'previous frame' }));
+            return pick({ ...s, retouch: undefined, video: old, pending: undefined }, kind, {
+                id: uid(),
+                media: m.id,
+            });
+        }
         const take = { id: uid(), media: m.id, remote, input };
         return pick({ ...s, pending: undefined }, kind, take);
     });
@@ -307,6 +386,7 @@ export function removeSource(st: Story | undefined, media: string): Story | unde
         voice: st.voice === media ? undefined : st.voice,
         shots: st.shots.map((s) => ({
             ...s,
+            retouch: s.retouch?.guide.media === media ? undefined : s.retouch,
             reference: s.reference?.media === media ? undefined : s.reference,
             image: s.image.filter(keep),
             video: s.video.filter(keep),
