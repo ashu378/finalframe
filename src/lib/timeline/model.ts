@@ -16,6 +16,18 @@ export type Asset = {
     url: string;
 };
 export type Transform = { x: number; y: number; scale: number; rotation: number };
+export type MotionPose = Transform & { opacity: number };
+export type Ease = 'linear' | 'smooth' | 'hold';
+export type Keyframe = MotionPose & { at: number; ease?: Ease; curve?: [number, number] };
+export type Transition = 'crossfade' | 'wipe' | 'iris' | 'push';
+export type Mask = {
+    shape: 'ellipse' | 'rect' | 'diamond';
+    width: number;
+    height: number;
+    x: number;
+    y: number;
+    invert: boolean;
+};
 export type Item = Transform & {
     id: string;
     asset?: string;
@@ -33,7 +45,16 @@ export type Item = Transform & {
     color: string;
     font: string;
     box: boolean;
-    endPose?: Transform;
+    endPose?: Transform & { opacity?: number };
+    keyframes?: Keyframe[];
+    transition?: Transition;
+    mask?: Mask;
+    contrast?: number;
+    hue?: number;
+    blur?: number;
+    blend?: 'source-over' | 'screen' | 'multiply' | 'overlay' | 'lighten' | 'difference';
+    flipX?: boolean;
+    flipY?: boolean;
     brightness: number;
     saturation: number;
     enter: 'none' | 'dissolve' | 'slide' | 'rise' | 'zoom';
@@ -48,6 +69,7 @@ export type Card = Point & {
 };
 export type Edge = { from: string; to: string };
 export type Project = {
+    story?: import('./story').Story;
     id: string;
     name: string;
     format: FilmFormat;
@@ -129,21 +151,92 @@ export function visible(p: Project, t: number) {
 export function sourceTime(c: Item, t: number) {
     return c.offset + bound(t - c.start, 0, c.length) * c.rate;
 }
-export function pose(c: Item, ratio: number): Transform {
-    const stop = c.endPose;
-    const mix = (k: keyof Transform) => (stop ? c[k] + (stop[k] - c[k]) * bound(ratio, 0, 1) : c[k]);
-    return { x: mix('x'), y: mix('y'), rotation: mix('rotation'), scale: mix('scale') };
+function values(c: MotionPose): MotionPose {
+    const { x, y, rotation, scale, opacity } = c;
+    return { x, y, rotation, scale, opacity };
+}
+
+// Easing belongs to the arriving key. A split inside a smooth segment keeps
+// the relevant part of the original curve on each side of the cut.
+function interpolate(next: Keyframe, fraction: number) {
+    if (next.ease === 'hold') return fraction >= 1 ? 1 : 0;
+    if (next.ease !== 'smooth') return fraction;
+    const [a, b] = next.curve ?? [0, 1];
+    const smooth = (x: number) => x * x * (3 - 2 * x);
+    return (smooth(a + fraction * (b - a)) - smooth(a)) / (smooth(b) - smooth(a));
+}
+export function pose(c: Item, ratio: number): MotionPose {
+    const time = bound(ratio, 0, 1) * c.length;
+    let previous: MotionPose = c;
+    let start = 0;
+    const keys = c.keyframes ?? [];
+    for (let i = 0; i <= keys.length; i++) {
+        const next =
+            keys[i] ??
+            (c.endPose && { ...c.endPose, opacity: c.endPose.opacity ?? c.opacity, at: c.length });
+        if (!next) break;
+        if (next.at > time + 1e-7) {
+            const k = interpolate(next, bound((time - start) / (next.at - start), 0, 1));
+            const mix = (key: keyof MotionPose) => previous[key] + (next[key] - previous[key]) * k;
+            return {
+                x: mix('x'),
+                y: mix('y'),
+                rotation: mix('rotation'),
+                scale: mix('scale'),
+                opacity: mix('opacity'),
+            };
+        }
+        start = next.at;
+        previous = next;
+    }
+    return values(previous);
+}
+export function localFrame(c: Item, t: number) {
+    return frame(bound(t - c.start, 0, c.length - 1 / fps));
+}
+export function keyAt(c: Item, at: number, edit: Partial<Keyframe> = {}): Keyframe[] {
+    const keys = c.keyframes ?? [];
+    const found = keys.find((key) => key.at === at);
+    const key = { ...(found ?? pose(c, at / c.length)), ...edit, at };
+    return [...keys.filter((k) => k.at !== at), key].sort((a, b) => a.at - b.at);
+}
+export function editPose(c: Item, t: number, edit: Partial<MotionPose>): Partial<Item> {
+    if (!c.keyframes?.length) return edit;
+    const at = localFrame(c, t);
+    return { keyframes: keyAt(c, at, edit) };
+}
+
+function splitKeys(c: Item, at: number, mid: MotionPose): [Keyframe[], Keyframe[]] {
+    const keys = c.keyframes!;
+    const before = keys.filter((key) => key.at < at);
+    const after = keys.filter((key) => key.at > at).map((key) => ({ ...key, at: frame(key.at - at) }));
+    const next = keys.find((key) => key.at >= at);
+    const cut: Keyframe = { ...next, ...mid, at };
+    if (next?.ease === 'smooth' && next.at !== at) {
+        const previous = before.at(-1)?.at ?? 0;
+        const [a, b] = next.curve ?? [0, 1];
+        const middle = a + ((b - a) * (at - previous)) / (next.at - previous);
+        cut.curve = [a, middle];
+        after[0].curve = [middle, b];
+    }
+    return [
+        [...before, cut],
+        [{ ...mid, at: 0 }, ...after],
+    ];
 }
 export function split(c: Item, t: number): [Item, Item] {
     const length = frame(t - c.start);
     if (length < 1 / fps - 1e-6 || length > c.length - 1 / fps + 1e-6)
         throw Error('Place the playhead inside the clip.');
     const mid = pose(c, length / c.length);
+    const [before, after] = c.keyframes?.length ? splitKeys(c, length, mid) : [];
     return [
-        { ...c, length, fadeOut: 0, exit: 0, endPose: c.endPose ? mid : undefined },
+        { ...c, length, fadeOut: 0, exit: 0, keyframes: before, endPose: c.endPose ? mid : undefined },
         {
             ...c,
             ...mid,
+            keyframes: after,
+            transition: undefined,
             id: uid(),
             length: frame(c.length - length),
             start: frame(c.start + length),
@@ -160,15 +253,28 @@ export function adjust(c: Item, what: 'left' | 'right' | 'move', delta: number, 
     if (what === 'move') return { ...c, start: frame(bound(c.start + delta, 0, limit - c.length)) };
     if (what === 'right') {
         const max = Math.min(limit - c.start, timed ? (a.duration - c.offset) / c.rate : limit);
-        return {
-            ...c,
-            length: frame(bound(c.length + delta, min, Math.floor(max * fps + 0.0001) / fps)),
-        };
+        const length = frame(bound(c.length + delta, min, Math.floor(max * fps + 0.0001) / fps));
+        if (c.keyframes?.length && length < c.length - 1e-6)
+            return { ...split(c, c.start + length)[0], fadeOut: c.fadeOut, exit: c.exit };
+        return { ...c, length };
     }
     const lower = Math.max(-c.start, timed ? -c.offset / c.rate : -limit);
     const shift = frame(bound(delta, Math.ceil(lower * fps - 0.0001) / fps, c.length - min));
+    let adjusted = c;
+    if (c.keyframes?.length && shift !== 0)
+        adjusted =
+            shift > 0
+                ? {
+                      ...c,
+                      ...split(c, c.start + shift)[1],
+                      id: c.id,
+                      fadeIn: c.fadeIn,
+                      enter: c.enter,
+                      transition: c.transition,
+                  }
+                : { ...c, keyframes: c.keyframes.map((k) => ({ ...k, at: frame(k.at - shift) })) };
     return {
-        ...c,
+        ...adjusted,
         start: frame(c.start + shift),
         length: frame(c.length - shift),
         offset: timed ? Math.max(0, c.offset + shift * c.rate) : 0,

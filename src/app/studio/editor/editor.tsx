@@ -2,6 +2,7 @@
 import { useEffect, useRef, useState, useCallback, type ReactNode } from 'react';
 import {
     Camera,
+    Shapes,
     ArrowLeft,
     ArrowRight,
     Copy as CopyIcon,
@@ -42,7 +43,6 @@ import {
     end,
     split,
     tc,
-    bound,
     cutRange,
 } from '@/lib/timeline/model';
 import { brief, example, fromCut, importBatch } from '@/lib/timeline/project';
@@ -53,17 +53,28 @@ import { Recorder } from '../review-take/recorder';
 import { SocialDesk } from '../social/social-desk';
 import { type Controls, mediaType } from './controls';
 import { Timeline, Wave } from './timeline';
+import { useTransport } from './transport';
 import { Inspector } from './inspector';
 import { Preview } from './preview';
+import dynamic from 'next/dynamic';
+import { assemble, linkedStory, connectResult, removeSource, shot, story } from '@/lib/timeline/story';
 import { Board } from './board';
 import s from './editor.module.css';
 
+const StoryMap = dynamic(() => import('./story-map').then((m) => m.StoryMap), { ssr: false });
+const Scenes = dynamic(() => import('./scenes').then((m) => m.Scenes), { ssr: false });
+const DesignStudio = dynamic(() => import('./design/design-studio').then((m) => m.DesignStudio), {
+    ssr: false,
+});
 type Panel = 'Media' | 'Insert' | 'Captions' | 'Record' | 'Inspector';
 type Pop = 'Files' | 'Export' | 'Shortcuts' | 'Social' | 'Record' | 'AI plan' | 'Add media';
 const tabs: Panel[] = ['Media', 'Insert', 'Captions', 'Record', 'Inspector'];
 const icons = [FolderOpen, Type, Captions, Video, Clapperboard];
 type Props = {
     board?: boolean;
+    design?: boolean;
+    scenes?: boolean;
+    map?: boolean;
     demo?: boolean;
     local?: string;
     saved?: string;
@@ -104,7 +115,24 @@ function briefError(e: unknown) {
     return e instanceof Error ? e.message : 'Could not finish. Try a smaller file.';
 }
 
-export function Editor({ board = false, demo = false, cut, saved, local, close }: Props) {
+export function Editor({
+    map = false,
+    scenes = false,
+    design = false,
+    board = false,
+    demo = false,
+    cut,
+    saved,
+    local,
+    close,
+}: Props) {
+    const [append, setAppend] = useState(false);
+    const [sceneView, setSceneView] = useState(scenes);
+    const [freeBoard, free] = useState(false);
+    const [target, targetScene] = useState<string>();
+    const [art, designFor] = useState<{ file?: File; scene?: string } | undefined>(
+        design ? {} : undefined,
+    );
     const [p, set] = useState<Project>(fresh),
         [draft, preview] = useState<Project>();
     const [still, setStill] = useState<string>();
@@ -134,7 +162,13 @@ export function Editor({ board = false, demo = false, cut, saved, local, close }
         total = duration(current);
     const selected = current.items.find((c) => c.id === selection);
     const dirty =
-        !!(p.media.length || p.items.length || p.cards.length > 3 || p.cards.some((n) => n.body)) &&
+        !!(
+            p.story ||
+            p.media.length ||
+            p.items.length ||
+            p.cards.length > 3 ||
+            p.cards.some((n) => n.body)
+        ) &&
         p !== savedVersion &&
         p !== sampleVersion;
     const wrap = useCallback((m: Asset) => {
@@ -170,34 +204,16 @@ export function Editor({ board = false, demo = false, cut, saved, local, close }
         },
         [result],
     );
-    useEffect(() => {
-        if (!playing) return;
-        let id = 0,
-            last = performance.now();
-        function tick(now: number) {
-            const step = (now - last) / 1000;
-            last = now;
-            setT((n) => Math.min(total, n + step));
-            id = requestAnimationFrame(tick);
-        }
-        id = requestAnimationFrame(tick);
-        return () => cancelAnimationFrame(id);
-    }, [playing, total]);
-    useEffect(() => {
-        if (playing && t >= total) {
-            const id = requestAnimationFrame(() => run(false));
-            return () => cancelAnimationFrame(id);
-        }
-    }, [playing, t, total]);
-    function seek(n: number) {
-        run(false);
-        setT(bound(n, 0, duration(p)));
-    }
-    function play() {
-        if (!total) return;
-        if (t >= total) setT(0);
-        run(!playing);
-    }
+    const transport = useTransport({
+        t,
+        setT,
+        playing,
+        run,
+        total,
+        projectId: p.id,
+        disabled: !!(sceneView || art || graph || popup || busy || draft),
+    });
+    const { seek, play } = transport;
     function change(next: Project, key?: string) {
         try {
             check(next);
@@ -241,7 +257,17 @@ export function Editor({ board = false, demo = false, cut, saved, local, close }
         run(false);
         setT((n) => Math.min(n, duration(next)));
     }
+    const checkpoint = useCallback((next: Project, saved = false) => {
+        // Undo must never roll back a provider job or turn a retry into a new charge.
+        past.current = [];
+        future.current = [];
+        set(next);
+        ready(undefined);
+        mark(saved ? next : undefined);
+    }, []);
     function replace(next: Project, saved = false, sample = false) {
+        setAppend(false);
+        targetScene(undefined);
         past.current = [];
         future.current = [];
         set(next);
@@ -277,7 +303,16 @@ export function Editor({ board = false, demo = false, cut, saved, local, close }
     useEffect(() => {
         const timer = setTimeout(() => {
             if (demo)
-                void job('Opening Table Seven…', async () => replace(await example(wrap), false, true));
+                void job('Opening Table Seven…', async () => {
+                    const next = await example(wrap);
+                    replace(
+                        scenes || map
+                            ? await (await import('@/lib/timeline/scene-frames')).withFrames(next, wrap)
+                            : next,
+                        false,
+                        true,
+                    );
+                });
             else if (cut) void job('Opening your edit…', async () => replace(await fromCut(cut, wrap)));
             else if (local)
                 void job('Opening edit…', async () => {
@@ -303,7 +338,7 @@ export function Editor({ board = false, demo = false, cut, saved, local, close }
                 });
         }, 0);
         return () => clearTimeout(timer);
-    }, [demo, cut, local, saved, wrap]);
+    }, [demo, cut, local, saved, wrap, scenes, map]);
     // Release deleted files after their last undo state has gone away.
     useEffect(() => {
         const keep = new Set(
@@ -332,6 +367,10 @@ export function Editor({ board = false, demo = false, cut, saved, local, close }
         });
     }
     function discard(asset: Asset) {
+        if (p.story?.shots.some((s) => s.pending)) {
+            notice('Collect current jobs before removing media.');
+            return;
+        }
         const clips = p.items.filter((c) => c.asset === asset.id);
         if (clips.some((c) => p.locked.includes(c.lane))) {
             notice('Unlock the tracks using this file first.');
@@ -351,6 +390,7 @@ export function Editor({ board = false, demo = false, cut, saved, local, close }
         change(
             {
                 ...p,
+                story: removeSource(p.story, asset.id),
                 media: p.media.filter((m) => m !== asset),
                 items: p.items.filter((c) => c.asset !== asset.id),
                 cards: p.cards.filter((n) => n.asset !== asset.id),
@@ -433,7 +473,100 @@ export function Editor({ board = false, demo = false, cut, saved, local, close }
             list(await (await import('@/lib/timeline/media')).listProjects());
         });
     }
+    async function acceptGrid(files: File[], instruction: string) {
+        if (p.story?.shots.some((v) => v.pending))
+            throw Error('Collect your jobs before adding a new sheet.');
+        const next = await importBatch(p, files, false, t, wrap);
+        const directions = instruction
+            .split(/\n+/)
+            .map((l) => l.trim())
+            .filter(Boolean);
+        if (directions.length > 1 && directions.length !== files.length)
+            throw Error('Write one shared direction or one line per image.');
+        const text = files
+            .map(
+                (_, i) =>
+                    'Scene ' +
+                    (i + 1) +
+                    ': ' +
+                    (directions[i] || directions[0] || 'Animate this frame naturally.'),
+            )
+            .join('\n');
+        const linked = linkedStory(
+            next,
+            text,
+            next.media.slice(-files.length).map((a) => a.file),
+        );
+        if (!change({ ...next, story: linked })) throw Error('Could not add the storyboard.');
+        targetScene(linked.shots[linked.shots.length - files.length].id);
+        setSceneView(true);
+        designFor(undefined);
+    }
+    async function acceptArtwork(file: File, instruction?: string, angles = false) {
+        let next = await importBatch(p, [file], false, t, wrap);
+        const m = next.media[next.media.length - 1];
+        if (instruction !== undefined) {
+            const st = next.story ?? story();
+            if (st.shots.length + (angles ? 4 : 1) > 24) throw Error('Use up to 24 scenes.');
+            if (st.shots.some((v) => v.pending))
+                throw Error('Collect your current jobs before adding a design plan.');
+            const views = angles
+                ? [
+                      'Wide shot showing the whole environment.',
+                      'Medium shot at eye level.',
+                      'Close-up with a tight crop on the main subject.',
+                      'Low angle looking up from below the subject.',
+                  ]
+                : [''];
+            const added = views.map((view, i) => {
+                const q = shot(
+                    instruction ||
+                        'Reframe the reference from the specified camera angle. Preserve the subject and setting.',
+                    st.shots.length + i,
+                );
+                return {
+                    ...q,
+                    camera: view || 'Keep the composition of the reference.',
+                    reference: { media: m.id, id: uid() },
+                };
+            });
+            next = {
+                ...next,
+                story: {
+                    ...st,
+                    script: [st.script, ...added.map((q) => q.text)].filter(Boolean).join('\n'),
+                    shots: [...st.shots, ...added],
+                },
+            };
+            targetScene(added[0].id);
+            setSceneView(true);
+        } else if (art?.scene) next = connectResult(next, art.scene, 'image', m);
+        if (!change(next)) throw Error('Could not add the design to this project.');
+        designFor(undefined);
+        tab('Media');
+        notice('Design added to project media.');
+    }
+    function newStory(node?: string) {
+        targetScene(undefined);
+        run(false);
+        if (node) {
+            if (p.story?.shots.some((q) => q.pending)) {
+                notice('Collect the queued scenes first.');
+                return;
+            }
+            try {
+                const data = brief(p, node);
+                change({ ...p, story: linkedStory(p, data.prompt, data.files) });
+            } catch (e) {
+                notice(briefError(e));
+                return;
+            }
+        }
+        setSceneView(true);
+    }
     function showBoard() {
+        free(false);
+        setSceneView(false);
         run(false);
         if (stage.current) setStill(stage.current.toDataURL('image/jpeg', 0.8));
         mode(true);
@@ -462,7 +595,27 @@ export function Editor({ board = false, demo = false, cut, saved, local, close }
     }
     function startExport() {
         run(false);
-        if (!total) {
+        if ((sceneView || (graph && !freeBoard)) && p.story?.shots.length) {
+            try {
+                const next = assemble(p, append);
+                if (
+                    total &&
+                    !append &&
+                    !confirm(
+                        'Assemble these scenes and replace the current timeline before export? You can undo. To export the existing edit, open Timeline.',
+                    )
+                )
+                    return;
+                if (!change(next, next.items[0]?.id)) return;
+                setT(0);
+                setSceneView(false);
+                mode(false);
+                tab('Media');
+            } catch (e) {
+                notice(briefError(e));
+                return;
+            }
+        } else if (!total) {
             notice('Add media or text to your timeline first.');
             return;
         }
@@ -504,6 +657,7 @@ export function Editor({ board = false, demo = false, cut, saved, local, close }
         });
     }
     const ctl: Controls = {
+        transport,
         p: current,
         selected,
         t,
@@ -523,7 +677,9 @@ export function Editor({ board = false, demo = false, cut, saved, local, close }
     useEffect(() => {
         function keys(e: KeyboardEvent) {
             if (
+                art ||
                 popup ||
+                document.querySelector('dialog[open]') ||
                 busy ||
                 draft ||
                 (e.target instanceof HTMLElement &&
@@ -533,7 +689,7 @@ export function Editor({ board = false, demo = false, cut, saved, local, close }
             const command = e.metaKey || e.ctrlKey;
             if (command && e.key.toLowerCase() === 'z') restore(!e.shiftKey);
             else if (command && e.key.toLowerCase() === 's') void save();
-            else if (graph) return;
+            else if (sceneView || graph) return;
             else if (command && e.key.toLowerCase() === 'd') duplicate();
             else if (e.key === 'Delete' || e.key === 'Backspace') remove();
             else if (e.code === 'Space') play();
@@ -563,6 +719,16 @@ export function Editor({ board = false, demo = false, cut, saved, local, close }
                     <button className={s.import} onClick={upload}>
                         <Upload />
                         Import media
+                    </button>
+                    <button
+                        className={s.listButton}
+                        onClick={() => {
+                            run(false);
+                            designFor({});
+                        }}
+                    >
+                        <Shapes />
+                        Design an image
                     </button>
                     <div className={s.binHead}>
                         Project media <span>{p.media.length}</span>
@@ -599,6 +765,18 @@ export function Editor({ board = false, demo = false, cut, saved, local, close }
                                     </span>
                                     <strong>{m.file.name}</strong>
                                 </button>
+                                {m.kind === 'image' && (
+                                    <button
+                                        className={s.overlay}
+                                        onClick={() => {
+                                            run(false);
+                                            designFor({ file: m.file });
+                                        }}
+                                    >
+                                        <Shapes />
+                                        Edit image
+                                    </button>
+                                )}
                                 <div className={s.assetActions}>
                                     <button
                                         className={s.overlay}
@@ -757,10 +935,25 @@ export function Editor({ board = false, demo = false, cut, saved, local, close }
             }}
             onDrop={(e) => {
                 e.preventDefault();
-                if (!busy && !popup && e.dataTransfer.files.length)
+                if (
+                    !art &&
+                    !busy &&
+                    !popup &&
+                    !document.querySelector('dialog[open]') &&
+                    e.dataTransfer.files.length
+                )
                     void importFiles([...e.dataTransfer.files]);
             }}
         >
+            {art && (
+                <DesignStudio
+                    source={art.file}
+                    onClose={() => designFor(undefined)}
+                    onUse={(file) => acceptArtwork(file)}
+                    onGrid={acceptGrid}
+                    onPlan={acceptArtwork}
+                />
+            )}
             <input
                 hidden
                 aria-label="Import files"
@@ -811,11 +1004,21 @@ export function Editor({ board = false, demo = false, cut, saved, local, close }
                             : 'Local edit'}
                 </small>
                 <nav>
-                    <button aria-pressed={graph} onClick={showBoard}>
+                    <button aria-pressed={graph && !sceneView} onClick={showBoard}>
                         <Network />
                         Canvas
                     </button>
-                    <button aria-pressed={!graph} onClick={() => mode(false)}>
+                    <button aria-pressed={sceneView} onClick={() => newStory()}>
+                        <Sparkles />
+                        Scenes
+                    </button>
+                    <button
+                        aria-pressed={!graph && !sceneView}
+                        onClick={() => {
+                            setSceneView(false);
+                            mode(false);
+                        }}
+                    >
                         <Clapperboard />
                         Timeline
                     </button>
@@ -843,8 +1046,48 @@ export function Editor({ board = false, demo = false, cut, saved, local, close }
                     </button>
                 </div>
             </header>
-            {graph ? (
+            {sceneView ? (
+                <Scenes
+                    append={append}
+                    addTo={setAppend}
+                    target={target}
+                    p={p}
+                    wrap={wrap}
+                    change={change}
+                    commit={checkpoint}
+                    run={job}
+                    notice={notice}
+                    design={(scene, file) => designFor({ scene, file })}
+                    edit={(next) => {
+                        if (change(next, next.items[0]?.id)) {
+                            setT(0);
+                            setSceneView(false);
+                            mode(false);
+                            tab('Media');
+                        }
+                    }}
+                    openDemo={() => {
+                        if (safe())
+                            void job('Opening sample scenes…', async () => {
+                                const { withFrames } = await import('@/lib/timeline/scene-frames');
+                                replace(await withFrames(await example(wrap), wrap), false, true);
+                            });
+                    }}
+                />
+            ) : graph && p.story?.shots.length && !freeBoard ? (
+                <StoryMap
+                    p={p}
+                    scene={(id) => {
+                        targetScene(id);
+                        setSceneView(true);
+                    }}
+                    files={() => free(true)}
+                    timeline={() => mode(false)}
+                />
+            ) : graph ? (
                 <Board
+                    scenes={newStory}
+                    design={(file) => designFor({ file })}
                     still={still}
                     ctl={ctl}
                     openEdit={() => mode(false)}
@@ -1031,6 +1274,10 @@ export function Editor({ board = false, demo = false, cut, saved, local, close }
                                 ['Undo / redo', '⌘ Z / ⇧ ⌘ Z'],
                                 ['Duplicate', '⌘ D'],
                                 ['Save locally', '⌘ S'],
+                                ['Shuttle / pause', 'J K L'],
+                                ['Range in / out', 'I O'],
+                                ['Loop range', 'Shift + L'],
+                                ['Clear range', 'Alt + X'],
                             ].map(([a, b]) => (
                                 <div key={a}>
                                     {a}

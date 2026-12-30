@@ -1,5 +1,6 @@
 import type { Asset, Item, Project, Lane } from '@/lib/timeline/model';
 export type Controls = {
+    transport: import('./transport').Transport;
     p: Project;
     selected?: Item;
     t: number;

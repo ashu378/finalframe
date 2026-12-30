@@ -32,9 +32,9 @@ const stops = [
     {
         name: 'Picture',
         heading: 'Frame the story.',
-        copy: 'Try a different crop or title for the same scene. The graphics editor lets you choose photos, change the text and choose a screen size.',
+        copy: 'Try a different crop or title for the same scene. Design lets you crop a photo, mask a layer, change the type and save an editable project.',
         steps: ['Original', 'Portrait', 'Title'],
-        href: '/studio/photo-editor',
+        href: '/studio/editor?view=design',
         action: 'Explore graphics',
     },
     {

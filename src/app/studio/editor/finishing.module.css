@@ -1,0 +1,74 @@
+.toolbar {
+    overflow-x: auto;
+    scrollbar-width: none;
+}
+.toolbar > :is(button, small, i, input) {
+    flex: none;
+}
+.toolbar .rate {
+    width: 34px;
+    padding: 0;
+    font: 11px monospace;
+}
+.range,
+.highlight,
+.join {
+    pointer-events: none;
+    position: absolute;
+    inset-block: 0;
+}
+.range,
+.highlight {
+    border-inline: 1px solid #cffd7088;
+    background: #cffd7012;
+}
+.range {
+    background: #cffd7029;
+    border-bottom: 3px solid var(--accent);
+}
+.join {
+    inset-inline-start: 0;
+    background:
+        linear-gradient(to top left, transparent 46%, #ffffffb0 49%, #ffffffb0 51%, transparent 54%),
+        #d2f38555;
+    border-right: 1px solid #dcf2a1;
+}
+.diamond {
+    position: absolute;
+    bottom: 4px;
+    cursor: pointer;
+    width: 8px;
+    height: 8px;
+    background: var(--accent);
+    border: 1px solid #192011;
+    transform: translateX(-50%) rotate(45deg);
+}
+.diamond:hover {
+    background: white;
+}
+.row {
+    display: flex;
+    gap: 4px;
+    align-items: center;
+}
+.row > button {
+    flex: 1 1 0;
+    padding: 4px;
+}
+.row .action {
+    flex: 4 1 0;
+}
+.row .action[aria-pressed='true'] svg {
+    fill: currentColor;
+}
+@media (max-width: 960px) {
+    .toolbar > small {
+        display: none;
+    }
+}
+@media (max-width: 460px) {
+    .row button {
+        padding-inline: 2px;
+        gap: 2px;
+    }
+}

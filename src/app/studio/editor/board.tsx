@@ -64,6 +64,8 @@ const colors = {
 };
 export function Board({
     ctl,
+    design,
+    scenes,
     upload,
     openEdit,
     exportFilm,
@@ -71,6 +73,8 @@ export function Board({
     still,
 }: {
     still?: string;
+    scenes: (id?: string) => void;
+    design: (file?: File) => void;
     ctl: Controls;
     upload: () => void;
     openEdit: () => void;
@@ -220,6 +224,24 @@ export function Board({
                 zoom(Math.exp(-e.deltaY * 0.0015), e.clientX - rect.left, e.clientY - rect.top);
             }}
         >
+            <div className={s.flowMenu}>
+                <button onClick={() => scenes()}>
+                    <Sparkles />
+                    Script to scenes
+                </button>
+                <button
+                    onClick={() =>
+                        design(
+                            chosen?.asset
+                                ? p.media.find((m) => m.id === chosen.asset && m.kind === 'image')?.file
+                                : undefined,
+                        )
+                    }
+                >
+                    <Picture />
+                    Design
+                </button>
+            </div>
             <div className={s.boardNav}>
                 <span>
                     <Move /> Drag to pan
@@ -407,9 +429,18 @@ export function Board({
                                             <Trash2 />
                                         </button>
                                         {ai ? (
-                                            <button onClick={() => plan(n.id)}>
-                                                Save & review AI plan <ArrowUpRight />
-                                            </button>
+                                            <>
+                                                <button
+                                                    title="Build scenes from this plan"
+                                                    aria-label="Build linked scenes"
+                                                    onClick={() => scenes(n.id)}
+                                                >
+                                                    <Sparkles />
+                                                </button>
+                                                <button onClick={() => plan(n.id)}>
+                                                    Save & review AI plan <ArrowUpRight />
+                                                </button>
+                                            </>
                                         ) : (
                                             <button onClick={() => add('plan', n)}>
                                                 Add video plan <Plus />
@@ -503,7 +534,7 @@ export function Board({
                     </>
                 )}
             </div>
-            <div className={s.hint}>
+            <div className={s.hint} hidden>
                 <MousePointer2 /> Link the dots to pass a brief or media into an edit.
             </div>
         </div>

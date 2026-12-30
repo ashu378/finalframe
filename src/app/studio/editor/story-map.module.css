@@ -1,0 +1,199 @@
+.map {
+    background: radial-gradient(circle, #363941 1px, transparent 1.2px) #0a0b0e;
+    touch-action: none;
+    overflow: hidden;
+    position: relative;
+    flex: 1;
+    cursor: grab;
+    isolation: isolate;
+}
+.world {
+    pointer-events: none;
+    position: absolute;
+    inset: 0;
+    transform-origin: 0 0;
+}
+.world .wires {
+    height: 1px;
+    width: 1px;
+    overflow: visible;
+    fill: none;
+    stroke-width: 1.8;
+    position: absolute;
+}
+.world button {
+    pointer-events: auto;
+    display: flex;
+    align-items: stretch;
+    flex-direction: column;
+    position: absolute;
+    background: #191a20;
+    border-radius: 14px;
+    border: 1px solid #3b3d48;
+    box-shadow: 0 6px 20px #03040880;
+    gap: 7px;
+    padding: 10px;
+    text-align: left;
+    white-space: normal;
+}
+.world .root {
+    --tone: #bfa3ec;
+    width: 228px;
+    height: 224px;
+    left: 0;
+}
+.world .node {
+    --tone: #ebba75;
+    width: 222px;
+    height: 146px;
+}
+.world .node[data-kind='video'] {
+    --tone: #71d4ba;
+}
+.world .out {
+    --tone: var(--accent);
+    width: 220px;
+    height: 218px;
+    left: 1000px;
+}
+.world button:hover:not(:disabled),
+.world button[data-focus='true'] {
+    border-color: var(--tone);
+    background: #212329;
+}
+.world button:not(.root):before,
+.world button:not(.out):after {
+    content: '';
+    position: absolute;
+    width: 11px;
+    height: 11px;
+    top: calc(50% - 6px);
+    background: var(--tone);
+    border-radius: 50%;
+    box-shadow:
+        0 0 0 2px #111,
+        0 0 0 3px #555962;
+}
+.world button:before {
+    left: -6px;
+}
+.world button:after {
+    right: -6px;
+}
+.world button span {
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    background: #111217 center/cover;
+    flex: 1;
+    width: 100%;
+    border-radius: 7px;
+    color: #b4b7c1;
+    font-size: 12px;
+}
+.world button strong {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    height: 19px;
+    font-size: 14px;
+}
+.world strong svg,
+.world .root small {
+    color: var(--tone);
+}
+.world strong small,
+.world strong svg:last-child {
+    margin-left: auto;
+}
+.world button p {
+    color: #d0d1db;
+    font-size: 12px;
+    line-height: 1.5;
+    margin: 0;
+    overflow: hidden;
+}
+.world .root p {
+    margin: 2px 0;
+    font-size: 13px;
+    flex: 1;
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 5;
+}
+.world button b {
+    font-size: 16px;
+    padding: 6px 0 0;
+}
+.world .node p {
+    white-space: nowrap;
+    text-overflow: ellipsis;
+}
+.world .out small,
+.bottom button {
+    background: var(--accent);
+    color: #0d1009;
+    text-align: center;
+    padding: 7px 9px;
+    border-radius: 7px;
+    font-size: 12px;
+    font-weight: 700;
+}
+.map .left,
+.map .right,
+.map .bottom {
+    position: absolute;
+    display: flex;
+    gap: 5px;
+    align-items: center;
+    background: #16181cef;
+    border-radius: 12px;
+    border: 1px solid #32333b;
+    padding: 5px;
+    cursor: default;
+}
+.left {
+    left: 14px;
+    top: 14px;
+}
+.right {
+    top: 14px;
+    right: 14px;
+}
+.bottom {
+    left: 50%;
+    transform: translateX(-50%);
+    bottom: 9px;
+    white-space: nowrap;
+}
+.left button,
+.right button,
+.bottom span {
+    font-size: 12px;
+}
+.bottom span {
+    padding: 0 12px;
+    color: #b5b7c0;
+}
+.bottom button:hover:not(:disabled) {
+    background: #dbff82;
+}
+@media (max-width: 640px) {
+    .left {
+        top: 5px;
+        left: 4px;
+    }
+    .right {
+        top: 5px;
+        right: 4px;
+    }
+    .left button,
+    .right button {
+        font-size: 10px;
+        padding: 4px;
+    }
+    .left svg,
+    .bottom span {
+        display: none;
+    }
+}

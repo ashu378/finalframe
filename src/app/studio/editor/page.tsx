@@ -8,7 +8,10 @@ export default async function Page({
     const { view, demo, clips, local } = await searchParams;
     return (
         <Editor
-            board={view === 'canvas'}
+            scenes={view === 'scenes'}
+            design={view === 'design'}
+            map={view === 'map'}
+            board={view === 'canvas' || view === 'map'}
             demo={demo === 'table-seven'}
             saved={
                 typeof clips === 'string' && /^[a-z0-9]{20,40}(,[a-z0-9]{20,40}){0,31}$/.test(clips)

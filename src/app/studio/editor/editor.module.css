@@ -1528,3 +1528,98 @@
         padding: 4px;
     }
 }
+.flowMenu {
+    position: absolute;
+    display: flex;
+    gap: 4px;
+    left: 15px;
+    top: 15px;
+    z-index: 5;
+    padding: 5px;
+    background: #18191df5;
+    border: 1px solid #383941;
+    border-radius: 13px;
+}
+.flowMenu button:first-child {
+    background: var(--accent);
+    color: #11140b;
+    font-weight: 700;
+}
+.flowMenu button:first-child:hover:not(:disabled) {
+    background: #defb88;
+}
+.board .hint[hidden] {
+    display: none;
+}
+@media (max-width: 1160px) {
+    .top small {
+        display: none;
+    }
+}
+@media (max-width: 850px) {
+    .top nav button {
+        padding: 4px 7px;
+    }
+    .top nav svg {
+        display: none;
+    }
+}
+@media (max-width: 720px) {
+    .top nav {
+        left: auto;
+        transform: none;
+        margin-left: auto;
+        position: static;
+        gap: 0;
+    }
+    .top nav button {
+        padding: 4px 6px;
+        font-size: 10.5px;
+    }
+    .top {
+        padding: 0 3px;
+    }
+    .top > div .primary svg {
+        display: none;
+    }
+    .flowMenu {
+        left: 6px;
+        top: 6px;
+        padding: 3px;
+    }
+    .flowMenu button {
+        font-size: 11px;
+        padding: 5px;
+    }
+    .flowMenu button svg {
+        display: none;
+    }
+    .boardNav {
+        right: 6px;
+        top: 6px;
+        padding: 3px;
+    }
+    .boardNav button {
+        font-size: 10px;
+        padding: 4px;
+    }
+}
+@media (max-width: 380px) {
+    .top > a {
+        display: none;
+    }
+    .top nav button {
+        padding: 4px;
+        font-size: 10px;
+    }
+    .top button {
+        padding: 4px;
+    }
+    .top > div button,
+    .top > div .primary {
+        padding: 4px;
+    }
+    .flowMenu button {
+        font-size: 10px;
+    }
+}

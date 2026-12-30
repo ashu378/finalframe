@@ -1,5 +1,17 @@
-import { useEffect, useRef, useState, type RefObject } from 'react';
-import { type Project, bound, duration, visible, sourceTime, volumeAt, fps } from '@/lib/timeline/model';
+import { useEffect, useMemo, useRef, useState, type RefObject } from 'react';
+import {
+    type Project,
+    bound,
+    duration,
+    editPose,
+    pose,
+    localFrame,
+    visible,
+    sourceTime,
+    volumeAt,
+    fps,
+} from '@/lib/timeline/model';
+import { transitionMix } from '@/lib/timeline/transitions';
 import { draw, type Frame } from '@/lib/timeline/paint';
 import { formats } from '@/lib/short-films/catalog';
 import { drag, type Controls } from './controls';
@@ -18,6 +30,8 @@ function release(el: HTMLImageElement | HTMLMediaElement) {
 export function Preview({ ctl, stage }: { ctl: Controls; stage: RefObject<HTMLCanvasElement | null> }) {
     const { p, selected, t, playing, choose, seek, change, ghost, notice } = ctl;
     const size = formats[p.format];
+    const { speed } = ctl.transport;
+    const blend = useMemo(() => transitionMix(p), [p]);
     const boxes = useRef(new Map<string, Box>());
     const [box, setBox] = useState<Box>();
     const sources = useRef(new Map<string, HTMLMediaElement | HTMLImageElement>());
@@ -35,7 +49,8 @@ export function Preview({ ctl, stage }: { ctl: Controls; stage: RefObject<HTMLCa
         const ctx = stage.current?.getContext('2d');
         if (!ctx) return;
         const cache = sources.current;
-        const time = Math.min(t, Math.max(0, duration(p) - 0.5 / fps));
+        const time = Math.min(Math.floor(t * fps + 1e-6) / fps, Math.max(0, duration(p) - 1 / fps));
+        const forward = playing && speed > 0;
         const active = visible(p, time);
         const needed = new Set(active.map((c) => c.id));
         for (const [id, el] of cache) {
@@ -70,19 +85,19 @@ export function Preview({ ctl, stage }: { ctl: Controls; stage: RefObject<HTMLCa
                 el.src = m.url;
             }
             if (el instanceof HTMLMediaElement) {
-                el.muted = !c.volume;
-                el.volume = volumeAt(c, time - c.start);
-                el.playbackRate = c.rate;
+                el.muted = !c.volume || speed < 0;
+                el.volume = volumeAt(c, time - c.start) * blend(c, time - c.start);
+                el.playbackRate = forward ? c.rate * speed : c.rate;
                 el.preservesPitch = false;
-                const when = Math.min(m.duration - 0.001, sourceTime(c, time));
-                if (!playing) el.pause();
+                const when = Math.min(m.duration - 0.001, sourceTime(c, time + 0.5 / fps));
+                if (!forward) el.pause();
                 if (
                     !el.seeking &&
                     el.readyState >= 1 &&
-                    Math.abs(el.currentTime - when) > (playing ? 0.095 : 0.002)
+                    Math.abs(el.currentTime - when) > (forward ? 0.095 : 0.002)
                 )
                     el.currentTime = when;
-                if (playing && el.paused && !el.ended)
+                if (forward && el.paused && !el.ended)
                     void el.play().catch((err) => {
                         if (err.name !== 'AbortError' && cache.has(c.id))
                             notice('Press play to resume playback.');
@@ -94,12 +109,21 @@ export function Preview({ ctl, stage }: { ctl: Controls; stage: RefObject<HTMLCa
             if (el instanceof HTMLImageElement && el.naturalWidth) return el;
             if (el instanceof HTMLVideoElement && el.readyState >= 2) return el;
         };
+        // Keep the last decoded picture while reverse playback seeks.
+        if (
+            speed < 0 &&
+            active.some((c) => {
+                const el = cache.get(c.id);
+                return el instanceof HTMLVideoElement && el.seeking && el.readyState < 2;
+            })
+        )
+            return;
         boxes.current = draw(ctx, p, time, (c) => available(c.id));
         const handle = requestAnimationFrame(() =>
             setBox(selected ? boxes.current.get(selected.id) : undefined),
         );
         return () => cancelAnimationFrame(handle);
-    }, [p, t, playing, selected, stage, refresh, notice]);
+    }, [p, t, playing, selected, stage, refresh, notice, speed, blend]);
     function position(e: React.PointerEvent<HTMLElement>, resize = false) {
         if (playing) return;
         const rect = stage.current!.getBoundingClientRect();
@@ -136,20 +160,13 @@ export function Preview({ ctl, stage }: { ctl: Controls; stage: RefObject<HTMLCa
                               x: bound(a.x + (dx / rect.width) * 100, -50, 150),
                               y: bound(a.y + (dy / rect.height) * 100, -50, 150),
                           };
-                next = {
-                    ...p,
-                    items: p.items.map((v) =>
-                        v !== c
-                            ? v
-                            : {
-                                  ...c,
-                                  ...translate(c),
-                                  endPose: c.endPose
-                                      ? { ...c.endPose, ...translate(c.endPose) }
-                                      : undefined,
-                              },
-                    ),
-                };
+                const edit = c.keyframes?.length
+                    ? editPose(c, t, translate(pose(c, localFrame(c, t) / c.length)))
+                    : {
+                          ...translate(c),
+                          endPose: c.endPose ? { ...c.endPose, ...translate(c.endPose) } : undefined,
+                      };
+                next = { ...p, items: p.items.map((v) => (v === c ? { ...c, ...edit } : v)) };
                 ghost(next);
             },
             (cancel) => {

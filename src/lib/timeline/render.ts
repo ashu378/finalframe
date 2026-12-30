@@ -21,11 +21,13 @@ import {
     bound,
 } from './model';
 import { draw, type Frame } from './paint';
+import { transitionMix } from './transitions';
 import { input } from './media';
 import { formats } from '../short-films/catalog';
 
 async function mix(p: Project, frames: number, signal: AbortSignal) {
     const rate = 48000;
+    const blend = transitionMix(p);
     const audible = p.items.filter(
         (c) =>
             !p.hidden.includes(c.lane) &&
@@ -68,7 +70,9 @@ async function mix(p: Project, frames: number, signal: AbortSignal) {
                         const l = Math.floor(n),
                             r = Math.min(samples.length - 1, l + 1);
                         dest[start + j] +=
-                            (samples[l] + (samples[r] - samples[l]) * (n - l)) * volumeAt(c, j / rate);
+                            (samples[l] + (samples[r] - samples[l]) * (n - l)) *
+                            volumeAt(c, j / rate) *
+                            blend(c, j / rate);
                     }
                 }
             }
@@ -168,7 +172,7 @@ export async function renderProject(
                     sources.set(c.id, image);
                 }
             }
-            draw(ctx, p, time, (c) => sources.get(c.id));
+            draw(ctx, p, j / fps, (c) => sources.get(c.id));
             await picture.add(j / fps, 1 / fps);
             if (j % 6 === 0) progress('Exporting ' + Math.floor((100 * j) / frames) + '%');
         }

@@ -191,11 +191,7 @@ test('Quick edit opens an independent timeline and keeps its cut on return', asy
 });
 test('An image plan saves the connected files locally before opening the planner', async ({
     page: p,
-}, info) => {
-    test.skip(
-        info.project.name !== 'desktop',
-        'The mobile layout is covered by the edit and download checks.',
-    );
+}) => {
     // Stop at the planner boundary. This test cannot submit a plan or send media.
     await p.route('**/dashboard/create?**', (r) =>
         r.fulfill({ contentType: 'text/html', body: '<main>Planner boundary</main>' }),

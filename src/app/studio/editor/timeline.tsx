@@ -22,6 +22,10 @@ import {
     Maximize2,
     Undo2,
     Redo2,
+    ChevronsLeft,
+    ChevronsRight,
+    Repeat2,
+    X,
 } from 'lucide-react';
 import {
     type Item,
@@ -41,7 +45,9 @@ import {
     bound,
 } from '@/lib/timeline/model';
 import { type Controls, drag, mediaType } from './controls';
+import { overlap } from '@/lib/timeline/transitions';
 import s from './editor.module.css';
+import fx from './finishing.module.css';
 
 const icons = [Type, Captions, Layers, Video, Mic, AudioLines];
 export function Wave({ asset, clip }: { asset: Asset; clip?: Item }) {
@@ -67,6 +73,8 @@ export function Wave({ asset, clip }: { asset: Asset; clip?: Item }) {
 }
 export function Timeline({ ctl, undo, redo }: { ctl: Controls; undo?: () => void; redo?: () => void }) {
     const { p, selected, t, playing, seek, choose, ghost, change, insert } = ctl;
+    const { transport } = ctl;
+    const { from, to, marked, mark, loop, toggleLoop, speed, shuttle, clear } = transport;
     const scroll = useRef<HTMLDivElement>(null);
     const [width, setWidth] = useState(780),
         [zoom, setZoom] = useState(1),
@@ -106,7 +114,12 @@ export function Timeline({ ctl, undo, redo }: { ctl: Controls; undo?: () => void
         if (p.locked.includes(clip.lane)) return;
         setStretch(windowSeconds);
         const asset = p.media.find((m) => m.id === clip.asset);
-        const stops = [0, t, ...p.items.flatMap((c) => (c === clip ? [] : [c.start, end(c)]))];
+        const stops = [
+            0,
+            t,
+            ...(marked ? [from, to] : []),
+            ...p.items.flatMap((c) => (c === clip ? [] : [c.start, end(c)])),
+        ];
         let next = p;
         drag(
             e,
@@ -158,10 +171,20 @@ export function Timeline({ ctl, undo, redo }: { ctl: Controls; undo?: () => void
             scroll.current!.scrollLeft = Math.max(0, (t * px * z) / zoom - width * 0.4);
         });
     }
+    function ripple(a: number, b: number) {
+        try {
+            if (change(cutRange(p, a, b), '')) {
+                clear();
+                seek(a);
+            }
+        } catch (e) {
+            ctl.notice((e as Error).message);
+        }
+    }
     const locked = !selected || p.locked.includes(selected.lane);
     return (
         <section className={s.timeline} aria-label="Multitrack timeline">
-            <div className={s.tools}>
+            <div className={s.tools + ' ' + fx.toolbar}>
                 <button onClick={undo} disabled={!undo} title="Undo (⌘Z)" aria-label="Undo">
                     <Undo2 />
                 </button>
@@ -198,15 +221,7 @@ export function Timeline({ ctl, undo, redo }: { ctl: Controls; undo?: () => void
                     disabled={locked || !!p.locked.length}
                     aria-label="Ripple delete"
                     title="Remove this time on all tracks and close the gap"
-                    onClick={() => {
-                        if (!selected) return;
-                        try {
-                            if (ctl.change(cutRange(p, selected.start, end(selected)), ''))
-                                seek(selected.start);
-                        } catch (e) {
-                            ctl.notice((e as Error).message);
-                        }
-                    }}
+                    onClick={() => selected && ripple(selected.start, end(selected))}
                 >
                     <BetweenHorizontalStart />
                 </button>
@@ -218,9 +233,78 @@ export function Timeline({ ctl, undo, redo }: { ctl: Controls; undo?: () => void
                 >
                     <Magnet />
                 </button>
+                <i />
+                <button
+                    disabled={!total}
+                    onClick={() => mark('from')}
+                    title="Mark in (I)"
+                    aria-label="Mark in"
+                >
+                    In
+                </button>
+                <button
+                    disabled={!total}
+                    onClick={() => mark('to')}
+                    title="Mark out (O)"
+                    aria-label="Mark out"
+                >
+                    Out
+                </button>
+                <button
+                    disabled={!total}
+                    onClick={toggleLoop}
+                    title="Loop range or whole edit (Shift + L)"
+                    aria-pressed={loop}
+                    aria-label="Loop playback"
+                >
+                    <Repeat2 />
+                </button>
+                {marked && (
+                    <>
+                        <button
+                            disabled={!!p.locked.length}
+                            onClick={() => ripple(from, to)}
+                            title="Remove the marked range on all tracks and close the gap"
+                            aria-label="Cut marked range"
+                        >
+                            <Scissors /> Cut range
+                        </button>
+                        <button title="Clear range (Alt + X)" onClick={clear} aria-label="Clear range">
+                            <X />
+                        </button>
+                    </>
+                )}
+                <i />
+                <button
+                    disabled={!total}
+                    title="Shuttle backward (J) · silent"
+                    aria-label="Shuttle backward"
+                    aria-pressed={playing && speed < 0}
+                    onClick={() => shuttle(-1)}
+                >
+                    <ChevronsLeft />
+                </button>
+                <button
+                    disabled={!total}
+                    className={fx.rate}
+                    title="Pause (K)"
+                    aria-label="Stop shuttle"
+                    onClick={() => seek(t)}
+                >
+                    {speed}×
+                </button>
+                <button
+                    disabled={!total}
+                    title="Shuttle forward (L)"
+                    aria-label="Shuttle forward"
+                    aria-pressed={playing && speed > 0}
+                    onClick={() => shuttle(1)}
+                >
+                    <ChevronsRight />
+                </button>
                 <span className={s.grow} />
                 <small>
-                    {p.items.length} clips · {tc(total)}
+                    {marked ? tc(from) + ' – ' + tc(to) : p.items.length + ' clips · ' + tc(total)}
                 </small>
                 <button onClick={() => magnify(zoom / 1.5)} aria-label="Zoom out">
                     <ZoomOut />
@@ -257,6 +341,13 @@ export function Timeline({ ctl, undo, redo }: { ctl: Controls; undo?: () => void
                                 {tick < 1 ? (tick * i).toFixed(1) + 's' : tc(tick * i).slice(0, 5)}
                             </span>
                         ))}
+                        {marked && (
+                            <div
+                                className={fx.range}
+                                aria-label="Marked range"
+                                style={{ left: from * px, width: (to - from) * px }}
+                            />
+                        )}
                         <b style={{ left: t * px }} />
                     </div>
                     {lanes.map((lane, i) => {
@@ -277,6 +368,7 @@ export function Timeline({ ctl, undo, redo }: { ctl: Controls; undo?: () => void
                                     len = px * c.length;
                                 const audioOnly = lane === 'Voice' || lane === 'Audio';
                                 const count = Math.min(35, Math.ceil(len / 80));
+                                const join = c.transition && overlap(p, c);
                                 return (
                                     <div
                                         className={s.clip}
@@ -331,7 +423,36 @@ export function Timeline({ ctl, undo, redo }: { ctl: Controls; undo?: () => void
                                             </div>
                                         )}
                                         {m?.audio && !!c.volume && <Wave asset={m} clip={c} />}
+                                        {join && join.length > 0 && (
+                                            <div
+                                                className={fx.join}
+                                                title={c.transition}
+                                                style={{ width: join.length * px }}
+                                            />
+                                        )}
                                         <strong>{label}</strong>
+                                        {!audioOnly &&
+                                            c.keyframes?.map((key) => (
+                                                <div
+                                                    className={fx.diamond}
+                                                    key={key.at}
+                                                    style={{
+                                                        left: bound(
+                                                            key.at * px,
+                                                            Math.min(14, len / 2),
+                                                            len - 14,
+                                                        ),
+                                                    }}
+                                                    title={'Keyframe ' + tc(key.at)}
+                                                    onPointerDown={(e) => {
+                                                        e.stopPropagation();
+                                                        choose(c.id);
+                                                        seek(
+                                                            Math.min(c.start + key.at, end(c) - 1 / 30),
+                                                        );
+                                                    }}
+                                                />
+                                            ))}
                                         {selected === c && !locked && (
                                             <>
                                                 <span
@@ -379,6 +500,12 @@ export function Timeline({ ctl, undo, redo }: { ctl: Controls; undo?: () => void
                                     onPointerDown={scrub}
                                 >
                                     {items}
+                                    {marked && (
+                                        <div
+                                            className={fx.highlight}
+                                            style={{ left: from * px, width: (to - from) * px }}
+                                        />
+                                    )}
                                     <b className={s.needle} style={{ left: Math.min(limit, t) * px }} />
                                 </div>
                             </div>
