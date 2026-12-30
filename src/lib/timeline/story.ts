@@ -84,16 +84,19 @@ export function story(script = ''): Story {
 export function breakdown(script: string): Shot[] {
     const clean = script.trim().replace(/\r\n?/g, '\n');
     if (!clean) throw Error('Write a script or choose a starting point.');
-    const heading = /^(?=(?:scene|shot|plan|scène)\s*\d+\b|(?:INT|EXT|INT\/EXT)\.\s|\d+[.)]\s)/gim;
-    let parts = clean.split(heading);
-    if (parts.length === 1) parts = clean.split(/\n\s*\n/);
-    if (parts.length === 1) parts = clean.split('\n');
-    if (parts.length === 1) parts = clean.split(/(?<=[.!?。！？])\s+(?=[\p{Lu}\d“"'])/u);
+    const heading = /^(?=(?:scene|shot|plan|scène)\s*\d+\b|(?:INT|EXT|INT\/EXT)\.\s|\d+[.)]\s)/im;
+    // One explicit heading can contain several directions, even across lines.
+    // Only infer cuts from prose when the writer hasn't specified the shots.
+    const explicit = heading.test(clean);
+    let parts = explicit ? clean.split(heading) : clean.split(/\n\s*\n/);
+    if (!explicit && parts.length === 1) parts = clean.split('\n');
+    if (!explicit && parts.length === 1 && !/^\[\d{1,2}s\]/i.test(clean))
+        parts = clean.split(/(?<=[.!?。！？])\s+(?=[\p{Lu}\d“"'])/u);
     const list = parts.map((x) => x.trim()).filter(Boolean);
     if (list.length > maxScenes)
         throw Error('Use up to ' + maxScenes + ' scenes. Separate longer scenes with a blank line.');
     return list.map((v, i) => {
-        const line = v.replace(/^(?:(?:scene|shot|scène)\s*\d+\s*[-:.–)]\s*|\d+[.)]\s+)/i, '');
+        const line = v.replace(/^(?:(?:scene|shot|plan|scène)\s*\d+\s*[-:.–)]\s*|\d+[.)]\s+)/i, '');
         const seconds = /^\[(\d{1,2})s\]\s*/i.exec(line);
         const s = shot(seconds ? line.slice(seconds[0].length) : line, i);
         if (!s.text.trim() || s.text.length > 950)

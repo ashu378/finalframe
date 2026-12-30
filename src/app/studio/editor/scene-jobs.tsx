@@ -21,6 +21,9 @@ export type Review = {
     resume?: boolean;
     workflow?: boolean;
 };
+function creditLabel(value: number | string) {
+    return value + (Number(value) === 1 ? ' credit' : ' credits');
+}
 type Entry = {
     id: string;
     label: string;
@@ -376,7 +379,7 @@ export function SceneJobs({
             {live && pass && (
                 <div className={css.runBox}>
                     <strong>
-                        Automatic finish · {pass.reserved} of {pass.ceiling} credits reserved
+                        Automatic finish · {pass.reserved} of {creditLabel(pass.ceiling)} reserved
                     </strong>
                     <progress value={pass.reserved} max={pass.ceiling} />
                     <p>Keep this tab open. Closing stops future batches. Submitted jobs still finish.</p>
@@ -434,7 +437,7 @@ export function SceneJobs({
                         {row.error ||
                             row.status ||
                             (row.quote && phase === 'quote'
-                                ? row.quote.model + ' · ' + row.quote.credits + ' credits'
+                                ? row.quote.model + ' · ' + creditLabel(row.quote.credits)
                                 : null)}
                         {row.done && <Check />}
                     </small>
@@ -495,7 +498,7 @@ export function SceneJobs({
             )}
             {phase === 'quote' && (
                 <p>
-                    {total} credits total · Estimated provider ceiling $
+                    {creditLabel(total)} total · Estimated provider ceiling $
                     {quoted.reduce((a, v) => a + v.quote!.maximumProviderCostUsd, 0).toFixed(6)} USD ·{' '}
                     {seconds > 0 ? seconds + 's left' : 'Expired'}
                 </p>
@@ -534,8 +537,8 @@ export function SceneJobs({
                         onClick={confirm}
                     >
                         {automatic
-                            ? 'Approve up to ' + (budget || '…') + ' credits and run'
-                            : 'Generate for ' + total + ' credits'}
+                            ? 'Approve up to ' + creditLabel(budget || '…') + ' and run'
+                            : 'Generate for ' + creditLabel(total)}
                     </button>
                 ) : (
                     <button className={css.cta} onClick={close}>

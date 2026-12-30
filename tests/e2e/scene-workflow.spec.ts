@@ -5,6 +5,21 @@ import sharp from 'sharp';
 const btn = (p: Page, name: string | RegExp) =>
     p.getByRole('button', { name, exact: typeof name === 'string' });
 const demo = path.resolve('public/performances/remasters/late-order/305e226d4594');
+test('One numbered shot keeps the camera move in the same quote', async ({ page }) => {
+    const direction =
+        'A cobalt blue KOLA ginger soda can on a Douala café counter in soft morning light. Push slowly towards the yellow sun printed on its label.';
+    await page.goto('/studio/editor?view=scenes');
+    await page.getByLabel('Scene script').fill('Scene 1: [5s] ' + direction);
+    await btn(page, 'Build scenes').click();
+    await expect(page.getByLabel('Scene 1 direction')).toHaveValue(direction);
+    await expect(page.getByLabel('Scene 2 direction')).toHaveCount(0);
+    await btn(page, 'Run workflow').click();
+    const review = page.getByRole('dialog', { name: 'Review scene jobs' });
+    await expect(review).toContainText(direction);
+    await expect(review).not.toContainText('Scene 2');
+    await expect(btn(page, 'Get prices')).toBeVisible();
+});
+
 test('One script, two real clips, ordered assembly and MP4', async ({ page: p, baseURL }, info) => {
     const writes: string[] = [];
     await p.route('**/*', (r) => {
@@ -198,7 +213,7 @@ for (const ceiling of [3, 4]) {
             await p.getByLabel('Finish automatically').check();
             await p.getByLabel('Maximum total credits').fill('1');
             await btn(p, 'Get prices').click();
-            await expect(btn(p, 'Approve up to 1 credits and run')).toBeDisabled();
+            await expect(btn(p, 'Approve up to 1 credit and run')).toBeDisabled();
             await p.getByLabel('Maximum total credits').fill(String(ceiling));
             expect(calls).toEqual(['quote image']);
             await btn(p, 'Approve up to ' + ceiling + ' credits and run').click();
@@ -270,7 +285,7 @@ test('The animated reference uses the masked composite after a reload', async ({
     await btn(p, 'Add to Scenes').click();
     await btn(p, 'Price image 1').click();
     await btn(p, 'Get prices').click();
-    await btn(p, 'Generate for 1 credits').click();
+    await btn(p, 'Generate for 1 credit').click();
     await expect(p.getByText('35%').first()).toBeVisible();
     await btn(p, 'Back to scenes').click();
     await expect(p).toHaveURL(/view=scenes&local=/);
@@ -281,7 +296,7 @@ test('The animated reference uses the masked composite after a reload', async ({
     await btn(p, 'Back to scenes').click();
     await btn(p, 'Price video 1').click();
     await btn(p, 'Get prices').click();
-    await expect(btn(p, 'Generate for 1 credits')).toBeVisible();
+    await expect(btn(p, 'Generate for 1 credit')).toBeVisible();
     expect(fixture.guides).toHaveLength(2);
     expect(fixture.sources).toEqual([undefined]);
     expect(fixture.directions[0]).toContain('polished steel cup');

@@ -8,6 +8,15 @@ const shots = flow.breakdown(
 assert.equal(shots.length, 2);
 assert.equal(shots[0].seconds, 4);
 assert.match(shots[0].text, /chair/);
+const productShot = 'A cobalt blue KOLA ginger soda can on a Douala café counter in soft morning light. Push slowly towards the yellow sun printed on its label.';
+for (const cue of ['Scene 1: [5s] ', 'Plan 1: [5s] ', '[5s] ']) {
+    const single = flow.breakdown(cue + productShot);
+    assert.equal(single.length, 1);
+    assert.equal(single[0].text, productShot);
+    assert.equal(single[0].seconds, 5);
+}
+assert.equal(flow.breakdown('INT. HOTEL - AM\nEric walks.\nHold the doorway.').length, 1);
+assert.equal(flow.breakdown('[6s] Slow push. Hold the logo.\n[4s] Cut to black.').length, 2);
 assert.equal(flow.breakdown('Bonjour! Bienvenue à Douala.').length, 2);
 assert.equal(flow.breakdown('INT. HOTEL - AM\nEric walks.\nEXT. RIVER - PM\nHe rests.').length, 2);
 assert.throws(() => flow.breakdown('   '));
