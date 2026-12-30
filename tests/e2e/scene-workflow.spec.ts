@@ -311,3 +311,76 @@ test('The animated reference uses the masked composite after a reload', async ({
         'quote video',
     ]);
 });
+
+test('3D product handoff protects a returned video locally and keeps both takes after reload', async ({
+    page: p,
+    baseURL,
+}) => {
+    const { calls, guides } = await simulatedJobs(p, baseURL, false);
+    const b = (name: string | RegExp) => btn(p, name);
+    await p.goto('/studio/editor?view=3d');
+    const studio = p.getByRole('dialog', { name: '3D studio' });
+    await expect(b('Animate product')).toBeEnabled({ timeout: 30000 });
+    const [download] = await Promise.all([
+        p.waitForEvent('download'),
+        studio.getByRole('button', { name: 'Save project' }).click(),
+    ]);
+    const model = JSON.parse(fs.readFileSync(await download.path(), 'utf8'));
+    const part = model.scene.parts[0];
+    model.scene.name = 'Mock product';
+    model.scene.duration = 1;
+    part.keys = [
+        { ...part.pose, at: 0, ease: 'Linear' },
+        { ...part.pose, at: 1, roll: 5, x: 0.05, ease: 'Linear' },
+    ];
+    await studio.getByLabel('3D project file').setInputFiles({
+        name: 'Test.ff3d',
+        mimeType: 'application/octet-stream',
+        buffer: Buffer.from(JSON.stringify(model)),
+    });
+    await expect(studio.getByLabel('Project name')).toHaveValue('Mock product');
+    const [video] = await Promise.all([
+        p.waitForEvent('download', { timeout: 45000 }),
+        b('Download render').click(),
+    ]);
+    const clip = await video.path();
+    await p.route('**/api/download/asset/*', route =>
+        route.fulfill({ contentType: 'video/mp4', path: clip }),
+    );
+    await b('Animate product').click();
+    await expect(b('Label linked')).toBeVisible();
+    expect(calls).toEqual([]);
+    await b('Price video 1').click();
+    await b('Get prices').click();
+    await b(/^Generate for 1 credit/).click();
+    await expect(p.getByText('Ready', { exact: true }).first()).toBeVisible({ timeout: 40000 });
+    expect(calls).toEqual(['quote video', 'confirm video', 'poll video']);
+    expect(guides.length).toBeGreaterThan(0);
+    for (const file of guides) expect((await sharp(file).metadata()).width).toBeGreaterThan(0);
+    await b('Back to scenes').click();
+    await expect(b('Use original')).toBeVisible();
+    await p.reload();
+    await b('Use original').click();
+    await b('Use protected').click();
+    await expect(b('Protected')).toBeVisible();
+    await b('Assemble').click();
+    await expect(p.locator('[aria-label^="Select Video"]')).toHaveAttribute('aria-label', /Protected/);
+    expect(calls.length).toBe(3);
+});
+
+test('A mismatched video stays available without a second generation', async ({ page, baseURL }) => {
+    const { calls } = await simulatedJobs(page, baseURL, false);
+    const b = (name: string | RegExp) => btn(page, name);
+    await page.goto('/studio/editor?view=3d');
+    await b('Animate product').click();
+    await b('Price video 1').click();
+    await b('Get prices').click();
+    await b('Generate for 1 credit').click();
+    await expect(page.getByText(/Original saved\./)).toBeVisible({ timeout: 20000 });
+    await b('Back to scenes').click();
+    await page.reload();
+    await expect(b(/^Play take/)).toBeVisible();
+    await expect(b('Use original')).toHaveCount(0);
+    await expect(b(/Check jobs/)).toHaveCount(0);
+    expect(calls).toEqual(['quote video', 'confirm video', 'poll video']);
+});

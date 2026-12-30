@@ -4,7 +4,7 @@ import { ALL_FORMATS, AudioBufferSink, BlobSource, CanvasSink, Input } from 'med
 export function input(file: File) {
     return new Input({ formats: ALL_FORMATS, source: new BlobSource(file) });
 }
-export async function inspect(file: File): Promise<Asset> {
+export async function inspect(file: File, fit: 'contain' | 'cover' = 'cover'): Promise<Asset> {
     if (!file.size || file.size > 512 * 1024 ** 2) throw Error('Choose a file up to 512 MB.');
     const base = { file, id: uid(), url: '', origin: 0, peaks: [] as number[], thumbs: [] as string[] };
     if (/^image\/(jpeg|png|webp)$/.test(file.type)) {
@@ -25,7 +25,7 @@ export async function inspect(file: File): Promise<Asset> {
             throw Error('Choose clips lasting up to five minutes.');
         if (v) {
             if (!(await v.canDecode())) throw Error('Use H.264 MP4 video in a browser with WebCodecs.');
-            const sink = new CanvasSink(v, { width: 432, height: 240, fit: 'cover' });
+            const sink = new CanvasSink(v, { width: 432, height: 240, fit });
             for (const t of [0.04, 0.26, 0.51, 0.76, 0.94]) {
                 const frame = await sink.getCanvas(first + t * duration);
                 if (frame) {

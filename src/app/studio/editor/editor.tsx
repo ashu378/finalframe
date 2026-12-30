@@ -65,7 +65,7 @@ import { Board } from './board';
 import s from './editor.module.css';
 
 import type { RetouchPlan } from './design/retouch';
-import { attachRetouch } from '@/lib/timeline/story';
+import { productScene, attachRetouch } from '@/lib/timeline/story';
 function Opening() {
     return (
         <div className={s.loadingTool} role="status">
@@ -506,6 +506,12 @@ export function Editor({
         await job('Finding projects…', async () => {
             list(await (await import('@/lib/timeline/media')).listProjects());
         });
+    }
+    async function animateProduct(image: File, model: File) {
+        const next = await importBatch(p, [image], false, 0, wrap);
+        const current = productScene(next, next.media.at(-1)!, model);
+        openShots(current, current.story!.shots.at(-1)!.id);
+        notice('Label protection is on. Add a clip or choose Animate to review the price.');
     }
     async function useModel(file: File) {
         const next = await importBatch(p, [file], true, t, wrap);
@@ -1027,7 +1033,13 @@ export function Editor({
                     void importFiles([...e.dataTransfer.files]);
             }}
         >
-            {tool === '3d' && <ModelStudio onClose={() => setTool(undefined)} onUse={useModel} />}
+            {tool === '3d' && (
+                <ModelStudio
+                    onClose={() => setTool(undefined)}
+                    onUse={useModel}
+                    onAnimate={animateProduct}
+                />
+            )}
             {tool === 'web' && <WebStudio onClose={() => setTool(undefined)} onScenes={useWebsite} />}
             {art && (
                 <DesignStudio

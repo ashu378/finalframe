@@ -12,6 +12,7 @@ import {
     Redo2,
     Rotate3d,
     RotateCcw,
+    ShieldCheck,
     Save,
     Undo2,
     X,
@@ -28,6 +29,7 @@ import {
     makePart,
     maxObjects,
     openProject,
+    printable,
     readArtwork,
     sample,
     saveProject,
@@ -44,7 +46,11 @@ import { maxMeshes, glbFile } from './glb';
 import { SetRenderer } from './renderer';
 import s from './model.module.css';
 
-type Props = { onClose: () => void; onUse: (file: File) => Promise<void> };
+type Props = {
+    onAnimate: (image: File, model: File) => Promise<void>;
+    onClose: () => void;
+    onUse: (file: File) => Promise<void>;
+};
 type State = { current: Shot; past: Shot[]; future: Shot[]; saved: Shot; group?: string };
 type Action =
     | { kind: 'edit'; scene: Shot; group?: string }
@@ -95,7 +101,7 @@ const tools = { Orbit, Move, Turn: Rotate3d };
 type Tool = keyof typeof tools;
 const message = (error: unknown) =>
     error instanceof Error ? error.message : 'Could not complete that operation.';
-export function ModelStudio({ onClose, onUse }: Props) {
+export function ModelStudio({ onClose, onUse, onAnimate }: Props) {
     const [state, dispatch] = useReducer(history, null, () => fresh(initial()));
     const doc = state.current;
     const [example] = useState(doc);
@@ -294,7 +300,7 @@ export function ModelStudio({ onClose, onUse }: Props) {
                 return;
             dispatch({ kind: 'load', scene });
             choose(scene.parts[0].id);
-            seek(0);
+            seek(scene.labelAt ?? 0);
         });
     }
     function importMesh(file?: File) {
@@ -326,6 +332,20 @@ export function ModelStudio({ onClose, onUse }: Props) {
             signal.throwIfAborted();
             patch({ artwork });
             seek(0);
+        });
+    }
+    function animate() {
+        const stage = renderer.current;
+        if (!stage || !ready) return;
+        void job('Preparing product scene…', async (signal) => {
+            const visible = doc.parts.filter((p) => !p.hidden && printable(p.kind));
+            if (visible.length !== 1 || (!visible[0].label.trim() && !visible[0].artwork))
+                throw Error('Show one can, bottle, tube or carton with a label.');
+            const file = await renderFile(stage, doc, at, 'png', signal, work);
+            signal.throwIfAborted();
+            if (file.size > 4000000)
+                throw Error('Use a simpler design for a first frame under 4 MB.');
+            await onAnimate(file, saveProject({ ...doc, labelAt: at }));
         });
     }
     function output(use: boolean) {
@@ -512,6 +532,16 @@ export function ModelStudio({ onClose, onUse }: Props) {
                         <Redo2 />
                     </button>
                     <div className={s.spacer} />
+                    <button
+                        aria-label="Animate product"
+                        title="Start a scene from this pose with label protection"
+                        className={s.protect}
+                        disabled={!ready}
+                        onClick={animate}
+                    >
+                        <ShieldCheck />
+                        <span>Animate</span>
+                    </button>
                     <select
                         value={format}
                         title="PNG α exports a transparent background"

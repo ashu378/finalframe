@@ -738,3 +738,11 @@
 .copy label {
     margin-top: 8px;
 }
+.studio .protect {
+    color: var(--accent, #d7ff61);
+}
+@media (max-width: 850px) {
+    .protect span {
+        display: none;
+    }
+}

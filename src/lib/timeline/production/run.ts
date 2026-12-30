@@ -48,7 +48,7 @@ export function authorizeRun(p: Project, ceiling: number, append: boolean): Run 
     if (!keys.length || new Set(keys).size !== keys.length)
         throw Error('Reopen the scene list to check the plan.');
     if (clips.some((q) => !q.text.trim())) throw Error('Describe each unfinished scene first.');
-    if (p.media.length + keys.length > 48)
+    if (p.media.length + keys.length + clips.filter((q) => q.labelModel).length > 48)
         throw Error('Remove unused files to make room for all the shots.');
     if (
         st.shots.reduce(

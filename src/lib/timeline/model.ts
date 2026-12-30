@@ -330,7 +330,11 @@ export function check(p: Project) {
         p.media.length > 48 ||
         p.media.reduce((t, a) => t + a.file.size, 0) +
             (p.story?.shots.reduce(
-                (sum, q) => sum + (q.retouch?.original?.size || 0) + (q.retouch?.mask?.size || 0),
+                (sum, q) =>
+                    sum +
+                    (q.labelModel?.size || 0) +
+                    (q.retouch?.original?.size || 0) +
+                    (q.retouch?.mask?.size || 0),
                 0,
             ) ?? 0) >
             512 * 1024 ** 2

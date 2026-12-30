@@ -40,6 +40,8 @@ export type Part = {
     keys: Key[];
 };
 export type Shot = {
+    // Optional normalized playhead used for the first frame in Scenes.
+    labelAt?: number;
     name: string;
     format: keyof typeof shots;
     duration: number;
@@ -258,6 +260,7 @@ export async function openProject(file: File): Promise<Shot> {
         valid(raw.type === 'Final Frame 3D' && raw.version === 1);
         const d: Shot = raw.scene;
         text(d.name);
+        if (d.labelAt !== undefined) num(d.labelAt, 0, 1);
         valid(Object.hasOwn(shots, d.format) && typeof d.shadows === 'boolean');
         colour(d.background);
         colour(d.light);

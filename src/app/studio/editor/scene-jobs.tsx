@@ -149,6 +149,11 @@ export function SceneJobs({
         try {
             const { previewCanvasBatch } = await import('@/lib/timeline/production/actions');
             const data = latest.current;
+            const extra = kind === 'video'
+                ? data.story!.shots.filter(q => q.labelModel && request.ids.includes(q.id)).length
+                : 0;
+            if (data.media.length + rows.length + extra > 48)
+                throw Error('Free up media slots for the original and protected takes first.');
             const inputs = [];
             for (const row of rows) inputs.push(await requestWithGuide(data, row.id, kind));
             // Check browser persistence before creating projects or approving a paid job.
@@ -258,6 +263,7 @@ export function SceneJobs({
     }
     useEffect(() => {
         if (phase !== 'watch') return;
+        const controller = new AbortController();
         let disposed = false,
             timer: ReturnType<typeof setTimeout>;
         async function poll() {
@@ -311,7 +317,35 @@ export function SceneJobs({
                             job.input,
                             r.assetId,
                         );
+                        // Save the paid original and clear its pending job before local
+                        // processing. Cancellation or a lost track must never resubmit it.
                         await checkpoint(next);
+                        if (disposed) return;
+                        if (job.kind === 'video' && s.labelModel) {
+                            try {
+                                const { protectScene } = await import('./model3d/protect');
+                                const protectedProject = await protectScene(
+                                    next,
+                                    s.id,
+                                    s.labelModel,
+                                    wrap,
+                                    controller.signal,
+                                    (status) => {
+                                        if (!disposed) patch(s.id, { status });
+                                    },
+                                );
+                                if (disposed) return;
+                                await checkpoint(protectedProject);
+                            } catch (e) {
+                                if (disposed) return;
+                                halt(true);
+                                patch(s.id, {
+                                    status: undefined,
+                                    error: 'Original saved. ' + explain(e),
+                                });
+                                continue;
+                            }
+                        }
                         patch(s.id, { status: 'Ready', done: true, error: undefined });
                     } else
                         patch(s.id, {
@@ -334,6 +368,7 @@ export function SceneJobs({
         timer = setTimeout(poll, 200);
         return () => {
             disposed = true;
+            controller.abort();
             clearTimeout(timer);
         };
     }, [phase, request, wrap, checkpoint]);
@@ -417,8 +452,11 @@ export function SceneJobs({
                 )}
             {phase === 'watch' && (
                 <p>
-                    You can close this window. Jobs keep running. Use Check jobs to collect completed
-                    takes on this device.
+                    Provider jobs continue if you close this window. Use Check jobs to collect
+                    takes.
+                    {kind === 'video' &&
+                        p.story?.shots.some((q) => q.labelModel && request.ids.includes(q.id)) &&
+                        ' Keep this window open for local label protection.'}
                 </p>
             )}
             {rows.map((row) => (

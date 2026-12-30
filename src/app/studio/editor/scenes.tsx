@@ -18,6 +18,7 @@ import {
     RefreshCw,
     Scissors,
     Shapes,
+    ShieldCheck,
     SlidersHorizontal,
     Sparkles,
     Trash2,
@@ -50,6 +51,7 @@ import { importBatch } from '@/lib/timeline/project';
 import type { Run } from '@/lib/timeline/production/run';
 import type { CanvasKind } from '@/lib/timeline/production/types';
 import { type Review, SceneJobs } from './scene-jobs';
+import { LabelDialog } from './label-dialog';
 import s from './scenes.module.css';
 type Props = {
     append: boolean;
@@ -125,6 +127,11 @@ function Player({
             {asset.kind === 'video' && (
                 <p>
                     Selected range {tc(start)} – {tc(stop)}
+                    {take.protectedFrom && (
+                        <a className={s.takeLink} href={asset.url} download={asset.file.name}>
+                            Download full protected take
+                        </a>
+                    )}
                 </p>
             )}
         </dialog>
@@ -216,6 +223,8 @@ export function Scenes({
 }: Props) {
     const st = p.story ?? story(p.cards.find((c) => c.type === 'prompt')?.body);
     const { shots } = st;
+    const [protection, protect] = useState<{ id: string; automatic: boolean }>();
+    const selectedProduct = shots.find((q) => q.id === protection?.id);
     const [picker, select] = useState<Pick>(),
         [preview, view] = useState<{ take: Take; asset: Asset; seconds: number }>();
     const [review, reviewJobs] = useState<Review>(),
@@ -336,7 +345,15 @@ export function Scenes({
                             : { reference: { id: uid(), media: a.id } }),
                     },
                 });
-            else change(connectResult(next, target.id!, kind, a));
+            else {
+                const connected = connectResult(next, target.id!, kind, a);
+                if (
+                    change(connected) &&
+                    kind === 'video' &&
+                    connected.story?.shots.find((q) => q.id === target.id)?.labelModel
+                )
+                    protect({ id: target.id!, automatic: true });
+            }
         });
     }
     function fromEdit() {
@@ -416,6 +433,14 @@ export function Scenes({
             take = takes[0],
             m = assetFor(p, take),
             stale = outdated(p, q, kind);
+        const alternate =
+            video && take
+                ? takes.find((t) =>
+                      take.protectedFrom
+                          ? t.id === take.protectedFrom
+                          : t.protectedFrom === take.id,
+                  )
+                : undefined;
         const blocked = video ? !q.image.length || outdated(p, q, 'image') : needsFirst(p, q);
         const ref = !video && (!m || q.retouch) ? assetFor(p, inputFor(p, q, 'image')) : undefined;
         const thumb = video
@@ -471,6 +496,7 @@ export function Scenes({
                 </header>
                 <button
                     className={s.thumb}
+                    data-product={!!take?.protectedFrom || (!!q.labelModel && !video)}
                     style={thumb ? { backgroundImage: 'url(' + thumb + ')' } : undefined}
                     onClick={() =>
                         ref && q.retouch
@@ -570,6 +596,33 @@ export function Scenes({
                         </button>
                     )}
                 </footer>
+                {video && (m || q.labelModel || q.image.length > 0) && (
+                    <div className={s.labelBar}>
+                        <button
+                            title="Label protection settings"
+                            disabled={!!running.length}
+                            data-on={!!take?.protectedFrom || !!q.labelModel}
+                            onClick={() => protect({ id: q.id, automatic: false })}
+                        >
+                            <ShieldCheck />
+                            {take?.protectedFrom
+                                ? 'Protected'
+                                : alternate
+                                  ? 'Original'
+                                  : q.labelModel
+                                    ? 'Label linked'
+                                    : 'Protect label'}
+                        </button>
+                        {alternate && (
+                            <button
+                                disabled={!!running.length}
+                                onClick={() => modify(q, pick(q, 'video', alternate))}
+                            >
+                                {take.protectedFrom ? 'Use original' : 'Use protected'}
+                            </button>
+                        )}
+                    </div>
+                )}
             </section>
         );
     }
@@ -928,6 +981,16 @@ export function Scenes({
                     )}
                 </div>
             </div>
+            {protection && selectedProduct && (
+                <LabelDialog
+                    p={p}
+                    scene={selectedProduct}
+                    automatic={protection.automatic}
+                    wrap={wrap}
+                    change={change}
+                    close={() => protect(undefined)}
+                />
+            )}
             {preview && <Player {...preview} close={() => view(undefined)} />}
             {picker && (
                 <Picker choose={picker} p={p} apply={applyAsset} close={() => select(undefined)} />

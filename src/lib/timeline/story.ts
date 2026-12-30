@@ -14,6 +14,7 @@ import type { CanvasRequest, CanvasKind } from './production/types';
 
 import type { RetouchPlan } from '@/app/studio/editor/design/retouch';
 export type Take = {
+    protectedFrom?: string;
     labels?: Item[];
     media: string;
     remote?: string;
@@ -23,6 +24,7 @@ export type Take = {
     id: string;
 };
 export type Shot = {
+    labelModel?: File;
     id: string;
     text: string;
     camera: string;
@@ -265,6 +267,61 @@ export function requestFor(p: Project, s: Shot, kind: CanvasKind): CanvasRequest
               ? { referenceFile: image.file }
               : {}),
     };
+}
+// Keep the exact local first-frame model alongside the image. Only the
+// flattened image and regular scene directions enter the provider request.
+export function productScene(p: Project, image: Asset, model: File) {
+    const format =
+        image.width === image.height ? 'square' : image.width > image.height ? 'wide' : 'vertical';
+    const st = p.story ?? story();
+    if (st.shots.some((s) => s.pending)) throw Error('Collect the queued scenes first.');
+    if (st.shots.length >= maxScenes) throw Error('Use up to 24 scenes.');
+    if ((p.items.length || st.shots.length) && format !== p.format)
+        throw Error('Match the 3D frame to this edit’s ' + p.format + ' format first.');
+    const q = shot(
+        'Film a product reveal. Let the light move across the set. Keep the packaging and all lettering intact.',
+    );
+    q.camera =
+        'A gentle push in. Keep the entire product visible, label facing the camera throughout.';
+    q.labelModel = model;
+    q.image = [{ id: uid(), media: image.id }];
+    return check({
+        ...p,
+        format,
+        story: {
+            ...st,
+            look: st.shots.length
+                ? st.look
+                : 'Premium tabletop commercial with realistic reflections, material texture and natural sound.',
+            script: [st.script, q.text].filter(Boolean).join('\n'),
+            shots: [...st.shots, q],
+        },
+    });
+}
+export function protectedTake(
+    p: Project,
+    id: string,
+    original: Take,
+    corrected: Asset,
+    model: File,
+) {
+    const current = p.story?.shots.find((q) => q.id === id)?.video[0];
+    if (current?.id !== original.id || original.protectedFrom || corrected.kind !== 'video')
+        throw Error('Select the original video take first.');
+    const take: Take = {
+        id: uid(),
+        media: corrected.id,
+        protectedFrom: original.id,
+        input: original.input,
+        offset: original.offset,
+        length: original.length,
+        labels: original.labels,
+    };
+    return check(
+        updateShot(putMedia(p, [corrected], false), id, (q) =>
+            pick({ ...q, labelModel: model }, 'video', take),
+        ),
+    );
 }
 export function attachRetouch(p: Project, guide: Asset, plan: RetouchPlan, id?: string): Project {
     const st = p.story ?? story();

@@ -373,6 +373,27 @@ export class SetRenderer {
         }
         this.gl.render(this.scene, this.camera);
     }
+    // Map a reference pixel onto the printed surface once. The tracker can
+    // then project the same physical point at candidate poses without a GPU readback.
+    registration(id: string) {
+        const group = this.models.get(id)!.group;
+        const camera = this.camera;
+        const { width, height } = this.gl.domElement;
+        return {
+            projection: new T.Matrix4().multiplyMatrices(
+                camera.projectionMatrix,
+                camera.matrixWorldInverse,
+            ),
+            surface: (x: number, y: number) => {
+                this.ray.setFromCamera(
+                    new T.Vector2((2 * (x + 0.5)) / width - 1, 1 - (2 * (y + 0.5)) / height),
+                    camera,
+                );
+                const hit = this.ray.intersectObject(group, true)[0];
+                return hit && group.worldToLocal(hit.point);
+            },
+        };
+    }
     private pointer(x: number, y: number) {
         const rect = this.gl.domElement.getBoundingClientRect();
         this.ray.setFromCamera(

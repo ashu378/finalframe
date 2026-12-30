@@ -79,6 +79,7 @@
 }
 .studio button.cta:hover:not(:disabled) {
     background: #dcff83;
+    color: #11140b;
 }
 .studio button.cta:disabled {
     background: #272b20;
@@ -699,4 +700,51 @@
     background: #15161b;
     padding: 10px 0 14px;
     box-shadow: 0 -9px 12px #15161b;
+}
+.labelBar {
+    display: flex;
+    justify-content: space-between;
+    gap: 4px;
+    flex-wrap: wrap;
+    border-top: 1px solid var(--edge);
+    padding-top: 5px;
+}
+.studio .labelBar button {
+    padding: 4px;
+    min-height: 26px;
+    font-size: 11px;
+    color: var(--muted);
+}
+.labelBar button svg {
+    width: 14px;
+    height: 14px;
+}
+.studio .labelBar button[data-on='true'] {
+    color: var(--accent);
+}
+.studio .modelFile {
+    width: 100%;
+    justify-content: flex-start;
+    padding: 10px;
+    border: 1px solid #474952;
+    background: #14161b;
+}
+.modelFile span {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+.modelFile small {
+    margin-left: auto;
+    color: var(--accent);
+}
+.studio .thumb[data-product='true'] {
+    background-size: contain;
+    background-repeat: no-repeat;
+    min-height: 170px;
+}
+.takeLink {
+    display: block;
+    margin-top: 12px;
+    color: var(--accent);
 }
