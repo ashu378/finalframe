@@ -1,4 +1,5 @@
 import * as T from 'three';
+import { buildCan, canRadius, canReflections } from './can';
 import { readGLB } from './glb';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
@@ -6,13 +7,19 @@ import { printable, sample, shots, type Part, type Shot } from './document';
 
 const rad = Math.PI / 180;
 const tau = Math.PI * 2;
-const silver = () => new T.MeshStandardMaterial({ color: 0xd8dde0, roughness: 0.26, metalness: 0.86 });
-const dark = () => new T.MeshStandardMaterial({ color: 0x23252b, roughness: 0.33, metalness: 0.25 });
-function build(part: Part) {
+const silver = () =>
+    new T.MeshStandardMaterial({ color: 0xd8dde0, roughness: 0.26, metalness: 0.86 });
+const dark = () =>
+    new T.MeshStandardMaterial({ color: 0x23252b, roughness: 0.33, metalness: 0.25 });
+function build(part: Part, reflection?: T.Texture) {
     const group = new T.Group();
     group.name = part.id;
     const body = new T.MeshStandardMaterial();
     function mesh<G extends T.BufferGeometry>(geometry: G, mat = body, y = 0) {
+        if (reflection) {
+            mat.envMap = reflection;
+            mat.envMapIntensity = 0.65;
+        }
         const obj = new T.Mesh(geometry, mat);
         obj.position.y = y;
         obj.castShadow = true;
@@ -41,33 +48,7 @@ function build(part: Part) {
         mesh(readGLB(part.source!).geometry);
         body.side = T.DoubleSide;
     } else if (part.kind === 'Can') {
-        // Rolled aluminium seams and a recessed lid surround the raised pull ring.
-        lathe([
-            [0, -1.27],
-            [0.52, -1.27],
-            [0.56, -1.26],
-            [0.6, -1.2],
-            [0.66, -1.14],
-            [0.68, -1.08],
-            [0.68, 1.05],
-            [0.67, 1.11],
-            [0.62, 1.18],
-            [0.57, 1.23],
-            [0.57, 1.27],
-            [0, 1.27],
-        ]);
-        const alloy = silver();
-        ring(0.55, 0.034, -1.27, alloy);
-        ring(0.567, 0.034, 1.265, alloy);
-        cylinder(0.56, 0.024, 1.27, alloy);
-        ring(0.47, 0.009, 1.282, alloy);
-        const opening = cylinder(0.172, 0.007, 1.282, dark());
-        opening.position.z = 0.238;
-        opening.scale.z = 1.15;
-        const pull = ring(0.117, 0.036, 1.304, alloy);
-        pull.scale.y = 1.42;
-        pull.position.z = -0.14;
-        cylinder(0.069, 0.024, 1.302, alloy);
+        buildCan(mesh);
     } else if (part.kind === 'Bottle') {
         lathe([
             [0, -1.35],
@@ -128,7 +109,7 @@ function build(part: Part) {
         surface = new T.MeshStandardMaterial({
             map: label,
             transparent: true,
-            roughness: 0.51,
+            roughness: part.kind === 'Can' ? 0.32 : 0.51,
             depthWrite: false,
         });
         const carton = part.kind === 'Carton',
@@ -138,9 +119,9 @@ function build(part: Part) {
             carton
                 ? new T.PlaneGeometry(1.43, 1.91)
                 : new T.CylinderGeometry(
-                      tube ? 0.649 : bottle ? 0.604 : 0.684,
-                      tube ? 0.483 : bottle ? 0.604 : 0.684,
-                      tube ? 1.86 : bottle ? 1.68 : 2.07,
+                      tube ? 0.649 : bottle ? 0.604 : canRadius + 0.003,
+                      tube ? 0.483 : bottle ? 0.604 : canRadius + 0.003,
+                      tube ? 1.86 : bottle ? 1.68 : 2.04,
                       72,
                       1,
                       true,
@@ -148,7 +129,7 @@ function build(part: Part) {
                       2.28,
                   ),
             surface,
-            bottle ? -0.46 : tube ? 0.18 : 0,
+            bottle ? -0.46 : tube ? 0.18 : carton ? 0 : -0.078,
         );
         if (carton) obj.position.z = 0.519;
         obj.castShadow = false;
@@ -221,10 +202,14 @@ export class SetRenderer {
     private scene = new T.Scene();
     private camera = new T.PerspectiveCamera(36, 1, 0.1, 60);
     private environment: T.WebGLRenderTarget;
+    private canEnvironment?: T.WebGLRenderTarget;
     private models = new Map<string, Model>();
     private key = new T.DirectionalLight();
     private edge = new T.DirectionalLight();
-    private floor = new T.Mesh(new T.PlaneGeometry(80, 80), new T.ShadowMaterial({ opacity: 0.26 }));
+    private floor = new T.Mesh(
+        new T.PlaneGeometry(80, 80),
+        new T.ShadowMaterial({ opacity: 0.26 }),
+    );
     private sky = new T.CanvasTexture(document.createElement('canvas'));
     private skyColor = '';
     private images = new Map<string, HTMLImageElement>();
@@ -311,7 +296,11 @@ export class SetRenderer {
         this.camera.lookAt(0, 1.44, 0);
         this.key.color.set(doc.light);
         this.key.intensity = doc.power;
-        this.key.position.set(6 * Math.sin(doc.direction * rad), 6, 6 * Math.cos(doc.direction * rad));
+        this.key.position.set(
+            6 * Math.sin(doc.direction * rad),
+            6,
+            6 * Math.cos(doc.direction * rad),
+        );
         this.key.castShadow = doc.shadows;
         this.floor.visible = doc.shadows && !transparent;
         this.edge.color.set(doc.rim);
@@ -347,7 +336,12 @@ export class SetRenderer {
         for (const p of doc.parts) {
             let model = this.models.get(p.id);
             if (!model) {
-                model = build(p);
+                if (p.kind === 'Can' && !this.canEnvironment) {
+                    const pmrem = new T.PMREMGenerator(this.gl);
+                    this.canEnvironment = canReflections(pmrem);
+                    pmrem.dispose();
+                }
+                model = build(p, p.kind === 'Can' ? this.canEnvironment?.texture : undefined);
                 this.models.set(p.id, model);
                 this.scene.add(model.group);
             }
@@ -410,6 +404,7 @@ export class SetRenderer {
         this.sky.dispose();
         this.key.dispose();
         this.edge.dispose();
+        this.canEnvironment?.dispose();
         this.environment.dispose();
         this.gl.dispose();
         this.models.clear();
