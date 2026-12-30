@@ -1,8 +1,9 @@
 import { BufferTarget, CanvasSink, Conversion, Mp4OutputFormat, Output } from 'mediabunny';
 import { inspect, input } from '@/lib/timeline/media';
-import { assetFor, protectedTake } from '@/lib/timeline/story';
+import { assetFor, protectedTake, type Shot as Scene } from '@/lib/timeline/story';
 import type { Asset, Project } from '@/lib/timeline/model';
 import { openProject, printable, sample, shots, type Shot, type Transform } from './document';
+import { condensation, preserveForeground, shouldChill } from './contact';
 import { SetRenderer } from './renderer';
 import { checkMatch, createTracker, smoothTrack } from './tracking';
 
@@ -34,6 +35,8 @@ export async function protectLabel(
     model: File,
     signal: AbortSignal,
     progress: Progress,
+    finish: Scene['labelFinish'] = 'auto',
+    direction = '',
 ) {
     const doc = await productModel(model);
     const [w, h] = shots[doc.format];
@@ -91,15 +94,15 @@ export async function protectLabel(
             poses.push(part.pose);
         }
         if (poses.length !== times.length) throw Error('Couldn’t track the entire clip.');
-        // Slight bleed covers the provider's softened silhouette at the seam.
         part.keys = smoothTrack(smoothTrack(poses)).map((p, i) => ({
             ...p,
             at: i / count,
             ease: 'Linear',
-            size: p.size * 1.045,
         }));
         signal.throwIfAborted();
-        const result = surface(width, height);
+        const result = surface(width, height, true);
+        const proof = surface(width, height, true);
+        const wet = shouldChill(part, finish, direction) ? condensation(part) : undefined;
         const target = new BufferTarget();
         const output = new Output({
             format: new Mp4OutputFormat({ fastStart: 'in-memory' }),
@@ -120,7 +123,15 @@ export async function protectLabel(
                     renderer.draw(doc, t, width / w, true);
                     if (renderer.gl.getContext().isContextLost())
                         throw Error('The 3D renderer stopped.');
-                    result.drawImage(layer, 0, 0, width, height);
+                    proof.clearRect(0, 0, width, height);
+                    proof.drawImage(layer, 0, 0, width, height);
+                    const live = result.getImageData(0, 0, width, height);
+                    const contact = preserveForeground(
+                        live,
+                        proof.getImageData(0, 0, width, height),
+                    );
+                    wet?.(live, renderer.modelProjection(part.id), t * duration, contact);
+                    result.putImageData(live, 0, 0);
                     return result.canvas;
                 },
             },
@@ -164,11 +175,12 @@ export async function protectScene(
     signal: AbortSignal,
     progress: Progress,
 ) {
-    const take = p.story?.shots.find((s) => s.id === id)?.video[0];
+    const scene = p.story?.shots.find((s) => s.id === id);
+    const take = scene?.video[0];
     const source = assetFor(p, take);
     if (!source || !take || take.protectedFrom) throw Error('Choose the original video first.');
     if (p.media.length >= 48) throw Error('Make room in the media library for another take.');
-    const clip = await protectLabel(source, model, signal, progress);
+    const clip = await protectLabel(source, model, signal, progress, scene.labelFinish, scene.text);
     signal.throwIfAborted();
     const corrected = await inspect(clip, 'contain');
     signal.throwIfAborted();

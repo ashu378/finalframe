@@ -362,7 +362,16 @@ test('3D product handoff protects a returned video locally and keeps both takes 
     await p.reload();
     await b('Use original').click();
     await b('Use protected').click();
-    await expect(b('Protected')).toBeVisible();
+    await b('Protected').click();
+    const surface = p.getByLabel('Surface', { exact: true });
+    await surface.selectOption('original');
+    await b('Update from original').click();
+    await expect(p.getByText('3 takes', { exact: true })).toBeVisible({ timeout: 25000 });
+    await b('Protected').click();
+    await expect(surface).toHaveValue('original');
+    await b('Close label settings').click();
+    await b('Use original').click();
+    await b('Use protected').click();
     await b('Assemble').click();
     await expect(p.locator('[aria-label^="Select Video"]')).toHaveAttribute('aria-label', /Protected/);
     expect(calls.length).toBe(3);

@@ -394,6 +394,13 @@ export class SetRenderer {
             },
         };
     }
+    modelProjection(id: string) {
+        const projection = new T.Matrix4().multiplyMatrices(
+            this.camera.projectionMatrix,
+            this.camera.matrixWorldInverse,
+        );
+        return projection.multiply(this.models.get(id)!.group.matrixWorld);
+    }
     private pointer(x: number, y: number) {
         const rect = this.gl.domElement.getBoundingClientRect();
         this.ray.setFromCamera(

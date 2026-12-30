@@ -748,3 +748,18 @@
     margin-top: 12px;
     color: var(--accent);
 }
+.modal .surface {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 8px;
+}
+.surface select {
+    background: #15161b;
+    border: 1px solid #474952;
+    padding: 8px;
+    border-radius: 7px;
+    color: inherit;
+    font: inherit;
+}

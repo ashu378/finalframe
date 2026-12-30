@@ -1,7 +1,7 @@
 import { useEffect, useEffectEvent, useRef, useState } from 'react';
 import { Box, ShieldCheck, X } from 'lucide-react';
 import type { Asset, Project } from '@/lib/timeline/model';
-import { updateShot, type Shot } from '@/lib/timeline/story';
+import { pick, updateShot, type Shot } from '@/lib/timeline/story';
 import s from './scenes.module.css';
 
 export function LabelDialog({
@@ -23,9 +23,15 @@ export function LabelDialog({
     const upload = useRef<HTMLInputElement>(null);
     const task = useRef<AbortController | null>(null);
     const [model, choose] = useState(scene.labelModel);
+    const [finish, setFinish] = useState<NonNullable<Shot['labelFinish']>>(
+        scene.labelFinish ?? 'auto',
+    );
     const [status, report] = useState('');
     const [error, fail] = useState('');
     const take = scene.video[0];
+    const source = take?.protectedFrom
+        ? scene.video.find((t) => t.id === take.protectedFrom)
+        : take;
     function dismiss() {
         task.current?.abort();
         close();
@@ -35,7 +41,13 @@ export function LabelDialog({
         else fail('Make room in your project and try again.');
     }
     function link(labelModel?: File) {
-        apply(updateShot(p, scene.id, (q) => ({ ...q, labelModel })));
+        apply(
+            updateShot(p, scene.id, (q) => ({
+                ...q,
+                labelModel,
+                labelFinish: labelModel ? finish : undefined,
+            })),
+        );
     }
     async function run() {
         if (!model || task.current) return;
@@ -47,12 +59,16 @@ export function LabelDialog({
         try {
             const { protectScene, productModel } = await import('./model3d/protect');
             signal.throwIfAborted();
-            if (!take || take.protectedFrom) {
+            if (!source) {
                 await productModel(model);
                 signal.throwIfAborted();
                 link(model);
             } else {
-                const next = await protectScene(p, scene.id, model, wrap, signal, report);
+                // Reapply from the raw take, never from an older composite.
+                const selected = updateShot(p, scene.id, (q) =>
+                    pick({ ...q, labelFinish: finish }, 'video', source),
+                );
+                const next = await protectScene(selected, scene.id, model, wrap, signal, report);
                 signal.throwIfAborted();
                 apply(next);
             }
@@ -91,8 +107,8 @@ export function LabelDialog({
                 </button>
             </header>
             <p>
-                Use the .ff3d project that matches the first frame. Final Frame tracks the product
-                and draws it in front of splashes and other effects.
+                Match the first frame with its .ff3d project. Splashes can pass in front of the
+                print. The original take stays available.
             </p>
             <div className={s.runBox}>
                 <button
@@ -128,11 +144,27 @@ export function LabelDialog({
                         Download linked 3D project
                     </button>
                 )}
-                <p>One labelled product · Gentle movement · Up to 16 seconds</p>
+                <label className={s.surface}>
+                    Surface
+                    <select
+                        aria-label="Surface"
+                        disabled={!!status}
+                        value={finish}
+                        onChange={(e) => setFinish(e.target.value as typeof finish)}
+                    >
+                        <option value="auto">Automatic</option>
+                        <option value="original">Keep original</option>
+                        <option value="chilled">Chilled drink</option>
+                    </select>
+                </label>
+                <p>
+                    Chilled drinks get condensation on cans and bottles. Choose Keep original to
+                    leave the existing finish.
+                </p>
             </div>
             <p>
-                Runs on this device for free. Keeps the original take and sound. New clips in this
-                scene use the linked model automatically.
+                One product, gentle movement, up to 16 seconds. Free on this device. Applies to new
+                clips in this scene.
             </p>
             {error && (
                 <p role="alert" className={s.warning}>
@@ -148,15 +180,13 @@ export function LabelDialog({
                 ) : (
                     <>
                         {scene.labelModel && <button onClick={() => link()}>Unlink model</button>}
-                        <button
-                            className={s.cta}
-                            disabled={
-                                !model || (!!take?.protectedFrom && model === scene.labelModel)
-                            }
-                            onClick={() => void run()}
-                        >
+                        <button className={s.cta} disabled={!model} onClick={() => void run()}>
                             <ShieldCheck />
-                            {!take || take.protectedFrom ? 'Link model' : 'Protect take'}
+                            {!source
+                                ? 'Link model'
+                                : take.protectedFrom
+                                  ? 'Update from original'
+                                  : 'Protect take'}
                         </button>
                     </>
                 )}

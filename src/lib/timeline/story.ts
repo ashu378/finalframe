@@ -25,6 +25,7 @@ export type Take = {
 };
 export type Shot = {
     labelModel?: File;
+    labelFinish?: 'auto' | 'chilled' | 'original';
     id: string;
     text: string;
     camera: string;
@@ -279,7 +280,7 @@ export function productScene(p: Project, image: Asset, model: File) {
     if ((p.items.length || st.shots.length) && format !== p.format)
         throw Error('Match the 3D frame to this edit’s ' + p.format + ' format first.');
     const q = shot(
-        'Film a product reveal. Let the light move across the set. Keep the packaging and all lettering intact.',
+        'Film a product reveal. Let the light move across the set. Keep the packaging and lettering intact. If water splashes, let it cross the front and back, leave droplets on contact and clear the label for the final shot.',
     );
     q.camera =
         'A gentle push in. Keep the entire product visible, label facing the camera throughout.';
