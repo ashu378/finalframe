@@ -2,6 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
     portraitIssue,
+    checkPortrait,
     voiceClip,
     portraitFrame,
     suggestedEnd,
@@ -83,4 +84,33 @@ test('a long voice memo has a quiet suggested end, a short one stays whole', () 
     const end = suggestedEnd({ ...audio, duration: 48 });
     assert.ok(end > 22 && end < 22.5);
     assert.equal(suggestedEnd({ ...audio, duration: 12.5 }), 12.5);
+});
+
+test('a stalled checker retries once, respects the face result and releases its workers', async () => {
+    const original = { Worker: globalThis.Worker, createImageBitmap: globalThis.createImageBitmap };
+    let tries = 0,
+        stopped = 0;
+    globalThis.createImageBitmap = async () => ({ width: 500, height: 640, close() {} });
+    globalThis.Worker = class {
+        postMessage() {
+            if (++tries === 2) this.onmessage({ data: { faces: [front, front] } });
+            else this.onerror();
+        }
+        terminate() {
+            stopped++;
+        }
+    };
+    try {
+        await assert.rejects(checkPortrait({ size: 1000 }), /More than one/);
+        assert.equal(tries, 2);
+        assert.equal(stopped, 2);
+        await assert.rejects(checkPortrait({ size: 1000 }), /Photo check unavailable/);
+        assert.equal(tries, 4);
+        assert.equal(stopped, 4);
+    } finally {
+        for (const [key, value] of Object.entries(original)) {
+            if (value === undefined) delete globalThis[key];
+            else globalThis[key] = value;
+        }
+    }
 });

@@ -19,6 +19,7 @@ async function readFile(source: File | string) {
 }
 
 function useCheck<T>(source: Source, inspect: (file: File) => Promise<T>) {
+    const [attempt, setAttempt] = useState(0);
     const [state, setState] = useState<{
         source: Source;
         inspect: typeof inspect;
@@ -48,8 +49,10 @@ function useCheck<T>(source: Source, inspect: (file: File) => Promise<T>) {
         return () => {
             active = false;
         };
-    }, [source, inspect]);
-    return state && state.source === source && state.inspect === inspect ? state : undefined;
+    }, [source, inspect, attempt]);
+    return state && state.source === source && state.inspect === inspect
+        ? { ...state, retry: () => setAttempt((n) => n + 1) }
+        : undefined;
 }
 
 export function usePortraitReview(source: Source) {
@@ -87,6 +90,14 @@ export function usePresenterMedia(profile?: { portraitUrl?: string; recordingUrl
     const [format, setFormat] = useState('');
     const inspectPhoto = useCallback((file: File) => preparePortrait(file, format), [format]);
     const image = useCheck(photoSource, inspectPhoto);
+    const [slow, setSlow] = useState(false);
+    const checking = Boolean(photoSource && !image);
+    useEffect(() => {
+        setSlow(false);
+        if (!checking) return;
+        const timer = setTimeout(() => setSlow(true), 8000);
+        return () => clearTimeout(timer);
+    }, [checking, photoSource, format]);
     const sound = useCheck(take || profile?.recordingUrl, inspectVoice);
     const buffer = sound?.value?.buffer;
     const duration = buffer?.duration ?? 0;
@@ -171,9 +182,21 @@ export function usePresenterMedia(profile?: { portraitUrl?: string; recordingUrl
                                   image.value.format.toLowerCase() +
                                   ' framing and eye contact.'
                                 : photoSource
-                                  ? 'Checking your photo on this device…'
+                                  ? slow
+                                      ? 'The face checker can take a few minutes to load the first time. Keep this page open. It retries once if interrupted.'
+                                      : 'Checking your photo on this device…'
                                   : '')}
                     </p>
+                    {(image?.error?.startsWith('Photo check unavailable') ||
+                        image?.error?.startsWith('Could not load')) && (
+                        <button
+                            type="button"
+                            className="text-sm font-medium underline"
+                            onClick={image.retry}
+                        >
+                            Retry photo check
+                        </button>
+                    )}
                 </div>
             </div>
             <div className="space-y-3 border-t border-border pt-5">

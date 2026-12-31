@@ -21,12 +21,42 @@ export function portraitIssue(faces, width, height) {
     return '';
 }
 
+// A slow first model download can stall. Retry only worker errors, never a face decision.
+async function detectFaces(image, w, h) {
+    for (let attempt = 0; attempt < 2; attempt++) {
+        // Each transfer consumes its bitmap. Keep the original open until both attempts finish.
+        const bitmap = await createImageBitmap(image, {
+            resizeWidth: w,
+            resizeHeight: h,
+            resizeQuality: 'high',
+        });
+        let worker, timer;
+        try {
+            worker = new Worker('/performance-worker.js?v=3');
+            return await new Promise((resolve, reject) => {
+                const stop = () => reject(Error('Face detector failed'));
+                timer = setTimeout(stop, 180000);
+                worker.onerror = worker.onmessageerror = stop;
+                worker.onmessage = ({ data }) =>
+                    Array.isArray(data?.faces) ? resolve(data.faces) : stop();
+                worker.postMessage({ portrait: true, image: bitmap }, [bitmap]);
+            });
+        } catch {
+            // The next attempt starts after cleanup.
+        } finally {
+            clearTimeout(timer);
+            worker?.terminate();
+            bitmap.close();
+        }
+    }
+    throw Error('Photo check unavailable. Check your connection and try again.');
+}
+
 export async function checkPortrait(file) {
     if (!file.size || file.size > 16_000_000) throw Error('Choose a photo under 16 MB.');
     const image = await createImageBitmap(file).catch(() => {
         throw Error('Choose a readable JPEG, PNG or WebP portrait.');
     });
-    let worker, timer;
     try {
         const { width, height } = image;
         if (Math.min(width, height) < 384)
@@ -34,27 +64,12 @@ export async function checkPortrait(file) {
         const scale = Math.min(1, 1024 / Math.max(width, height));
         const w = Math.round(width * scale),
             h = Math.round(height * scale);
-        const bitmap = await createImageBitmap(image, {
-            resizeWidth: w,
-            resizeHeight: h,
-            resizeQuality: 'high',
-        });
-        const failed = 'Photo check unavailable. Try again in an up-to-date browser before continuing.';
-        const faces = await new Promise((resolve, reject) => {
-            worker = new Worker('/performance-worker.js?v=3');
-            const stop = () => reject(Error(failed));
-            timer = setTimeout(stop, 90000);
-            worker.onerror = stop;
-            worker.onmessage = ({ data }) => (Array.isArray(data.faces) ? resolve(data.faces) : stop());
-            worker.postMessage({ portrait: true, image: bitmap }, [bitmap]);
-        });
+        const faces = await detectFaces(image, w, h);
         const issue = portraitIssue(faces, w, h);
         if (issue) throw Error(issue);
         return { width, height, centerX: faces[0][1][0] / w, centerY: faces[0][1][1] / h };
     } finally {
         image.close();
-        worker?.terminate();
-        clearTimeout(timer);
     }
 }
 
