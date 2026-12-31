@@ -136,3 +136,31 @@ textarea {
 #result summary {
     cursor: pointer;
 }
+.intro a {
+    color: #d1f0aa;
+}
+.range {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 16px;
+    margin-top: 16px;
+}
+.range label {
+    margin: 0;
+}
+.range input {
+    width: 6em;
+    font: inherit;
+    color: inherit;
+    background: #141a15;
+    border: 1px solid #697969;
+    border-radius: 6px;
+    padding: 6px;
+}
+#clip-player {
+    width: 100%;
+}
+#photo-check,
+#voice-check {
+    color: #f8d590;
+}

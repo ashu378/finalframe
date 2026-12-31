@@ -3,7 +3,7 @@
 // Only fixed, same-origin model paths are accepted. No recording is stored.
 const base = self.location.origin + '/vision-1.5.0';
 let face, hands, body, surface;
-async function prepare() {
+async function prepare(portrait = false) {
     importScripts(base + '/vision_bundle.js');
     const files = await Vision.FilesetResolver.forVisionTasks(base);
     // Three tasks share this binary. Even with HTTP caching disabled, a
@@ -12,21 +12,22 @@ async function prepare() {
     if (!binary.ok) throw Error('The tracking engine could not load.');
     const url = URL.createObjectURL(await binary.blob());
     try {
-        await startTrackers({ ...files, wasmBinaryPath: url });
+        await startTrackers({ ...files, wasmBinaryPath: url }, portrait);
     } finally {
         URL.revokeObjectURL(url);
     }
 }
-async function startTrackers(files) {
+async function startTrackers(files, portrait) {
     const options = (name) => ({
         baseOptions: { modelAssetPath: base + '/' + name + '.task', delegate: 'CPU' },
-        runningMode: 'VIDEO',
+        runningMode: portrait ? 'IMAGE' : 'VIDEO',
     });
     face = await Vision.FaceLandmarker.createFromOptions(files, {
         ...options('face_landmarker'),
         numFaces: 2,
         outputFaceBlendshapes: true,
     });
+    if (portrait) return;
     hands = await Vision.HandLandmarker.createFromOptions(files, {
         ...options('hand_landmarker'),
         numHands: 2,
@@ -108,7 +109,20 @@ function measure(frame, ms, full) {
 }
 self.onmessage = async ({ data }) => {
     try {
-        if (data.init) {
+        if (data.portrait) {
+            await prepare(true);
+            const frame = data.image;
+            const canvas = new OffscreenCanvas(frame.width, frame.height);
+            canvas.getContext('2d').drawImage(frame, 0, 0);
+            const result = face.detect(canvas);
+            // Only return the measurements needed by the local photo check.
+            self.postMessage({ faces: result.faceLandmarks.map(mesh => {
+                const points = {};
+                for (const id of [1, 10, 13, 14, 33, 61, 133, 152, 168, 234, 263, 291, 362, 454])
+                    points[id] = [mesh[id].x * frame.width, mesh[id].y * frame.height];
+                return points;
+            }) });
+        } else if (data.init) {
             await prepare();
             self.postMessage({ ready: true });
         } else self.postMessage(measure(data.image, data.ms, data.full));

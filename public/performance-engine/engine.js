@@ -132,7 +132,7 @@ export class Engine {
     // CPU delegate: closest to the Python package's MediaPipe (also CPU)
     return FaceLandmarker.createFromOptions(fileset, {
       baseOptions: {modelAssetBuffer: new Uint8Array(await this.#model("common/face_landmarker.task")), delegate: "CPU"},
-      runningMode: "IMAGE", numFaces: 1, outputFaceBlendshapes: false, outputFacialTransformationMatrixes: false,
+      runningMode: "IMAGE", numFaces: 2, outputFaceBlendshapes: false, outputFacialTransformationMatrixes: false,
     });
   }
 
@@ -182,6 +182,7 @@ export class Engine {
     }
     const res = this.landmarker.detect(new ImageData(rgba, w, h));
     if (!res.faceLandmarks || !res.faceLandmarks.length) return null;
+    if (res.faceLandmarks.length !== 1) throw Error("Use a portrait of one person only.");
     const lm = res.faceLandmarks[0], arr = new Float32Array(lm.length * 3);
     lm.forEach((p, i) => { arr[3 * i] = p.x; arr[3 * i + 1] = p.y; arr[3 * i + 2] = p.z; });
     return arr;

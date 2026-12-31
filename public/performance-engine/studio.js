@@ -1,6 +1,7 @@
+import { checkPortrait, decodeVoice, voiceClip, suggestedEnd } from './presenter-check.mjs';
+
 const byId = (id) => document.getElementById(id);
-const face = byId('face'),
-    sound = byId('sound');
+const sound = byId('sound');
 let previewUrl,
     downloadUrl,
     enginePromise,
@@ -8,28 +9,118 @@ let previewUrl,
     projectUpload;
 
 function updateForm() {
-    const ownFace = face.value === 'custom',
-        ownSound = ['upload', 'record'].includes(sound.value);
-    byId('photo-row').hidden = !ownFace;
     byId('audio-row').hidden = sound.value !== 'upload';
     byId('script-row').hidden = sound.value !== 'script';
     byId('record-row').hidden = sound.value !== 'record';
-    if (sound.value !== 'record' && recorder?.state === 'recording')
-        recorder.stop();
-    byId('consent-row').hidden = !(ownFace || ownSound);
-    byId('sample-text').hidden = sound.value !== 'sample';
+    if (sound.value !== 'record' && recorder?.state === 'recording') recorder.stop();
     if (previewUrl) URL.revokeObjectURL(previewUrl);
     const photo = byId('photo').files[0];
-    previewUrl = ownFace && photo ? URL.createObjectURL(photo) : '';
-    byId('portrait').hidden = ownFace && !previewUrl;
-    if (!byId('portrait').hidden)
-        byId('portrait').src =
-            previewUrl || '/performances/cast/' + face.value + '.jpg';
+    previewUrl = photo ? URL.createObjectURL(photo) : '';
+    byId('portrait').hidden = !previewUrl;
+    if (previewUrl) byId('portrait').src = previewUrl;
     byId('result').hidden = true;
     byId('status').textContent = '';
+    void inspectPhoto(photo);
+    void inspectAudio(sound.value === 'upload' ? byId('audio').files[0] : undefined);
 }
 
-byId('studio').addEventListener('change', updateForm);
+let photoState, audioState, reviewed, clipUrl;
+const clipPlayer = byId('clip-player');
+function syncRender() {
+    byId('render').disabled = Boolean(
+        !byId('consent').checked ||
+        !photoState?.valid ||
+        photoState.file !== byId('photo').files[0] ||
+        (sound.value === 'upload' && (!audioState?.clip || audioState.clip !== reviewed)) ||
+        (sound.value === 'record' &&
+            (!recorded || recorded !== reviewed || recorder?.state === 'recording')) ||
+        (sound.value === 'script' && (!voicePreview || voicePreview.blob !== reviewed)),
+    );
+}
+async function inspectPhoto(file) {
+    syncRender();
+    if (file && photoState?.file === file) return;
+    const state = (photoState = { file, valid: false });
+    const label = byId('photo-check');
+    label.textContent = file ? 'Checking for one front-facing person…' : '';
+    if (!file) return;
+    try {
+        await checkPortrait(file);
+        if (state !== photoState) return;
+        state.valid = true;
+        label.textContent = 'One face detected. Check your eyes and mouth are clearly visible.';
+    } catch (e) {
+        if (state === photoState) label.textContent = e.message;
+    }
+    syncRender();
+}
+function resetClip() {
+    clipPlayer.pause();
+    clipPlayer.removeAttribute('src');
+    clipPlayer.load();
+    if (clipUrl) URL.revokeObjectURL(clipUrl);
+    clipUrl = undefined;
+}
+function selectClip() {
+    const state = audioState;
+    if (!state?.buffer) return;
+    state.clip = undefined;
+    reviewed = undefined;
+    byId('result').hidden = true;
+    resetClip();
+    try {
+        state.clip = voiceClip(
+            state.buffer,
+            byId('voice-start').valueAsNumber,
+            byId('voice-end').valueAsNumber,
+        );
+        clipPlayer.src = clipUrl = URL.createObjectURL(state.clip);
+        byId('voice-check').textContent = 'Play the selected speech through to the end to continue.';
+    } catch (e) {
+        byId('voice-check').textContent = e.message;
+    }
+    syncRender();
+}
+async function inspectAudio(file) {
+    if (file && audioState?.file === file) return;
+    const state = (audioState = { file });
+    resetClip();
+    byId('trim-row').hidden = !file;
+    syncRender();
+    if (!file) return;
+    byId('voice-check').textContent = 'Reading your recording…';
+    try {
+        const buffer = await decodeVoice(file);
+        if (state !== audioState) return;
+        state.buffer = buffer;
+        for (const key of ['voice-start', 'voice-end']) {
+            byId(key).max = buffer.duration;
+            byId(key).value = key === 'voice-start' ? 0 : suggestedEnd(buffer);
+        }
+        selectClip();
+    } catch (e) {
+        if (state === audioState) byId('voice-check').textContent = e.message;
+    }
+}
+for (const key of ['voice-start', 'voice-end']) byId(key).oninput = selectClip;
+clipPlayer.onended = () => {
+    reviewed = audioState?.clip;
+    byId('voice-check').textContent = 'Recording reviewed.';
+    syncRender();
+};
+byId('take-player').onended = () => {
+    reviewed = recorded;
+    syncRender();
+};
+byId('script-player').onended = () => {
+    reviewed = voicePreview?.blob;
+    syncRender();
+};
+
+byId('studio').addEventListener('change', (event) => {
+    if (event.target !== byId('consent')) byId('consent').checked = false;
+    updateForm();
+});
 byId('cancel').onclick = () => location.reload();
 
 async function loadEngine() {
@@ -42,15 +133,10 @@ async function loadEngine() {
     if (!globalThis.ort)
         await new Promise((resolve, reject) => {
             const script = document.createElement('script');
-            script.src =
-                'https://cdn.jsdelivr.net/npm/onnxruntime-web@1.31.1/dist/ort.webgpu.min.js';
+            script.src = 'https://cdn.jsdelivr.net/npm/onnxruntime-web@1.31.1/dist/ort.webgpu.min.js';
             script.onload = resolve;
             script.onerror = () =>
-                reject(
-                    Error(
-                        'Could not load the video engine. Check your connection and retry.',
-                    ),
-                );
+                reject(Error('Could not load the video engine. Check your connection and retry.'));
             document.head.append(script);
         });
     const engine = new Engine({
@@ -58,9 +144,7 @@ async function loadEngine() {
         onDownload: (done, total) => {
             if (done)
                 byId('status').textContent =
-                    'Downloading models · ' +
-                    Math.round(done / 1048576) +
-                    ' MB';
+                    'Downloading models · ' + Math.round(done / 1048576) + ' MB';
         },
     });
     await engine.init();
@@ -69,55 +153,41 @@ async function loadEngine() {
 
 async function sample(path) {
     const response = await fetch(path);
-    if (!response.ok)
-        throw Error(
-            'Could not load the sample. Try again or choose a local file.',
-        );
+    if (!response.ok) throw Error('Could not load the sample. Try again or choose a local file.');
     return response.blob();
 }
 
 byId('studio').onsubmit = async (event) => {
     event.preventDefault();
     scriptPlayer.pause();
-    const ownFace = face.value === 'custom',
-        ownAudio = ['upload', 'record'].includes(sound.value);
+    const ownAudio = ['upload', 'record'].includes(sound.value);
     const portrait = byId('photo').files[0],
-        audio = sound.value === 'record' ? recorded : byId('audio').files[0];
+        audio = sound.value === 'record' ? recorded : audioState?.clip;
     byId('result').hidden = true;
     try {
-        if (ownFace && !portrait) throw Error('Choose your portrait first.');
-        if (ownAudio && !audio)
-            throw Error('Choose your voice recording first.');
-        if ((ownFace || ownAudio) && !byId('consent').checked)
-            throw Error(
-                'Confirm permission to use your portrait or recording.',
-            );
+        if (!portrait) throw Error('Choose your portrait first.');
+        if (!photoState?.valid || photoState.file !== portrait)
+            throw Error('Choose one clear, front-facing portrait before rendering.');
         if (
-            (ownFace && portrait.size > 16 * 1048576) ||
-            (ownAudio && audio.size > 24 * 1048576)
+            (ownAudio && (!audio || reviewed !== audio)) ||
+            (sound.value === 'script' &&
+                (!voicePreview ||
+                    voicePreview.key !== currentVoiceKey() ||
+                    voicePreview.blob !== reviewed))
         )
-            throw Error(
-                'Choose a portrait under 16 MB and a recording under 24 MB.',
-            );
+            throw Error('Listen to the selected voice through to the end before rendering.');
+        if (!byId('consent').checked)
+            throw Error('Confirm permission to use your portrait or recording.');
+        if (portrait.size > 16 * 1048576 || (ownAudio && audio.size > 24 * 1048576))
+            throw Error('Choose a portrait under 16 MB and a recording under 24 MB.');
         byId('inputs').disabled = true;
         byId('cancel').hidden = false;
         byId('status').textContent = 'Checking the recording…';
-        const [photo, voice] = await Promise.all([
-            ownFace
-                ? portrait
-                : sample('/performances/cast/' + face.value + '.jpg'),
-            ownAudio
-                ? audio
-                : sound.value === 'script'
-                  ? synthesize()
-                  : sample('/performances/audio/room-tone.wav'),
-        ]);
+        const voice = ownAudio ? audio : voicePreview.blob;
         const context = new AudioContext();
         let duration;
         try {
-            duration = (
-                await context.decodeAudioData(await voice.arrayBuffer())
-            ).duration;
+            duration = (await context.decodeAudioData(await voice.arrayBuffer())).duration;
         } finally {
             await context.close();
         }
@@ -133,8 +203,8 @@ byId('studio').onsubmit = async (event) => {
             throw error;
         });
         const engine = await enginePromise;
-        await engine.register(photo);
-        const blob = await engine.speak(voice, { seed: 187, headMotion: 0.65 });
+        await engine.register(portrait);
+        const blob = await engine.speak(voice, { seed: 187, headMotion: 0.38 });
         if (downloadUrl) URL.revokeObjectURL(downloadUrl);
         downloadUrl = URL.createObjectURL(blob);
         byId('player').src = downloadUrl;
@@ -184,9 +254,11 @@ byId('mic').onclick = async () => {
             byId('take-player').src = recordingUrl;
             byId('take-player').hidden = false;
             byId('mic').textContent = 'Record another take';
-            byId('render').disabled = false;
-            byId('status').textContent = 'Your recording is ready to preview.';
+            syncRender();
+            byId('status').textContent = 'Play your recording to the end before rendering.';
         };
+        byId('result').hidden = true;
+        reviewed = undefined;
         recorder.start();
         recordingTimer = setTimeout(() => {
             if (recorder.state === 'recording') recorder.stop();
@@ -196,8 +268,7 @@ byId('mic').onclick = async () => {
         byId('status').textContent = 'Recording your voice…';
     } catch (error) {
         stream?.getTracks().forEach((track) => track.stop());
-        byId('status').textContent =
-            error.message || 'Could not open the microphone.';
+        byId('status').textContent = error.message || 'Could not open the microphone.';
     } finally {
         byId('mic').disabled = false;
     }
@@ -214,6 +285,8 @@ function clearVoicePreview() {
     scriptPlayer.hidden = true;
     URL.revokeObjectURL(voicePreview.url);
     voicePreview = undefined;
+    byId('result').hidden = true;
+    syncRender();
 }
 function currentVoiceKey() {
     return JSON.stringify([byId('stock-voice').value, byId('script').value.trim()]);
@@ -233,7 +306,7 @@ byId('preview-voice').onclick = async () => {
         }
         scriptPlayer.src = voicePreview.url;
         scriptPlayer.hidden = false;
-        byId('status').textContent = 'Voice preview ready.';
+        byId('status').textContent = 'Listen through to the end before rendering.';
         await scriptPlayer.play().catch(() => {});
     } catch (error) {
         byId('status').textContent = error.message || 'Could not preview this voice.';
@@ -245,19 +318,13 @@ byId('preview-voice').onclick = async () => {
 async function synthesize() {
     if (voicePreview?.key === currentVoiceKey()) return voicePreview.blob;
     const script = byId('script').value.trim();
-    if (!script)
-        throw Error('Enter the words you want the performer to speak.');
+    if (!script) throw Error('Enter the words you want the performer to speak.');
     byId('status').textContent = 'Preparing the local stock voice…';
     const worker = new Worker('./speech-worker.js', { type: 'module' });
     try {
         return await new Promise((resolve, reject) => {
             worker.onerror = (event) =>
-                reject(
-                    Error(
-                        event.message ||
-                            'Could not start the local speech model.',
-                    ),
-                );
+                reject(Error(event.message || 'Could not start the local speech model.'));
             worker.onmessage = ({ data }) => {
                 if (data.status) byId('status').textContent = data.status;
                 else if (data.error) reject(Error(data.error));
@@ -273,17 +340,13 @@ async function synthesize() {
 async function loadEnrolledPresenter() {
     byId('inputs').disabled = true;
     try {
-        byId('status').textContent =
-            'Loading your enrolled portrait and recording…';
+        byId('status').textContent = 'Loading your enrolled portrait and recording…';
         const response = await fetch('/api/studio/presenter', {
             cache: 'no-store',
         });
         const profile = await response.json();
         if (!response.ok) throw Error(profile.error);
-        const [photo, audio] = await Promise.all([
-            sample(profile.portrait),
-            sample(profile.recording),
-        ]);
+        const [photo, audio] = await Promise.all([sample(profile.portrait), sample(profile.recording)]);
         for (const [id, blob] of [
             ['photo', photo],
             ['audio', audio],
@@ -293,21 +356,19 @@ async function loadEnrolledPresenter() {
             byId(id).files = data.files;
         }
         projectAvailable = true;
-        face.value = 'custom';
         sound.value = 'upload';
         updateForm();
         byId('status').textContent =
             'Your enrolled files are ready. You can also replace the recording with a new take.';
     } catch (error) {
         byId('status').textContent =
-            error.message ||
-            'Could not load your enrolled files. You can choose them from your device.';
+            error.message || 'Could not load your enrolled files. You can choose them from your device.';
     } finally {
         byId('inputs').disabled = false;
     }
 }
-if (new URL(location.href).searchParams.get('enrolled') === '1')
-    loadEnrolledPresenter();
+if (new URL(location.href).searchParams.get('enrolled') === '1') loadEnrolledPresenter();
+else updateForm();
 
 async function workspaceRequest(body) {
     const response = await fetch('/api/studio/presenter', {
@@ -328,10 +389,7 @@ byId('save-project').onclick = async () => {
     byId('status').textContent = 'Saving the finished MP4 to your project…';
     try {
         if (!take.receipt) {
-            const digest = await crypto.subtle.digest(
-                'SHA-256',
-                await take.blob.arrayBuffer(),
-            );
+            const digest = await crypto.subtle.digest('SHA-256', await take.blob.arrayBuffer());
             const checksum = Array.from(new Uint8Array(digest), (n) =>
                 n.toString(16).padStart(2, '0'),
             ).join('');
@@ -347,20 +405,15 @@ byId('save-project').onclick = async () => {
                 credentials: 'omit',
                 redirect: 'error',
             });
-            if (!response.ok)
-                throw Error(
-                    'Storage could not receive the film. Try saving again.',
-                );
+            if (!response.ok) throw Error('Storage could not receive the film. Try saving again.');
             const { storageId } = await response.json();
             take.receipt = { ticketId: ticket.ticketId, storageId };
         }
         await workspaceRequest({ operation: 'finish', ...take.receipt });
-        if (take === projectUpload)
-            byId('status').textContent = 'Saved to your presenter project.';
+        if (take === projectUpload) byId('status').textContent = 'Saved to your presenter project.';
     } catch (error) {
         if (take === projectUpload) {
-            byId('status').textContent =
-                error.message || 'Could not save the film.';
+            byId('status').textContent = error.message || 'Could not save the film.';
             button.disabled = false;
         }
     } finally {
@@ -381,8 +434,7 @@ byId('share-film').onclick = async () => {
         });
     } catch (error) {
         if (error.name !== 'AbortError')
-            byId('status').textContent =
-                'Sharing is unavailable. Download the MP4 to your device.';
+            byId('status').textContent = 'Sharing is unavailable. Download the MP4 to your device.';
     }
 };
 byId('frame-format').onchange = () => {
@@ -399,17 +451,8 @@ byId('format-film').onclick = async () => {
     save.hidden = true;
     let input;
     try {
-        const {
-            Input,
-            BlobSource,
-            MP4,
-            Output,
-            Mp4OutputFormat,
-            BufferTarget,
-            Conversion,
-        } = await import(
-            'https://cdn.jsdelivr.net/npm/mediabunny@1.66.5/dist/bundles/mediabunny.min.mjs'
-        );
+        const { Input, BlobSource, MP4, Output, Mp4OutputFormat, BufferTarget, Conversion } =
+            await import('https://cdn.jsdelivr.net/npm/mediabunny@1.66.5/dist/bundles/mediabunny.min.mjs');
         const [width, height] = select.value.split('x').map(Number);
         input = new Input({
             formats: [MP4],
@@ -431,23 +474,19 @@ byId('format-film').onclick = async () => {
             );
         conversion.onProgress = (p) => {
             if (take === projectUpload)
-                byId('status').textContent =
-                    'Formatting the video · ' + Math.round(p * 100) + '%';
+                byId('status').textContent = 'Formatting the video · ' + Math.round(p * 100) + '%';
         };
         await conversion.execute();
         if (take !== projectUpload) return;
         if (formattedUrl) URL.revokeObjectURL(formattedUrl);
-        formattedUrl = URL.createObjectURL(
-            new Blob([target.buffer], { type: 'video/mp4' }),
-        );
+        formattedUrl = URL.createObjectURL(new Blob([target.buffer], { type: 'video/mp4' }));
         save.href = formattedUrl;
         save.download = 'final-frame-' + select.value + '.mp4';
         save.hidden = false;
         byId('status').textContent = 'Your formatted video is ready.';
     } catch (error) {
         if (take === projectUpload)
-            byId('status').textContent =
-                error.message || 'Could not format this video.';
+            byId('status').textContent = error.message || 'Could not format this video.';
     } finally {
         input?.dispose();
         button.disabled = false;

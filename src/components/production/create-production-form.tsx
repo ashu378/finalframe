@@ -1,5 +1,9 @@
 'use client';
 
+import { useConvex } from 'convex/react';
+import { api } from '../../../convex/_generated/api';
+import type { Id } from '../../../convex/_generated/dataModel';
+import { checkPortrait } from '../../../public/performance-engine/presenter-check.mjs';
 import { UgcBriefControls } from './ugc-brief-controls';
 import { EMPTY_UGC_BRIEF, parseUgcBrief, type UgcBrief } from '@/lib/production/ugc-brief';
 import { useEffect, useEffectEvent, useRef, useState } from 'react';
@@ -123,15 +127,16 @@ function CanvasImport({ count, onRestore }: { count: number; onRestore: (draft: 
     );
 }
 
-export function CreateProductionForm({ sourceVideo, website, presenter, studioId, existingProjectId, productionId, continuityOptions, initialMode, templateDefaults, productionDefaults, initialCreatorIntent }: { sourceVideo?:string; website?:{brief:string; assets:string[]}; presenter?: {name:string;portrait:string;recording:string;voice:string;clone:boolean}; initialCreatorIntent?: CreatorIntent; studioId?: string; existingProjectId?: string; productionId?: string; initialMode?: ProductionInputMode; templateDefaults?: TemplateDefaults; productionDefaults?: SelectedProductionDefaults; continuityOptions?: PlanningContinuityOptions }) {
+export function CreateProductionForm({ sourceVideo, website, presenter, studioId, existingProjectId, productionId, continuityOptions, initialMode, templateDefaults, productionDefaults, initialCreatorIntent }: { sourceVideo?:string; website?:{brief:string; assets:string[]}; presenter?: {name:string;portrait:string;recording:string;voice:string;clone:boolean;format?:OutputPreset}; initialCreatorIntent?: CreatorIntent; studioId?: string; existingProjectId?: string; productionId?: string; initialMode?: ProductionInputMode; templateDefaults?: TemplateDefaults; productionDefaults?: SelectedProductionDefaults; continuityOptions?: PlanningContinuityOptions }) {
     const router = useRouter();
+    const convex=useConvex();
     const pendingProjectId = useRef<string | undefined>(existingProjectId);
     const uploadedFiles = useRef(new Map<File, string>());
     const planningPending = useRef(false);
     const briefField = useRef<HTMLTextAreaElement>(null);
     const startsWithProductAd = !existingProjectId && initialMode === 'AD' && !initialCreatorIntent;
     const [ugcBrief, setUgcBrief] = useState<UgcBrief | undefined>(productionDefaults?.ugcBrief ?? (presenter ? {...EMPTY_UGC_BRIEF,speechMode:presenter.clone?'ON_CAMERA':'KEEP_ORIGINAL',delivery:'Use the enrolled presenter '+presenter.name+' and the supplied portrait and voice.'} : undefined));
-    const [creatorIntent,setCreatorIntent]=useState<CreatorIntent>(initialCreatorIntent??productionDefaults?.creatorIntent??{version:1,path:'CREATE_VIDEO',involvement:'KEY_STAGE_REVIEW',videoKind:startsWithProductAd||presenter||website?'ADVERTISEMENT':'CINEMATIC',visualStyle:{id:'REALISTIC'}});
+    const [creatorIntent,setCreatorIntent]=useState<CreatorIntent>(initialCreatorIntent??productionDefaults?.creatorIntent??{version:1,path:'CREATE_VIDEO',involvement:'KEY_STAGE_REVIEW',videoKind:presenter&&initialMode!=='AD'?'TALKING_HEAD':startsWithProductAd||presenter||website?'ADVERTISEMENT':'CINEMATIC',visualStyle:{id:'REALISTIC'}});
     const [useCreatorIntent,setUseCreatorIntent]=useState(Boolean(initialCreatorIntent||productionDefaults?.creatorIntent||!productionDefaults&&!templateDefaults));
     function changeCreatorIntent(value:CreatorIntent){setCreatorIntent(value);setUseCreatorIntent(true);setVideoType(legacyVideoTypeForCreatorIntent(value));if(value.path==='IMPROVE_FOOTAGE')setMode('FOOTAGE');}
 
@@ -144,7 +149,7 @@ export function CreateProductionForm({ sourceVideo, website, presenter, studioId
     const [videoType, setVideoType] = useState<VideoType>(initialCreatorIntent?legacyVideoTypeForCreatorIntent(initialCreatorIntent):productionDefaults?.videoType ?? templateDefaults?.videoType ?? legacyVideoTypeForCreatorIntent(creatorIntent));
     const [duration, setDuration] = useState(productionDefaults?.durationSeconds ?? templateDefaults?.durationSeconds ?? (startsWithProductAd ? 15 : 30));
     const requestedSeconds = timedShotList ? shotListSeconds(prompt) : duration;
-    const [outputPreset, setOutputPreset] = useState<OutputPreset>(productionDefaults?.outputPreset ?? templateDefaults?.outputPreset ?? (startsWithProductAd ? 'VERTICAL' : 'SOCIAL_VERTICAL'));
+    const [outputPreset, setOutputPreset] = useState<OutputPreset>(productionDefaults?.outputPreset ?? templateDefaults?.outputPreset ?? presenter?.format ?? (startsWithProductAd ? 'VERTICAL' : 'SOCIAL_VERTICAL'));
     const [qualityTier, setQualityTier] = useState<QualityTier>('STANDARD');
     const [files, setFiles] = useState<File[]>([]);
     const [retainedInputIds,setRetainedInputIds]=useState<string[]>(Array.from(new Set([...(productionDefaults?.inputAssets?.map(asset=>asset.id)??[]),...(presenter?[presenter.portrait,presenter.recording]:[]),...(website?.assets??[]),...(sourceVideo?[sourceVideo]:[])])));
@@ -191,6 +196,17 @@ export function CreateProductionForm({ sourceVideo, website, presenter, studioId
         setPlanError('');
         let safeFailure: string | undefined;
         try {
+            const performer=presenter??productionDefaults?.presenter;
+            if(performer){
+                safeFailure='Could not check your presenter. Open My presenter and check your photo.';
+                const media=await convex.query(api.assetStorage.resolveAuthorizedMedia,{assetId:performer.portrait as Id<'assets'>});
+                if(!media?.url)throw Error('Portrait unavailable');
+                const photo=await fetch(media.url);
+                if(!photo.ok)throw Error('Portrait unavailable');
+                try{await checkPortrait(await photo.blob());}
+                catch(error){if(error instanceof Error)safeFailure=error.message+' Update your photo in My presenter.';throw error;}
+                safeFailure=undefined;
+            }
             let projectId = options?.existingProjectId || existingProjectId || pendingProjectId.current;
             let inputAssetIds = [...(options?.inputAssetIds ?? retainedInputIds)];
             if (!projectId) {
@@ -215,7 +231,7 @@ export function CreateProductionForm({ sourceVideo, website, presenter, studioId
 
             if(useCreatorIntent){const preference=await saveProjectCreatorPreference(projectId,parseCreatorIntent(creatorIntent)!);if(!preference.success){safeFailure=preference.error;throw new Error('Preference save failed');}}
             const intent: CreateIntent = {
-                presenter: presenter ?? productionDefaults?.presenter,
+                presenter: presenter ? {portrait:presenter.portrait,recording:presenter.recording,voice:presenter.voice,clone:presenter.clone} : productionDefaults?.presenter,
                 ...(ugcBrief ? { ugcBrief: parseUgcBrief(ugcBrief) } : {}),
                 ...(useCreatorIntent?{creatorIntent:parseCreatorIntent(creatorIntent)}:{}),
                 projectId,

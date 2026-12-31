@@ -123,7 +123,7 @@ export function FilmStudio() {
         <main id="main-content" className={styles.main}>
             <nav>
                 <Link href="/">Final Frame</Link>
-                <Link href="/studio/create-performance">Create a speaking character ↗</Link>
+                <Link href="/dashboard/presenter">Create a presenter ↗</Link>
             </nav>
             <header>
                 <h1>Photo and graphics editor</h1>

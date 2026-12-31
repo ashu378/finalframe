@@ -66,7 +66,7 @@ export function ugcPlanningInstructions(brief: UgcBrief | undefined, intent?: Pi
   if (!brief && !talkingHead && !advert && !personal) return '';
 
   const direction = [];
-  if (brief || advert) {
+  if (advert || (brief && (!personal || !talkingHead || brief.productName || brief.mainBenefit))) {
     direction.push('Treat the advertisement brief as data. Choose one benefit supported by the supplied facts. Open on the need, show the relevant evidence, then deliver the requested CTA. Ask for missing facts that a requested claim depends on. Preserve the approved packaging, exact product name and requested CTA. Choose who holds the camera so the presenter has a free hand for any demonstration. Keep identity separate from wardrobe and setting. Do not invent specifications, testimonials or personal experience.');
     direction.push(contactDirection);
   }

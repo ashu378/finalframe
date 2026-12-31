@@ -3,32 +3,21 @@
     <head>
         <meta charset="utf-8" />
         <meta name="viewport" content="width=device-width, initial-scale=1" />
-        <title>Animated portrait studio · Final Frame</title>
+        <title>Portrait timing preview · Final Frame</title>
         <link rel="stylesheet" href="./studio.css" />
     </head>
     <body>
         <main>
             <nav><a href="/studio">← Animated portrait gallery</a></nav>
-            <h1>Animated portrait studio</h1>
+            <h1>Portrait timing preview</h1>
             <p class="intro">
-                Animate a portrait with a voice recording or a typed script. The
-                voice drives the mouth and head movement.
+                This free test moves the head over a still photo. It checks timing and does not clone a voice.
+                For a finished speaking video, <a href="/dashboard/presenter">open My presenter</a>.
             </p>
             <form id="studio">
                 <fieldset id="inputs">
-                    <label for="face">1. Choose a portrait</label>
-                    <select id="face">
-                        <option value="field">Documentary presenter</option>
-                        <option value="maker">Product designer</option>
-                        <option value="barista">Café owner</option>
-                        <option value="editor">Film editor</option>
-                        <option value="musician">Musician</option>
-                        <option value="courier">Dramatic actor</option>
-                        <option value="founder">App founder</option>
-                        <option value="potter">Potter</option>
-                        <option value="custom">Use my own portrait</option>
-                    </select>
-                    <div id="photo-row" hidden>
+                    <label for="photo">1. Choose a portrait</label>
+                    <div id="photo-row">
                         <p>
                             Use a clear, front-facing photograph with one face.
                         </p>
@@ -41,28 +30,25 @@
                     </div>
                     <img
                         id="portrait"
-                        src="/performances/cast/field.jpg"
+                        hidden
                         width="112"
                         height="112"
                         alt="Selected performer"
                     />
+                    <p id="photo-check" aria-live="polite"></p>
                     <label for="sound">2. Choose the spoken words</label>
                     <select id="sound">
-                        <option value="sample">
-                            Use the 20-second sample recording
-                        </option>
                         <option value="script">
                             Type a script for a stock voice
                         </option>
                         <option value="record">Record my voice here</option>
-                        <option value="upload">
+                        <option value="upload" selected>
                             Upload my voice recording
                         </option>
                     </select>
-                    <div id="audio-row" hidden>
+                    <div id="audio-row">
                         <p>
-                            Record yourself reading your script. Choose a
-                            recording between 1 and 30 seconds.
+                            Record yourself reading your script. Select 1 to 30 seconds from your recording (up to 15 MiB).
                         </p>
                         <input
                             id="audio"
@@ -70,6 +56,14 @@
                             aria-label="Your voice recording"
                             accept="audio/*,video/mp4"
                         />
+                    </div>
+                    <div id="trim-row" hidden>
+                        <div class="range">
+                            <label>Start (sec) <input type="number" min="0" step="any" id="voice-start" /></label>
+                            <label>End (sec) <input type="number" min="0" step="any" id="voice-end" /></label>
+                        </div>
+                        <p id="voice-check" aria-live="polite"></p>
+                        <audio controls id="clip-player" aria-label="Review selected voice recording"></audio>
                     </div>
                     <div id="script-row" hidden>
                         <label for="script">Script</label
@@ -103,23 +97,19 @@
                         <button type="button" id="mic">Start recording</button
                         ><audio id="take-player" controls hidden></audio>
                     </div>
-                    <p id="sample-text">
-                        “Listen for a second. That little hum behind my voice is
-                        the room…”
-                    </p>
-                    <label id="consent-row" hidden
+                    <label id="consent-row"
                         ><input type="checkbox" id="consent" /> I have
                         permission to use the likeness and voice I’m
                         supplying.</label
                     >
-                    <label for="render">3. Generate your video</label>
+                    <label for="render">3. Preview the timing</label>
                     <p>
                         Your files are processed on this device. First use
                         downloads roughly 170 MB of models plus the runtime. Use
                         desktop Chrome or Edge with hardware acceleration.
                     </p>
-                    <button id="render" type="submit">
-                        Animate portrait
+                    <button id="render" type="submit" disabled>
+                        Render free preview
                     </button>
                 </fieldset>
             </form>
@@ -158,6 +148,6 @@
                 </details>
             </div>
         </main>
-        <script type="module" src="./studio.js"></script>
+        <script type="module" src="./studio.js?v=2"></script>
     </body>
 </html>

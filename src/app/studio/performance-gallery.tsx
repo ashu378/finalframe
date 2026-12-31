@@ -63,7 +63,7 @@ export function PerformanceGallery({
                 <Link href="/">Final Frame</Link>
                 <Link href="/studio/editor">Edit video</Link>
                 <Link href="/studio/create-performance">
-                    Animate a portrait ↗
+                    Free portrait timing preview ↗
                 </Link>
             </nav>
             <header>
