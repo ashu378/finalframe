@@ -1,3 +1,4 @@
+import { PHOTO_ACCEPT } from '@/lib/photo-input';
 import { useRef } from 'react';
 import Image from 'next/image';
 import { AlignLeft, AlignCenter, ImagePlus, Upload, X, Check, ArrowUpRight } from 'lucide-react';
@@ -272,7 +273,7 @@ export function Inspector({ page, block: b, edit, update, tab, switchTab, upload
                                     ref={input}
                                     type="file"
                                     multiple
-                                    accept="image/jpeg,image/png,image/webp"
+                                    accept={PHOTO_ACCEPT}
                                     aria-label="Choose photo files"
                                     onChange={(e) => {
                                         const files = Array.from(e.target.files || []);
@@ -284,7 +285,7 @@ export function Inspector({ page, block: b, edit, update, tab, switchTab, upload
                                     <Upload />
                                     Upload photos
                                 </button>
-                                <p>JPEG, PNG or WebP up to 4 MB each.</p>
+                                <p>HEIC, HEIF, JPEG, PNG or WebP. Up to 4 MB after conversion.</p>
                                 {asset && (
                                     <>
                                         <button

@@ -1,5 +1,6 @@
 'use client';
 
+import { compatibleFiles } from '@/lib/photo-input';
 import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import {
@@ -559,7 +560,7 @@ export function WebStudio({ onClose, onScenes }: Props) {
                             done={() => show('Canvas')}
                             upload={(files) =>
                                 run('Reading photos…', async () => {
-                                    const assets = await importImages(files, page);
+                                    const assets = await importImages(await compatibleFiles(files), page);
                                     const a = assets[0];
                                     update({
                                         ...page,

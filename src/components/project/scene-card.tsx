@@ -5,6 +5,7 @@
  * Reference: MASTER_PRD.md § 5.II — Scene-by-scene storyboard
  */
 
+import { compatiblePhoto } from '@/lib/photo-input';
 import { useState, useTransition } from 'react';
 import { useRouter } from 'next/navigation';
 import { toast } from 'sonner';
@@ -157,10 +158,10 @@ export function SceneCard({
         setError(null);
 
         const formData = new FormData();
-        formData.append('file', file);
         formData.append('projectId', projectExternalId);
 
         try {
+            formData.append('file', await compatiblePhoto(file));
             const result = await uploadAsset(studioId, formData, `/productions/${projectExternalId}`);
             if (result.success && result.asset) {
                 // Optimistically add to local scene assets
@@ -300,7 +301,7 @@ export function SceneCard({
                                                         type="file"
                                                         id={`file-upload-${scene.id}`}
                                                         className="hidden"
-                                                        accept="image/*,video/*"
+                                                        accept="image/*,.heic,.heif,video/*"
                                                         onChange={handleFileUpload}
                                                         disabled={isUploading}
                                                     />

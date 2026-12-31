@@ -1,5 +1,6 @@
 'use client';
 
+import { compatiblePhoto } from '@/lib/photo-input';
 import { useConvex } from 'convex/react';
 import { api } from '../../../convex/_generated/api';
 import type { Id } from '../../../convex/_generated/dataModel';
@@ -221,7 +222,8 @@ export function CreateProductionForm({ sourceVideo, website, presenter, studioId
                         const retainedUpload = uploadedFiles.current.get(file);
                         if (retainedUpload) { inputAssetIds.push(retainedUpload); continue; }
                         const formData = new FormData();
-                        formData.append('file', file);
+                        try { formData.append('file', await compatiblePhoto(file)); }
+                        catch (error) { safeFailure = error instanceof Error ? error.message : 'Could not prepare this photo.'; throw error; }
                         const upload = await uploadAsset(studioId, formData, `/productions/${projectId}`);
                         if (!upload.success || !upload.asset?.id) { safeFailure = upload.error || 'Could not upload the selected media'; throw new Error('Media upload failed'); }
                         uploadedFiles.current.set(file, upload.asset.id);
@@ -388,7 +390,7 @@ export function CreateProductionForm({ sourceVideo, website, presenter, studioId
                     ) : null}
                 </div>
                 <div className="grid gap-4 sm:grid-cols-3"><div><label htmlFor="production-duration" className="text-sm font-semibold">Length</label>{timedShotList ? <output id="production-duration" className="mt-2 flex h-11 items-center text-sm">{requestedSeconds} seconds from shots</output> : <select id="production-duration" value={duration} onChange={(event) => setDuration(Number(event.target.value))} className="mt-2 h-11 w-full rounded-xl border border-border bg-background px-3 text-sm">{![4, 8, 15, 30, 60].includes(duration) ? <option value={duration}>{duration} seconds</option> : null}<option value={4}>4 seconds · quick test</option><option value={8}>8 seconds · short clip</option><option value={15}>15 seconds</option><option value={30}>30 seconds</option><option value={60}>60 seconds</option></select>}</div><div><label htmlFor="production-output" className="text-sm font-semibold">Where it will go</label><select id="production-output" value={outputPreset} onChange={(event) => setOutputPreset(event.target.value as OutputPreset)} className="mt-2 h-11 w-full rounded-xl border border-border bg-background px-3 text-sm">{outputPreset === 'SOCIAL_VERTICAL' ? <option value="SOCIAL_VERTICAL">Vertical · 9:16 (saved format)</option> : null}{OUTPUT_PRESETS.map((preset) => <option key={preset.id} value={preset.id}>{preset.label} · {preset.aspectRatio}</option>)}</select></div><div><label htmlFor="production-quality" className="text-sm font-semibold">Finish level</label><select id="production-quality" value={qualityTier} onChange={(event) => setQualityTier(event.target.value as QualityTier)} className="mt-2 h-11 w-full rounded-xl border border-border bg-background px-3 text-sm"><option value="ECONOMY">Quick draft</option><option value="STANDARD">Standard</option><option value="PREMIUM">Polished</option></select></div></div>
-                {!timedShotList && <label className="flex min-h-16 cursor-pointer items-center gap-3 rounded-xl border border-dashed border-border bg-secondary/30 px-4 text-sm text-muted-foreground transition hover:border-primary hover:bg-secondary/60"><Upload className="size-5 shrink-0" aria-hidden="true" /><span>{files.length ? `${files.length} file${files.length === 1 ? '' : 's'} ready to use` : 'Add a logo, photo, clip, voice note, or reference (optional)'}</span><input type="file" multiple accept="image/*,video/*,audio/*" className="hidden" onChange={(event) => setFiles(Array.from(event.target.files || []))} /></label>}
+                {!timedShotList && <label className="flex min-h-16 cursor-pointer items-center gap-3 rounded-xl border border-dashed border-border bg-secondary/30 px-4 text-sm text-muted-foreground transition hover:border-primary hover:bg-secondary/60"><Upload className="size-5 shrink-0" aria-hidden="true" /><span>{files.length ? `${files.length} file${files.length === 1 ? '' : 's'} ready to use` : 'Add a logo, photo, clip, voice note, or reference (optional)'}</span><input type="file" multiple accept="image/*,.heic,.heif,video/*,audio/*" className="hidden" onChange={(event) => setFiles(Array.from(event.target.files || []))} /></label>}
                 <button type="button" onClick={() => requestPlan()} disabled={isSubmitting} className="min-w-11 ff-button-primary min-h-12 w-full">{isSubmitting ? <Loader2 className="size-5 animate-spin" aria-hidden="true" /> : <ArrowRight className="size-5" aria-hidden="true" />} Show me the plan</button>
                 {planError ? <p role="alert" className="rounded-xl border border-destructive/40 p-4 text-sm text-destructive">{planError}</p> : null}
             </div>

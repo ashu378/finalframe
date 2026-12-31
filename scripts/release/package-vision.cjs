@@ -45,6 +45,14 @@ async function main() {
     if (JSON.parse(await fs.readFile(path.join(vision, 'package.json'), 'utf8')).version !== '1.5.0')
         throw Error('Review the vision runtime version before updating the published models.');
     await fs.mkdir(assets, { recursive: true });
+    // This separate module is loaded only when the browser cannot decode an iPhone photo.
+    const heic = path.join(root, 'node_modules/heic-to');
+    const decoder = path.join(assets, 'heic-to-1.6.7');
+    if (JSON.parse(await fs.readFile(path.join(heic, 'package.json'), 'utf8')).version !== '1.6.7')
+        throw Error('Update the versioned HEIC worker import before publishing a new release.');
+    await fs.mkdir(decoder, { recursive: true });
+    await fs.copyFile(path.join(heic, 'dist/next/heic-to.js'), path.join(decoder, 'heic-to.js'));
+    await fs.copyFile(path.join(heic, 'LICENSE'), path.join(decoder, 'LICENSE.txt'));
     for (const file of ['vision_bundle.js', 'LICENSE', 'NOTICE'])
         await fs.copyFile(path.join(vision, file), path.join(assets, file));
     for (const name of await fs.readdir(path.join(vision, 'wasm'))) {

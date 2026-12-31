@@ -1,4 +1,5 @@
 'use client';
+import { compatibleFiles, PHOTO_ACCEPT } from '@/lib/photo-input';
 import { useEffect, useReducer, useRef, useState, type KeyboardEvent } from 'react';
 import { createPortal } from 'react-dom';
 import {
@@ -180,7 +181,7 @@ export function DesignStudio({ source, onClose, onUse, onPlan, onGrid, onRetouch
         work('Adding photos…');
         try {
             const results = await Promise.all(
-                Array.from(files, async (file) => photo(doc, await decode(file), file.name)),
+                (await compatibleFiles(files)).map(async (file) => photo(doc, await decode(file), file.name)),
             );
             add(...results);
         } catch (e) {
@@ -453,7 +454,7 @@ export function DesignStudio({ source, onClose, onUse, onPlan, onGrid, onRetouch
                                     hidden
                                     type="file"
                                     multiple
-                                    accept="image/png,image/jpeg,image/webp,image/gif,image/avif,image/bmp"
+                                    accept={PHOTO_ACCEPT + ',image/gif,image/avif,image/bmp'}
                                     onChange={(e) => {
                                         if (e.target.files) void importFiles(e.target.files);
                                         e.target.value = '';

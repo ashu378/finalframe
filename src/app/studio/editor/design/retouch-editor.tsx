@@ -1,3 +1,4 @@
+import { compatiblePhoto, PHOTO_ACCEPT } from '@/lib/photo-input';
 import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
 import {
     ArrowLeft,
@@ -390,7 +391,7 @@ export function RetouchEditor({ doc, name, onClose, onRetouch }: Props) {
         work('Opening reference…');
         fail('');
         try {
-            setInsert({ name: file.name, image: await decode(file) });
+            setInsert({ name: file.name, image: await decode(await compatiblePhoto(file)) });
             position(originalCrop);
         } catch (e) {
             fail(errorText(e));
@@ -565,7 +566,7 @@ export function RetouchEditor({ doc, name, onClose, onRetouch }: Props) {
                                                 <input
                                                     ref={picker}
                                                     type="file"
-                                                    accept="image/png,image/jpeg,image/webp,image/gif,image/avif,image/bmp"
+                                                    accept={PHOTO_ACCEPT + ',image/gif,image/avif,image/bmp'}
                                                     hidden
                                                     aria-label="Reference image"
                                                     onChange={(e) => {

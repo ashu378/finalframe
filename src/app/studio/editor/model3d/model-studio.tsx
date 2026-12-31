@@ -1,4 +1,5 @@
 'use client';
+import { compatiblePhoto, PHOTO_ACCEPT } from '@/lib/photo-input';
 import { useEffect, useReducer, useRef, useState, type KeyboardEvent, type PointerEvent } from 'react';
 import { createPortal } from 'react-dom';
 import {
@@ -328,7 +329,7 @@ export function ModelStudio({ onClose, onUse, onAnimate }: Props) {
     function upload(file?: File) {
         if (!file) return;
         void job('Applying artwork…', async (signal) => {
-            const artwork = await readArtwork(file);
+            const artwork = await readArtwork(await compatiblePhoto(file));
             signal.throwIfAborted();
             patch({ artwork });
             seek(0);
@@ -483,7 +484,7 @@ export function ModelStudio({ onClose, onUse, onAnimate }: Props) {
                     hidden
                     type="file"
                     aria-label="Label artwork"
-                    accept="image/png,image/jpeg,image/webp"
+                    accept={PHOTO_ACCEPT}
                     onChange={(e) => {
                         upload(e.target.files?.[0]);
                         e.target.value = '';

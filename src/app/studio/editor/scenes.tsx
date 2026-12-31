@@ -1,3 +1,4 @@
+import { compatiblePhoto, PHOTO_ACCEPT } from '@/lib/photo-input';
 import { useState, useRef, useEffect } from 'react';
 import {
     ArrowDown,
@@ -172,7 +173,7 @@ function Picker({
                 hidden
                 accept={
                     kind === 'image'
-                        ? 'image/png,image/jpeg,image/webp'
+                        ? PHOTO_ACCEPT
                         : kind === 'audio'
                           ? 'audio/wav,audio/mpeg,audio/mp4'
                           : 'video/mp4'
@@ -330,7 +331,7 @@ export function Scenes({
         const target = picker!;
         select(undefined);
         void run('Reading media…', async () => {
-            const next = file ? await importBatch(p, [file], false, 0, wrap) : p;
+            const next = file ? await importBatch(p, [await compatiblePhoto(file)], false, 0, wrap) : p;
             const a = m || next.media[next.media.length - 1];
             const kind = target.kind;
             if (!a || a.kind !== (kind === 'voice' ? 'audio' : kind === 'reference' ? 'image' : kind))

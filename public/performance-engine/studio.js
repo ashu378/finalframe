@@ -1,3 +1,4 @@
+import { compatiblePhoto, isHeicPhoto } from './photo-input.mjs';
 import { checkPortrait, decodeVoice, voiceClip, suggestedEnd } from './presenter-check.mjs';
 
 const byId = (id) => document.getElementById(id);
@@ -13,11 +14,7 @@ function updateForm() {
     byId('script-row').hidden = sound.value !== 'script';
     byId('record-row').hidden = sound.value !== 'record';
     if (sound.value !== 'record' && recorder?.state === 'recording') recorder.stop();
-    if (previewUrl) URL.revokeObjectURL(previewUrl);
     const photo = byId('photo').files[0];
-    previewUrl = photo ? URL.createObjectURL(photo) : '';
-    byId('portrait').hidden = !previewUrl;
-    if (previewUrl) byId('portrait').src = previewUrl;
     byId('result').hidden = true;
     byId('status').textContent = '';
     void inspectPhoto(photo);
@@ -41,11 +38,22 @@ async function inspectPhoto(file) {
     syncRender();
     if (file && photoState?.file === file) return;
     const state = (photoState = { file, valid: false });
+    if (previewUrl) URL.revokeObjectURL(previewUrl);
+    byId('portrait').hidden = true;
+    byId('portrait').removeAttribute('src');
     const label = byId('photo-check');
     label.textContent = file ? 'Checking for one front-facing person…' : '';
     if (!file) return;
     try {
-        await checkPortrait(file);
+        if (!file.size || file.size > 16_000_000) throw Error('Choose a photo under 16 MB.');
+        if (isHeicPhoto(file)) label.textContent = 'Converting the photo on this device…';
+        state.ready = await compatiblePhoto(file);
+        if (state !== photoState) return;
+        previewUrl = URL.createObjectURL(state.ready);
+        byId('portrait').src = previewUrl;
+        byId('portrait').hidden = false;
+        label.textContent = 'Checking for one front-facing person…';
+        await checkPortrait(state.ready);
         if (state !== photoState) return;
         state.valid = true;
         label.textContent = 'One face detected. Check your eyes and mouth are clearly visible.';
@@ -180,6 +188,7 @@ byId('studio').onsubmit = async (event) => {
             throw Error('Confirm permission to use your portrait or recording.');
         if (portrait.size > 16 * 1048576 || (ownAudio && audio.size > 24 * 1048576))
             throw Error('Choose a portrait under 16 MB and a recording under 24 MB.');
+        const preparedPortrait = photoState.ready;
         byId('inputs').disabled = true;
         byId('cancel').hidden = false;
         byId('status').textContent = 'Checking the recording…';
@@ -203,7 +212,7 @@ byId('studio').onsubmit = async (event) => {
             throw error;
         });
         const engine = await enginePromise;
-        await engine.register(portrait);
+        await engine.register(preparedPortrait);
         const blob = await engine.speak(voice, { seed: 187, headMotion: 0.38 });
         if (downloadUrl) URL.revokeObjectURL(downloadUrl);
         downloadUrl = URL.createObjectURL(blob);

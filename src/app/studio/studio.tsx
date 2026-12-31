@@ -1,4 +1,5 @@
 'use client';
+import { compatiblePhoto, PHOTO_ACCEPT } from '@/lib/photo-input';
 import Link from 'next/link';
 import { useEffect, useRef, useState } from 'react';
 import {
@@ -96,7 +97,7 @@ export function FilmStudio() {
                 title.trim() || film.title,
                 format,
                 music,
-                portrait,
+                portrait ? await compatiblePhoto(portrait) : null,
                 voice,
                 active.signal,
                 (value) => {
@@ -234,7 +235,7 @@ export function FilmStudio() {
                                 Portrait
                                 <input
                                     type="file"
-                                    accept="image/jpeg,image/png,image/webp"
+                                    accept={PHOTO_ACCEPT}
                                     onChange={(e) =>
                                         fileInput(e.target.files?.[0], 'image')
                                     }

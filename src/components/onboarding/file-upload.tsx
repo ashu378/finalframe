@@ -1,5 +1,6 @@
 'use client';
 
+import { compatiblePhoto } from '@/lib/photo-input';
 import { useId, useState } from 'react';
 import { useMutation, useQuery } from 'convex/react';
 import { api } from '../../../convex/_generated/api';
@@ -28,8 +29,9 @@ export function FileUpload({
     async function handleFileChange(event: React.ChangeEvent<HTMLInputElement>) {
         try {
             setUploading(true);
-            const file = event.target.files?.[0];
-            if (!file) return;
+            const selected = event.target.files?.[0];
+            if (!selected) return;
+            const file = await compatiblePhoto(selected);
 
             const studioExternalId = account?.studio?.externalId;
             if (!studioExternalId) throw new Error('Create your studio before uploading media.');
@@ -55,7 +57,7 @@ export function FileUpload({
                     id={inputId}
                     label={label}
                     type="file"
-                    accept={accept}
+                    accept={accept.includes('image/*') ? accept + ',.heic,.heif' : accept}
                     onChange={handleFileChange}
                     disabled={uploading}
                     className="min-h-12 w-full min-w-0 max-w-full text-base"

@@ -1,5 +1,6 @@
 'use client';
 
+import { PHOTO_ACCEPT, isHeicPhoto } from '@/lib/photo-input';
 import { useCallback, useEffect, useState } from 'react';
 import {
     checkPortrait,
@@ -133,7 +134,7 @@ export function usePresenterMedia(profile?: { portraitUrl?: string; recordingUrl
     const playing = current?.file;
     const listened = Boolean(playing && heard === playing);
     const voiceUrl = usePreview(playing),
-        photoUrl = usePreview(image?.value?.file ?? photo);
+        photoUrl = usePreview(image?.value?.file ?? (photo && !isHeicPhoto(photo) ? photo : undefined));
     const changePhoto = Boolean(photo || image?.value?.adjusted);
     const changeAudio = Boolean(take || sound?.value?.convert || start !== 0 || end !== duration);
     const changed = changePhoto || changeAudio;
@@ -141,7 +142,7 @@ export function usePresenterMedia(profile?: { portraitUrl?: string; recordingUrl
     const fields = (
         <div className="space-y-5">
             <div className="flex flex-col gap-4 sm:flex-row">
-                {(photoUrl || profile?.portraitUrl) && (
+                {(photoUrl || (!photo && profile?.portraitUrl)) && (
                     <img
                         className="h-40 w-32 rounded-xl bg-black/30 object-contain"
                         src={photoUrl || profile?.portraitUrl}
@@ -154,13 +155,14 @@ export function usePresenterMedia(profile?: { portraitUrl?: string; recordingUrl
                         <input
                             className="mt-2 block w-full text-sm"
                             type="file"
-                            accept="image/png,image/jpeg,image/webp"
+                            accept={PHOTO_ACCEPT}
                             onChange={(e) => setPhoto(e.target.files?.[0])}
                         />
                     </label>
                     <p className="text-sm text-muted-foreground">
                         One person, chest up. Face the lens with your mouth relaxed and both eyes
-                        visible.
+                        visible. You can use HEIC, HEIF, JPEG, PNG or WebP up to 16 MB. iPhone photos in
+                        HEIC or HEIF are converted to JPEG on this device.
                     </p>
                     <label className="block text-sm">
                         Video shape

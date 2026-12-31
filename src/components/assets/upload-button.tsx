@@ -1,5 +1,6 @@
 'use client';
 
+import { compatiblePhoto } from '@/lib/photo-input';
 import { useState, useRef } from 'react';
 import { Button } from '@/components/ui/button';
 import { Upload, Loader2 } from 'lucide-react';
@@ -32,7 +33,7 @@ export function UploadButton({ studioId, projectExternalId }: { studioId: string
         for (const [index, file] of fileArray.entries()) {
             const { id } = newUploads[index];
             try {
-                await uploadLibraryFile(file, { studioExternalId: studioId, projectExternalId }, begin, finish);
+                await uploadLibraryFile(await compatiblePhoto(file), { studioExternalId: studioId, projectExternalId }, begin, finish);
                 setUploads(prev => prev.map(u => u.id === id ? { ...u, status: 'success', progress: 100 } : u));
             } catch {
                 setUploads(prev => prev.map(u => u.id === id ? { ...u, status: 'error' } : u));
@@ -72,7 +73,7 @@ export function UploadButton({ studioId, projectExternalId }: { studioId: string
                 ref={inputRef}
                 className="hidden"
                 multiple
-                accept="image/*,video/*,audio/*"
+                accept="image/*,.heic,.heif,video/*,audio/*"
                 onChange={(e) => e.target.files && handleUpload(e.target.files)}
                 disabled={isUploading}
             />

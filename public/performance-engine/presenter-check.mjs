@@ -1,3 +1,5 @@
+import { compatiblePhoto } from './photo-input.mjs';
+
 // Shared by the signed-in presenter, production workspace and standalone studio.
 // Compare geometry in pixels so a portrait aspect ratio cannot skew the angles.
 export function portraitIssue(faces, width, height) {
@@ -54,8 +56,9 @@ async function detectFaces(image, w, h) {
 
 export async function checkPortrait(file) {
     if (!file.size || file.size > 16_000_000) throw Error('Choose a photo under 16 MB.');
+    file = await compatiblePhoto(file);
     const image = await createImageBitmap(file).catch(() => {
-        throw Error('Choose a readable JPEG, PNG or WebP portrait.');
+        throw Error('Choose a readable HEIC, HEIF, JPEG, PNG or WebP portrait.');
     });
     try {
         const { width, height } = image;
@@ -86,7 +89,9 @@ export function portraitFrame({ width, height, centerX, centerY }, choice) {
     const y = Math.max(0, Math.min(height - sourceH, centerY * height - sourceH * 0.44));
     return { format, w, h, x, y, sourceW, sourceH };
 }
-export async function preparePortrait(file, choice) {
+export async function preparePortrait(source, choice) {
+    if (!source.size || source.size > 16_000_000) throw Error('Choose a photo under 16 MB.');
+    const file = await compatiblePhoto(source);
     // Validate the uncropped original first. Never remove a bystander to pass the check.
     const original = await checkPortrait(file);
     const { format, w, h, x, y, sourceW, sourceH } = portraitFrame(original, choice);
@@ -97,7 +102,7 @@ export async function preparePortrait(file, choice) {
         ['image/jpeg', 'image/png'].includes(file.type) &&
         file.size < 3500000
     )
-        return { file, format, adjusted: false };
+        return { file, format, adjusted: source !== file };
     const canvas = document.createElement('canvas');
     canvas.width = w;
     canvas.height = h;

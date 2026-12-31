@@ -1,4 +1,5 @@
 'use client';
+import { compatibleFiles, PHOTO_ACCEPT } from '@/lib/photo-input';
 import { useEffect, useRef, useState, useCallback, type ReactNode } from 'react';
 import {
     Box,
@@ -387,7 +388,7 @@ export function Editor({
     }, [p, busy]);
     function importFiles(files: File[], force = false) {
         return job('Reading media…', async () => {
-            const next = await importBatch(p, files, force || (!p.items.length && !graph), t, wrap);
+            const next = await importBatch(p, await compatibleFiles(files), force || (!p.items.length && !graph), t, wrap);
             const index = next.items[p.items.length];
             if (!change(next, index?.id)) throw Error('Could not add this selection.');
             tab('Media');
@@ -887,7 +888,7 @@ export function Editor({
                     </div>
                     {!p.media.length ? (
                         <p>
-                            Drop MP4, JPG, PNG, WebP, MP3, WAV or subtitles here. Up to five minutes and
+                            Drop MP4, HEIC, HEIF, JPG, PNG, WebP, MP3, WAV or subtitles here. Up to five minutes and
                             512 MB.
                         </p>
                     ) : (
@@ -1057,7 +1058,7 @@ export function Editor({
                 ref={picker}
                 multiple
                 type="file"
-                accept="video/mp4,image/jpeg,image/png,image/webp,audio/mpeg,audio/wav,audio/mp4,.srt,.vtt"
+                accept={'video/mp4,' + PHOTO_ACCEPT + ',audio/mpeg,audio/wav,audio/mp4,.srt,.vtt'}
                 onChange={(e) => {
                     const chosen = [...(e.target.files || [])];
                     e.target.value = '';
