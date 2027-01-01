@@ -1,0 +1,33 @@
+const assert = require('node:assert/strict');
+const {fixture} = require('./backend-fixture.cjs');
+const ids = ['image','b'];
+const args = {
+  studioExternalId:'studio',projectExternalId:'external',productionId:'production',workflow:'REALISTIC_AI_SKIT',
+  inputMode:'VOICE',durationSeconds:9.6,language:'en',outputPreset:'VERTICAL',estimate:{source:'MANUAL'},
+  input:{onlyIfEmpty:true,inputAssetIds:ids,qualityTier:'STANDARD'},
+  plan:{sequences:[{title:'Presenter',scenes:[{title:'Direct address',shots:[{
+    title:'To camera',prompt:'Speak directly to camera.',durationSeconds:9.6,requiredAssetIds:ids,
+    metadata:{operation:'LIP_SYNC',audioPolicy:'USE_RECORDING',videoTask:'EDIT',aspectRatio:'9:16',resolution:'1080p',
+      avatarPerformance:{profile:'avatar6',portraitAssetId:'image',recordingAssetId:'b',resolution:'1080p',permissionConfirmed:true},
+      referenceBindings:[{assetId:'image',alias:'speaker',role:'IDENTITY'},{assetId:'b',alias:'speech',role:'RECORDING'}]}
+  }]}]}]},
+};
+async function check(input) {
+  const c=fixture();
+  Object.assign(c.rows.get('production'),{currentVersionId:undefined,externalProjectId:'external'});
+  c.rows.get('project').externalId='external';
+  for(const id of ids) c.put('assets',{_id:id,projectId:'project',scope:'PROJECT',mimeType:id==='image'?'image/jpeg':'audio/wav'});
+  const create = a=>c.call('productions','createPlan',a);
+  const first=await create(input);
+  assert.equal(c.rows.get(first.versionId).status,'DRAFT');
+  const shot=[...c.rows.values()].find(r=>r._table==='shots');
+  assert.deepEqual(shot.requiredAssetIds,ids);
+  assert.equal(shot.metadata.avatarPerformance.recordingAssetId,'b');
+  assert.equal((await create(input)).versionId,first.versionId);
+  await assert.rejects(create({...input,idempotencyKey:'concurrent-creation'}),/PRESENTER_PLAN_EXISTS/);
+  assert.equal(c.rows.get('production').currentPlanId,first.planId);
+  assert.equal(c.count('shots'),1);
+  assert.equal(c.count('generationJobs'),0);
+  console.log('PASS single presenter draft, repeat submission, competing plan and zero generation jobs');
+}
+check(process.argv[2]?require(process.argv[2]):args).catch(e=>{console.error(e);process.exitCode=1});

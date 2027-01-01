@@ -350,6 +350,12 @@ export async function createCanonicalPlan(ctx: MutationCtx, args: Infer<typeof c
     const {planningVideoContract:_routingEvidence,...identityInput}=canonicalInput;
     const idempotencyKey = requireIdempotencyKey(args.idempotencyKey?.trim() || `canonical-plan:${args.projectExternalId}:${fingerprint({ input: identityInput, plan: args.plan, estimate: args.estimate })}`);
     const existingPlan = await findPlanByKey(ctx, production._id, idempotencyKey);
+    // The presenter shortcut may race another tab creating a plan. Never
+    // move the production pointer away from a plan created in the meantime.
+    if (sourceInput.onlyIfEmpty === true && (production.currentVersionId ||
+      (production.currentPlanId && production.currentPlanId !== existingPlan?._id))) {
+      throw new Error("PRESENTER_PLAN_EXISTS");
+    }
     if (existingPlan) {
       const timestamp = now();
       const version = await ensureDraftVersion(ctx, production, existingPlan, idempotencyKey, timestamp);

@@ -30,7 +30,7 @@ export function VisualStoryboard({ data, onExploreAngles }: VisualStoryboardProp
   const router=useRouter(),copyVersion=useMutation(copyApproved);
   const [copyPending,startCopy]=useTransition(),[copyError,setCopyError]=useState(''),[copyMessage,setCopyMessage]=useState('');
   const view = useQuery(query, data.versionId ? { productionId: data.productionId, productionVersionId: data.versionId, offset } : 'skip') as StoryboardView | undefined;
-  const mediaHref = `/dashboard/projects/${encodeURIComponent(data.projectExternalId)}/workspace/media?production=${encodeURIComponent(data.productionId)}`;
+  const mediaHref = `/dashboard/projects/${encodeURIComponent(data.projectExternalId)}/workspace/media?production=${encodeURIComponent(data.productionId)}#files`;
   if (!data.versionId) return <section className="ff-card p-6"><h2 className="text-xl font-semibold">Visual storyboard</h2><p className="mt-2 text-sm text-muted-foreground">Create a production plan to start arranging its shots.</p></section>;
   if (!view) return <p role="status" className="ff-card p-6">Loading this production’s storyboard…</p>;
   const editable = view.canEdit && view.versionState === 'DRAFT';

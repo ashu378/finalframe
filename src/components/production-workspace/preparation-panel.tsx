@@ -132,6 +132,6 @@ export function PreparationPanel({ productionId, projectId, voices, assets, canE
       {playback?.url && playback.assetId === job.assetId && (state?.reference
         ? <VoiceComparison key={job.assetId} originalId={state.reference} takeUrl={playback.url} />
         : <audio key={job.assetId} src={playback.url} controls className="w-full" aria-label="Preview generated speech"/>)}
-      {job.assetId && <><p>Prepared media is saved in the project library. Review it before use.</p>{onPrepared && job.status==='COMPLETED' ? <Button type="button" variant="secondary" onClick={()=>onPrepared(String(job.assetId))}>{referenceOnly ? 'Review this prepared image' : 'Select for voice review'}</Button> : null}</>}</div>}
+      {job.assetId && <><p>Prepared media is saved in the project library. Review it before use.</p>{!onPrepared && !referenceOnly && job.status==='COMPLETED' && state?.reference && <a className="inline-flex min-h-11 items-center text-primary underline" href="#presenter">Set up a talking avatar →</a>}{onPrepared && job.status==='COMPLETED' ? <Button type="button" variant="secondary" onClick={()=>onPrepared(String(job.assetId))}>{referenceOnly ? 'Review this prepared image' : 'Select for voice review'}</Button> : null}</>}</div>}
   </section>;
 }

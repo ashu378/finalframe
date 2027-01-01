@@ -41,6 +41,7 @@ export interface StorySnapshotView {
 }
 
 export interface WorkspaceAssetView {
+    createdAt?: number;
     speechJobId?: string;
     id: string;
     name: string;
@@ -67,6 +68,8 @@ export interface WorkspaceControlData {
     projectId: string;
     projectExternalId: string;
     studioExternalId: string;
+    language?: string;
+    workflow?: string;
     productionId: string;
     versionId: string | null;
     versionState: string | null;

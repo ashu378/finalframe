@@ -142,13 +142,14 @@ export async function loadWorkspaceControls(projectExternalId: string, productio
     })));
     return {
         projectId: project._id.toString(), projectExternalId, studioExternalId: project.studioExternalId,
+        workflow: workspace.production.workflow, language: workspace.production.language,
         productionId: workspace.production._id.toString(), versionId: workspace.version?._id.toString() ?? null,
         versionState: workspace.version?.status ?? null, episodeId: episode?._id.toString() ?? null,
         visualProductionMode: object(workspace.version?.snapshot).visualProductionMode === 'GRAPHICS_ONLY' ? 'GRAPHICS_ONLY' : 'FOOTAGE',
         graphicsV2Enabled:graphicsCapability.enabled===true,
         role: resourceRows.projectRole, canEdit: resourceRows.projectRole === 'OWNER' || resourceRows.projectRole === 'EDITOR',
         resources: resourceRows.page.filter((row) => !row.archived).map(resourceView), resourceCursor: resourceRows.isDone ? null : resourceRows.continueCursor,
-        assets: await Promise.all(assetRows.map(async (asset) => { const state = await client.query(api.resourceStates.get, { projectId: project._id, resourceType: 'asset', resourceId: asset._id }); return { id: asset._id.toString(), name: asset.name || (asset.roles.includes('NARRATION') ? `Narration · ${asset._id.toString().slice(-6)}` : 'Project media'), mimeType: asset.mimeType || 'application/octet-stream',
+        assets: await Promise.all(assetRows.map(async (asset) => { const state = await client.query(api.resourceStates.get, { projectId: project._id, resourceType: 'asset', resourceId: asset._id }); return { createdAt: asset._creationTime, id: asset._id.toString(), name: asset.name || (asset.roles.includes('NARRATION') ? `Narration · ${asset._id.toString().slice(-6)}` : 'Project media'), mimeType: asset.mimeType || 'application/octet-stream',
             ...(asset.source === 'AI_GENERATED' && asset.productionId === workspace.production._id && asset.roles.includes('NARRATION') && typeof asset.provenance?.generationJobId === 'string'
                 ? { speechJobId: asset.provenance.generationJobId } : {}),
             ...(typeof asset.durationSeconds === 'number' && Number.isFinite(asset.durationSeconds) ? { durationSeconds: asset.durationSeconds } : {}), url: asset.storageUrl ?? null, state: state.state as WorkspaceResourceState }; })),

@@ -58,7 +58,7 @@ function useCheck<T>(source: Source, inspect: (file: File) => Promise<T>) {
 
 export function usePortraitReview(source: Source) {
     const state = useCheck(source, checkPortrait);
-    return { ready: Boolean(state?.value), error: state?.error, checking: Boolean(source && !state) };
+    return { dimensions: state?.value, ready: Boolean(state?.value), error: state?.error, checking: Boolean(source && !state) };
 }
 
 function usePreview(file?: File) {

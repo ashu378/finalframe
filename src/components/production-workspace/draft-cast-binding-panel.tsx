@@ -9,12 +9,12 @@ import type { WorkspaceControlData } from '@/lib/production/workspace-controls';
 import { Button } from '@/components/ui/button';
 import { controlInput } from './resource-approval-controls';
 
-export function DraftCastBindingPanel({ data }: { data: WorkspaceControlData }) {
+export function DraftCastBindingPanel({ data, showEmpty = false }: { data: WorkspaceControlData; showEmpty?: boolean }) {
   const router=useRouter(),[bibleId,setBibleId]=useState(''),[mapping,setMapping]=useState<Record<string,string>>({}),[coverage,setCoverage]=useState<Record<string,string[]>>({}),[busy,setBusy]=useState(false),[error,setError]=useState('');
   const key=useRef<{signature:string;key:string}|null>(null);
   const info=useQuery(api.productions.draftCastOptions,data.versionId?{productionId:data.productionId as Id<'productions'>,...(bibleId?{continuityBibleId:bibleId as Id<'continuityBibles'>}:{})}:'skip');
   const bind=useMutation(api.productions.rebindDraftContinuity),approve=useMutation(api.productions.approvePlan);
-  if(!info?.cast.length)return null;
+  if(!info?.cast.length)return showEmpty ? <p role="status" className="ff-card p-5 text-sm">{data.versionId && info === undefined ? 'Checking cast…' : 'No characters need assigning here.'} <a href="#guided-character-setup" className="text-primary underline">Set up a character</a></p> : null;
   if(info.sourceCast)return <section aria-label="People from your source video" className="ff-card space-y-2 p-5"><h3 className="font-semibold">Keep the people already in your video</h3><p className="text-sm text-muted-foreground">This edit uses your approved source video and keeps its original recording. You do not need to create new characters or voices. Review the edited picture against the source before approving the take.</p></section>;
   const setup=`/dashboard/projects/${encodeURIComponent(data.projectExternalId)}/workspace/media?production=${encodeURIComponent(data.productionId)}#guided-character-setup`;
   const complete=Boolean(bibleId)&&info.cast.every((item:any)=>mapping[item.key])&&info.shots.every((shot:any)=>coverage[shot.id]!==undefined)&&info.cast.every((item:any)=>info.shots.some((shot:any)=>coverage[shot.id]?.includes(item.key)));

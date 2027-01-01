@@ -69,7 +69,7 @@ export function TimelineComposer({ data }: { data: WorkspaceControlData }) {
     const takeFrameLimit = Math.floor((availableTakeDuration + 0.000000001) * outputFps) / outputFps;
     const takeDurationValid = Number.isFinite(takeDuration) && takeDuration > 0 && takeDuration <= takeFrameLimit + 0.000000001 && Math.abs(takeDuration * outputFps - Math.round(takeDuration * outputFps)) <= 0.000001 && !(selectedTakeAsset?.mimeType.startsWith('video/') && selectedTakeAsset.durationSeconds === undefined);
     const takeNeedsMediaApproval = Boolean(selectedTakeAsset && !approved(selectedTakeAsset.state));
-    const mediaHref = `/dashboard/projects/${encodeURIComponent(data.projectExternalId)}/workspace/media?production=${encodeURIComponent(data.productionId)}`;
+    const mediaHref = `/dashboard/projects/${encodeURIComponent(data.projectExternalId)}/workspace/media?production=${encodeURIComponent(data.productionId)}#files`;
     const assets = data.assets.filter((asset) => approved(asset.state)); const total = entries.reduce((sum, entry) => sum + entry.durationSeconds, 0);
     const editable = data.canEdit && data.versionState === 'APPROVED';
     function add(label: string, durationSeconds: number, clip: CompositionClip) {

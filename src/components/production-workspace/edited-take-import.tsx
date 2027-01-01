@@ -21,7 +21,7 @@ export function EditedTakeImport({ data, shot }: { data: WorkspaceControlData; s
 
     if (!data.canEdit || data.versionState !== 'APPROVED' || !['DRAFT', 'REVISION_REQUESTED'].includes(shot.state)) return null;
     const choices = data.assets.filter(asset => asset.mimeType.startsWith('video/') && ['APPROVED', 'LOCKED'].includes(asset.state));
-    const mediaHref = `/dashboard/projects/${encodeURIComponent(data.projectExternalId)}/workspace/media?production=${encodeURIComponent(data.productionId)}`;
+    const mediaHref = `/dashboard/projects/${encodeURIComponent(data.projectExternalId)}/workspace/media?production=${encodeURIComponent(data.productionId)}#files`;
 
     async function submit() {
         if (pending || !assetId || !note.trim()) return;
