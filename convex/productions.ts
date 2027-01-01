@@ -366,11 +366,13 @@ export async function createCanonicalPlan(ctx: MutationCtx, args: Infer<typeof c
 
     const previousPlan = await ctx.db.query("directorPlans").withIndex("by_production_version", (q) => q.eq("productionId", production._id)).order("desc").first();
     const timestamp = now();
+    // Creation guards belong to this request, not the saved creative settings.
+    const {onlyIfEmpty: _guard, ...savedInput} = canonicalInput;
     const planId = await ctx.db.insert("directorPlans", {
       productionId: production._id,
       versionNumber: Math.max(0, previousPlan?.versionNumber ?? 0) + 1,
       idempotencyKey,
-      input: canonicalInput,
+      input: savedInput,
       plan: args.plan,
       estimate: args.estimate,
       status: "READY",
@@ -404,7 +406,7 @@ export const copyApprovedToDraft = mutation({
       if(current&&record(current.input).revisionOfVersionId===source._id){const version=await ctx.db.query('productionVersions').withIndex('by_source_plan',q=>q.eq('sourcePlanId',current._id)).unique();if(version?.status==='DRAFT')return{productionId:production._id,planId:current._id,versionId:version._id,replayed:true};}
       throw new Error('A newer draft already exists. Open it instead of replacing its edits.');
     }
-    const {planningReceipt,castBindingReview:_binding,planningVideoContract:_routing,...retained}=record(previous.input);
+    const {onlyIfEmpty:_legacyGuard,planningReceipt,castBindingReview:_binding,planningVideoContract:_routing,...retained}=record(previous.input);
     const settings=readPlanSettings(previous.input,production);
     const result=await createCanonicalPlan(ctx,{studioExternalId:production.studioExternalId,projectExternalId:access.project.externalId!,productionId:production._id,workflow:settings.workflow,inputMode:settings.mode,durationSeconds:settings.requestedDurationSeconds,language:settings.language,outputPreset:settings.outputPreset,input:{...retained,manualRevision:true,revisionOfVersionId:source._id,sourcePlanId:previous._id,...(planningReceipt?{sourcePlanningReceipt:planningReceipt}:{})},plan:source.snapshot,estimate:{providerPurchases:0,revisionOfVersionId:source._id},idempotencyKey:`authored-revision:${source._id}`});
     if(!result.versionId)throw new Error('Production revision could not be created.');

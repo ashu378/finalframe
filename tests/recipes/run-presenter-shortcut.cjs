@@ -34,6 +34,22 @@ async function check(input) {
   assert.equal(c.rows.get('production').currentPlanId,first.planId);
   assert.equal(c.count('shots'),1);
   assert.equal(c.count('generationJobs'),0);
+  const saved=c.rows.get(first.planId);
+  assert.equal(saved.input.onlyIfEmpty,undefined);
+  // Existing approved presenter drafts still contain the old guard.
+  saved.input.onlyIfEmpty=true;
+  saved.status='APPROVED';
+  c.rows.get(first.versionId).status='APPROVED';
+  c.rows.get('production').currentVersionId=first.versionId;
+  const revise=()=>c.call('productions','copyApprovedToDraft',{productionId:'production',sourceVersionId:first.versionId});
+  const second=await revise();
+  assert.notEqual(second.versionId,first.versionId);
+  assert.equal(c.rows.get(second.planId).input.onlyIfEmpty,undefined);
+  assert.equal(c.rows.get(second.versionId).status,'DRAFT');
+  assert.equal(c.rows.get('production').currentVersionId,first.versionId);
+  assert.equal((await revise()).versionId,second.versionId);
+  await assert.rejects(create(input),/PRESENTER_PLAN_EXISTS/);
+  assert.equal(c.count('generationJobs'),0);
   console.log('PASS single presenter draft, repeat submission, competing plan and zero generation jobs');
 }
 check(process.argv[2]?require(process.argv[2]):args).catch(e=>{console.error(e);process.exitCode=1});
