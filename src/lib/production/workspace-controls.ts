@@ -41,6 +41,7 @@ export interface StorySnapshotView {
 }
 
 export interface WorkspaceAssetView {
+    speechJobId?: string;
     id: string;
     name: string;
     mimeType: string;

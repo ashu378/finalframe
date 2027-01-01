@@ -46,6 +46,37 @@ async function main(){process.env.FINALFRAME_PREPARATION_ENABLED='true';
   const ctx={runQuery:async(_,args)=>state.deps.voices.resolveFrozenVoiceSynthesisInput(state.ctx,args),storage:{store:async()=> 'prepared-storage'},runMutation:async()=>null};
   await worker.runPreparation(ctx,{job,request:job.request},{jobId:made._id,leaseId:'lease'},async live=>{fences++;await state.fence(made._id,{livePreparationQuote:live});});
   assert.equal(calls,1);assert.equal(fences,1);assert.deepEqual(captured.inputReferences,[{url:'https://fixture.convex.cloud/api/storage/storage'}]);assert.equal(captured.voice,undefined);
+  assert.equal(job.request.text,'Original synthetic narrator.');
+  assert.equal(captured.input,h.preparation.referenceSpeechInput(job.request.text));
+  assert.equal(captured.input.match(/@Audio1/g).length,1);
+  assert.match(captured.input,/through the last/);
+  assert.match(captured.input,/No music/);
+  assert.ok(captured.input.endsWith('“Original synthetic narrator.”'));
+ });
+ await check('reference directions preserve the script and never truncate, misroute or quote oversized takes',async()=>{
+  const {referenceSpeechInput}=h.preparation;
+  const {seed15,catalog}=require('../voice/run-upgraded-audio.cjs');
+  const seed=seed15();
+  const script='Bonjour.\nHow are you?';
+  assert.ok(referenceSpeechInput(script).endsWith('“'+script+'”'));
+  const limit=3000-referenceSpeechInput('x').length+1;
+  assert.equal(referenceSpeechInput('x'.repeat(limit)).length,3000);
+  for (const text of [' ', 'x'.repeat(limit+1), '@Audio2 speaks', '@audio 1']) {
+    assert.throws(()=>referenceSpeechInput(text));
+    await assert.rejects(h.preparation.quotePreparation({kind:'VOICE_PREVIEW',clone:true,seedModel:seed.id,text},catalog(seed)),/characters|words|references/);
+  }
+ });
+ await check('only a completed cloned take reports its own original recording for comparison',async()=>{
+  const state=fixture();await state.measure();
+  const made=await state.prepare({kind:'VOICE_PREVIEW'});
+  const job=state.rows.get(made._id);
+  const get=()=>state.jobs.get.handler(state.ctx,{jobId:made._id});
+  assert.equal((await get()).reference,undefined);
+  job.status='COMPLETED';job.response={assetId:'take'};
+  assert.equal((await get()).reference,'audio');
+  assert.equal((await get()).job.assetId,'take');
+  job.request.clone=false;
+  assert.equal((await get()).reference,undefined);
  });
  await check('Seed Audio 1.5 uses the higher cap and still rechecks consent before dispatch',async()=>{
   const {seed15,catalog}=require('../voice/run-upgraded-audio.cjs');

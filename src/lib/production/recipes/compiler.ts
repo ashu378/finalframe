@@ -1,3 +1,4 @@
+import { referenceScriptIssue } from '../../ai/reference-speech';
 import { assessSpeechFit } from '../ugc-brief';
 import { normalizeSha256 } from '../../../../renderer/src/media/sha256';
 import { RECIPE_LIMITS, type CompiledRecipe, type CompiledRecipeNode, type RecipeBinding, type RecipeContext, type RecipeDocument, type RecipeStep, type ExistingRecipeNode } from './contract';
@@ -72,7 +73,12 @@ export async function compileRecipe(input: unknown, context: RecipeContext, now:
       assert(step.text.trim(), 'Narration needs explicit script text.');
       const voice = context.voices.find(value => value.id === step.voiceId && (step.voiceVersionId ? value.voiceVersionId === step.voiceVersionId : value.voiceVersionId === undefined));
       assert(voice && voice.projectId === recipe.binding.projectId && voice.approved && voice.kind !== 'RECORDED', 'Narration needs a current approved stock or consented reference voice.');
-      if (voice.kind === 'CLONED') { assert(voice.consentCurrent && step.primaryVoiceSampleAssetId && voice.sampleAssetIds.includes(step.primaryVoiceSampleAssetId) && step.text.length <= 3000, 'Reference narration needs explicit approved primary sample and current consent.'); asset(step.primaryVoiceSampleAssetId, 'audio'); }
+      if (voice.kind === 'CLONED') {
+        assert(voice.consentCurrent && step.primaryVoiceSampleAssetId && voice.sampleAssetIds.includes(step.primaryVoiceSampleAssetId), 'Reference narration needs explicit approved primary sample and current consent.');
+        const issue = referenceScriptIssue(step.text);
+        assert(!issue, issue);
+        asset(step.primaryVoiceSampleAssetId, 'audio');
+      }
       else assert(!step.primaryVoiceSampleAssetId, 'Stock narration cannot silently become reference cloning.');
       request = { ...request, voice: { id: voice.id, projectId: voice.projectId, kind: voice.kind, ...(step.voiceVersionId ? {voiceVersionId:step.voiceVersionId} : {}) } };
     }

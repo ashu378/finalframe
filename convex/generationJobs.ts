@@ -31,7 +31,7 @@ import { discoverOpenRouterVideoModels } from '../src/lib/ai/model-discovery';
 import { SHOT_ESTIMATE_VERSION, SHOT_ESTIMATE_TTL_MS, shotEstimateHash, stableShotEstimate, assertShotEstimateTime } from '../src/lib/generation/shot-estimate';
 import { resolveGenerationContinuity } from './generationContinuity';
 import { resolveVoiceSynthesisInput, resolveFrozenVoiceSynthesisInput, freezeVoiceVersion } from './voices';
-import { preparationModel, assertReferenceVoiceQuote, assertStockVoiceQuote, type PreparationKind } from '../src/lib/ai/preparation';
+import { referenceSpeechInput, preparationModel, assertReferenceVoiceQuote, assertStockVoiceQuote, type PreparationKind } from '../src/lib/ai/preparation';
 import { TRANSCRIPT_SEGMENT_REQUEST, transcriptRequestOptions, normalizeTranscriptSegments } from '../src/lib/ai/transcription';
 import { resolveAudioSourceCertificate, resolveTranscriptSourceCertificate, transcriptFormat, validReferenceVoiceSource } from './audioCertificates';
 import {freshSfxQuote,assertSfxQuote,sameSfxQuote,assertSfxConsent,validateSfxPrompt,SFX_LIMITS,assertSfxOutputProbe,retryableSfxQc,safeSfxQcCode,sfxError} from '../src/lib/ai/sfx';
@@ -522,7 +522,11 @@ export const createForRecipe = internalMutation({ args: { nodeId:v.id('recipeRun
 
 export const get = query({ args: jobArgs, returns: v.any(), handler: async (ctx, args) => {
   const { job } = await authorizedJob(ctx, args.jobId);
-  return { job: publicJob(job as unknown as Record<string, unknown>) };
+  const request = object(job.request);
+  const reference = job.operation === 'PREPARATION' && job.status === 'COMPLETED' && request.clone === true &&
+    ['VOICE_PREVIEW','NARRATION'].includes(String(request.preparationKind)) && typeof request.primaryVoiceSampleAssetId === 'string'
+      ? request.primaryVoiceSampleAssetId : undefined;
+  return { job: publicJob(job as unknown as Record<string, unknown>), ...(reference ? { reference } : {}) };
 } });
 export const list = query({ args: { productionId: v.id('productions'), status: v.optional(v.string()) }, returns: v.any(), handler: async (ctx, args) => {
   await productionAccess(ctx, args.productionId);
@@ -966,6 +970,7 @@ export async function createCanonicalPreparationJob(ctx:MutationCtx,args:Prepara
     let cloneSource;
     if (args.clone) {
       if (!['NARRATION','VOICE_PREVIEW'].includes(args.kind) || voice?.mode !== 'REFERENCE_CLONE' || !args.primaryVoiceSampleAssetId || voice.references.length !== 1 || voice.references[0].assetId !== args.primaryVoiceSampleAssetId || args.text.length > 3000) throw new Error('Select an approved primary recording for this cloned narration.');
+      referenceSpeechInput(args.text);
       cloneSource = await resolveAudioSourceCertificate(ctx, { projectId: access.project._id, assetId: args.primaryVoiceSampleAssetId });
       if (!validReferenceVoiceSource(cloneSource)) throw new Error('The primary recording exceeds its reviewed format, 30-second or 10 MB limit.');
       const frozen = assertReferenceVoiceQuote(object(args.quote).referenceVoiceQuote);

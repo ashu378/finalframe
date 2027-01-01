@@ -32,6 +32,7 @@ export function SpeakingShotSetup({ data, shot, disabled, onSelect }: { data: Wo
   function changeSource(setId: (value: string) => void, value: string) {
     setId(value);
     setHeard('');
+    setVoiceAccepted(false);
     setPermitted(false);
     setVerifiedAudioId('');
     setMeasurement('');
@@ -40,21 +41,29 @@ export function SpeakingShotSetup({ data, shot, disabled, onSelect }: { data: Wo
   const [open,setOpen]=useState(false);
   const photo=usePortraitReview(open&&portrait?.url?portrait.url:undefined);
   const [heard,setHeard]=useState('');
-  const ready=photo.ready && Boolean(audio?.url) && heard===audioId;
+  const [voiceAccepted, setVoiceAccepted] = useState(false);
+  const ready=photo.ready && Boolean(audio?.url) && heard===audioId && voiceAccepted;
   const approved = (state?: string) => state === 'APPROVED' || state === 'LOCKED';
   return <details onToggle={e=>{if(e.target===e.currentTarget)setOpen(e.currentTarget.open)}} className="space-y-4 rounded-xl border border-border p-4">
     <summary className="min-h-11 cursor-pointer font-semibold">Create a speaking shot</summary>
     <p className="text-sm leading-6 text-muted-foreground">A voiceover plays over pictures. Lip sync makes one pictured character speak the selected recording. Use a separate talking shot for each speaker; this does not transfer a group performance or animate every mouth in a group photo.</p>
     {shot.dialogueSegments?.map((line, index) => <p key={index} className="text-sm">Line {index + 1}: {assessSpeechFit(line.text, line.durationSeconds).message}</p>)}
-    <details><summary className="min-h-11 cursor-pointer text-sm">1. Preview a new script in your voice</summary><PreparationPanel productionId={data.productionId} projectId={data.projectId} voices={data.voices} assets={data.assets} canEdit={!disabled} speechOnly initialText={shot.dialogueSegments?.map(line => line.text).join(' ') ?? ''} speakingSeconds={shot.durationSeconds} onPrepared={id => { changeSource(setAudio, id); router.refresh(); }}/></details>
+    <details><summary className="min-h-11 cursor-pointer text-sm">1. Optional · Generate speech for a new script</summary><PreparationPanel productionId={data.productionId} projectId={data.projectId} voices={data.voices} assets={data.assets} canEdit={!disabled} speechOnly initialText={shot.dialogueSegments?.map(line => line.text).join(' ') ?? ''} speakingSeconds={shot.durationSeconds} onPrepared={id => { changeSource(setAudio, id); router.refresh(); }}/></details>
     <label className="block text-sm">2. Choose the portrait<select className={controlInput} disabled={disabled} value={portraitId} onChange={e => changeSource(setPortrait, e.target.value)}><option value="">One person, with a clear visible mouth</option>{data.assets.filter(asset => ['image/png', 'image/jpeg'].includes(asset.mimeType)).map(asset => <option key={asset.id} value={asset.id}>{asset.name} · {asset.state.toLowerCase()}</option>)}</select></label>
     {portrait&&<div className="flex items-center gap-3">
         {portrait.url&&open&&<img src={portrait.url} alt="Talking shot portrait" className="h-28 w-24 rounded-lg object-contain"/>}
         <p role="status" className="text-sm">{!portrait.url?'Portrait unavailable. Choose another photo.':photo.error || (photo.ready?'One face detected. Confirm the framing and eye contact.':'Checking portrait…')}</p>
     </div>}
+    <p className="text-sm text-muted-foreground">Already recorded your lines? Choose your original audio below to keep every word in your own voice without buying speech generation.</p>
     <label className="block text-sm">3. Choose the exact complete recording<select className={controlInput} disabled={disabled} value={audioId} onChange={e => changeSource(setAudio, e.target.value)}><option value="">Choose spoken WAV or MP3 audio</option>{data.assets.filter(asset => ['audio/wav', 'audio/x-wav', 'audio/mpeg', 'audio/mp3'].includes(asset.mimeType)).map(asset => <option key={asset.id} value={asset.id}>{asset.name} · {asset.state.toLowerCase()}</option>)}</select></label>
-    {audio?.url&&<div><audio key={audioId} controls preload="none" src={audio.url} onEnded={()=>setHeard(audioId)} aria-label="Review the complete selected speech" className="w-full"/>
-    <p className="text-sm">{heard===audioId?'Speech reviewed. Use this take only if the voice and delivery sound right.':'Listen to the entire take before pairing it with the portrait.'}</p></div>}
+    {audio?.url&&<div><audio key={audioId} controls preload="none" src={audio.url} onEnded={event => {
+      const { played, duration } = event.currentTarget;
+      if (played.length === 1 && played.start(0) <= 0.1 && played.end(0) >= duration - 0.1) setHeard(audioId);
+    }} aria-label="Review the complete selected speech" className="w-full"/>
+    {heard===audioId ? <label className="mt-3 flex items-start gap-2 text-sm">
+      <input type="checkbox" checked={voiceAccepted} onChange={e => {setVoiceAccepted(e.target.checked); setPermitted(false);}} />
+      The voice sounds like the intended speaker from the first word to the last.
+    </label> : <p className="text-sm">Play the full recording without skipping. If the voice changes, choose a different take.</p>}</div>}
     <label className="block text-sm">4. Choose a presenter model
       <select className={controlInput} disabled={disabled} value={profile} onChange={e => { setProfile(e.target.value as typeof profile); setPermitted(false); }}>
         <option value="legacy">HeyGen Avatar IV</option>

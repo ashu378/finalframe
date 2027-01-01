@@ -4,7 +4,7 @@ import type { FunctionReference } from 'convex/server';
 import { internal } from './_generated/api';
 import { generateImage, synthesizeSpeech, transcribeAudio, generateMusic, generateSoundEffect, extractUsageAndCost } from '../src/lib/adapters/openrouter-adapter';
 import { NANO_BANANA_3, seedAudioContracts } from '../src/lib/ai/model-registry';
-import { quotePreparation, assertReferenceVoiceQuote, type PreparationKind } from '../src/lib/ai/preparation';
+import { referenceSpeechInput, quotePreparation, assertReferenceVoiceQuote, type PreparationKind } from '../src/lib/ai/preparation';
 import { object } from './generationWorkerContracts';
 import {MUSIC_LIMITS,sameMusicQuote,musicQcError,assertMusicOutputProbe} from '../src/lib/ai/music';
 import { SFX_LIMITS, sameSfxQuote, assertSfxConsent, assertSfxOutputProbe, sfxError } from '../src/lib/ai/sfx';
@@ -62,7 +62,8 @@ export async function runPreparation(ctx: ActionCtx, input: any, lease: { jobId:
     if (voice.mode === 'STOCK' && voice.provider !== 'openrouter') throw new Error('This voice provider is unavailable.');
     if (voice.mode === 'RECORDED' || (voice.mode === 'REFERENCE_CLONE') !== (request.clone === true)) throw new Error('Voice mode changed.');
     if (voice.mode === 'REFERENCE_CLONE' && (!request.primaryVoiceSampleAssetId || voice.references.length !== 1 || voice.references[0].assetId !== request.primaryVoiceSampleAssetId)) throw new Error('The explicit primary voice recording changed.');
-    const result = await synthesizeSpeech({ model: job.model, input: String(request.text), ...(voice.mode === 'STOCK' ? { voice: voice.providerVoiceId } : { inputReferences: voice.references.map((reference: any) => ({ url: reference.url })) }), responseFormat: 'mp3' }, options);
+    const speech = voice.mode === 'REFERENCE_CLONE' ? referenceSpeechInput(String(request.text)) : String(request.text);
+    const result = await synthesizeSpeech({ model: job.model, input: speech, ...(voice.mode === 'STOCK' ? { voice: voice.providerVoiceId } : { inputReferences: voice.references.map((reference: any) => ({ url: reference.url })) }), responseFormat: 'mp3' }, options);
     if (!result.contentType.startsWith('audio/') || !result.audio.byteLength || result.audio.byteLength > 15 * 1024 * 1024) throw new Error('Speech output is invalid.');
     const storageId = await ctx.storage.store(new Blob([result.audio], { type: result.contentType }));
     await ctx.runMutation(jobs.completePreparation, { ...lease, storageId, contentType: result.contentType, actualModel: result.modelUsed, providerRequestId: result.generationId || result.requestId, providerCostUsd: result.costUsd, usage: result.usage });

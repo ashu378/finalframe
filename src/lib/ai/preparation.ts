@@ -4,6 +4,9 @@ import {quoteMusic,type MusicQuoteCertificate} from './music';
 import { TRANSCRIPTION_UPGRADES, PREPARATION_CHOICES, musicContract, NANO_BANANA_3, PREPARATION_MODELS, STOCK_NARRATION_MODELS, isStockNarrationModel, seedAudioContracts } from './model-registry';
 import { TRANSCRIPT_SEGMENT_REQUEST } from './transcription';
 
+import { referenceSpeechInput } from './reference-speech';
+export { referenceSpeechInput };
+
 export type PreparationKind = 'CHARACTER_REFERENCE' | 'NARRATION' | 'VOICE_PREVIEW' | 'TRANSCRIPT' | 'MUSIC' | 'SFX';
 /** Voice routing comes from an authorized project snapshot. The only selectable
  * Seed variants are the two independently reviewed pricing contracts. */
@@ -30,7 +33,7 @@ export function preparationModel(kind: PreparationKind, clone = false, storyboar
   }
   if (kind === 'TRANSCRIPT') {
     const id = voice.selectedModel ?? PREPARATION_MODELS.transcription.id;
-    if (id !== PREPARATION_CHOICES.ORIGINAL && !Object.hasOwn(TRANSCRIPTION_UPGRADES,id)) throw new Error('TRANSCRIPT_ROUTE_INVALID');
+    if (id !== PREPARATION_CHOICES.ORIGINAL && !Object.prototype.hasOwnProperty.call(TRANSCRIPTION_UPGRADES,id)) throw new Error('TRANSCRIPT_ROUTE_INVALID');
     return {...PREPARATION_MODELS.transcription, id, certifiedModel:id};
   }
   return kind === 'CHARACTER_REFERENCE' ? PREPARATION_MODELS.image : PREPARATION_MODELS.narration;
@@ -120,7 +123,7 @@ export async function quotePreparation(input: VoiceRouting & { kind: Preparation
   } else if (input.kind === 'TRANSCRIPT') {
     if (!Number.isFinite(input.durationSeconds) || input.durationSeconds! <= 0 || input.durationSeconds! > 60) throw new Error('Use a recording of at most 60 seconds.');
     if (input.durationMeasurement !== 'DECODED_PCM_SAMPLES_V1') throw new Error('Transcription requires a decoded source-duration certificate.');
-    if (Object.hasOwn(TRANSCRIPTION_UPGRADES, config.id)) {
+    if (Object.prototype.hasOwnProperty.call(TRANSCRIPTION_UPGRADES, config.id)) {
       const expected = TRANSCRIPTION_UPGRADES[config.id as keyof typeof TRANSCRIPTION_UPGRADES];
       const endpoint = endpoints[0];
       if (endpoints.length !== 1 || endpoint.name !== expected.endpoint || endpoint.model_id !== config.id || endpoint.status !== 0
@@ -131,7 +134,7 @@ export async function quotePreparation(input: VoiceRouting & { kind: Preparation
     billableInputSeconds = Math.ceil(input.durationSeconds! + 1/16000);
     usd = Math.max(...endpoints.map((endpoint: Record<string, any>) => positive(row(endpoint.pricing).prompt))) * billableInputSeconds;
   } else if (input.clone) {
-    if (!input.text?.trim() || input.text.length > seedAudioContracts(config.id).referenceVoice.maxInputCharacters) throw new Error('Reference speech accepts at most 3000 characters.');
+    if (referenceSpeechInput(input.text ?? '').length > seedAudioContracts(config.id).referenceVoice.maxInputCharacters) throw new Error('Reference speech exceeds the model limit.');
     referenceVoiceQuote = certifyReferenceVoiceEndpoints(catalog);
     usd = referenceVoiceQuote.costUsd;
   } else {
