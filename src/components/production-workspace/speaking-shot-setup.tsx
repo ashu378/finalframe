@@ -82,8 +82,8 @@ export function SpeakingShotSetup({ data, shot, disabled, onSelect }: { data: Wo
   const validLength = seconds>0 && seconds<=60;
   const complete = ready && !photoIssue && validLength && approved(portrait?.state) && approved(audio?.state);
   const estimate = validLength && <p aria-live="polite" className="rounded-xl bg-secondary/60 p-3 text-sm">
-    {seconds.toFixed(2)} s · Estimated render <strong>${price.toFixed(2)}</strong> · Budget hold up to ${(Math.ceil(videoBudgetReservationUsd(price)*100)/100).toFixed(2)}
-    <span className="mt-1 block text-xs text-muted-foreground">Saving a draft is free. Check the final price before generating.</span>
+    {seconds.toFixed(2)} s · Estimated render <strong>${price.toFixed(2)}</strong> · Final Frame hold up to ${(Math.ceil(videoBudgetReservationUsd(price)*100)/100).toFixed(2)}
+    <span className="mt-1 block text-xs text-muted-foreground">Saving a draft is free. OpenRouter may temporarily reserve more than this estimate.</span>
   </p>;
   const content = <div className="space-y-4 outline-none" ref={panel} tabIndex={-1}>
     <StepProgress step={step} labels={['Photo','Voice','Motion & cost']}/>

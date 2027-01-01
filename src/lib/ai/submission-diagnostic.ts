@@ -17,6 +17,8 @@ export type SubmissionDiagnostic = {
   providerParam?: ProviderParam;
   responseDigest?: string;
   rejectionCategory?: RejectionCategory;
+  paymentReason?: 'IN_FLIGHT' | 'KEY_LIMIT' | 'BALANCE' | 'INSUFFICIENT_CREDITS';
+  requiredHoldUsd?: number;
 };
 
 // Read data properties only; accidental getters/toJSON must never expose a body.
@@ -40,6 +42,30 @@ export function classifySubmissionRejection(body: unknown): RejectionCategory | 
   if(/(?:parameter|resolution|duration|aspect_ratio|generate_audio).{0,60}(?:unsupported|not supported|not allowed)/i.test(messages))return 'CONTROL_NOT_SUPPORTED';
   if(/model.{0,80}(?:not found|unavailable|not available)/i.test(messages))return 'MODEL_UNAVAILABLE';
   return undefined;
+}
+// Keep only an explicit authorization amount, never balances, free text or URLs.
+function holdUsd(raw:unknown) {
+  return typeof raw==='number' && Number.isFinite(raw) && raw>0 && raw<=10000
+    ? Math.ceil(raw*1e6)/1e6 : undefined;
+}
+export function paymentDiagnostic(body:unknown, retryAfter:string|null) {
+  const error=own(body,'error');
+  const message=own(error,'message')??own(body,'message');
+  const text=typeof message==='string' && message.length<=4096 ? message : '';
+  const paymentReason=retryAfter || /pending requests|in.flight|concurrent requests/i.test(text) ? 'IN_FLIGHT'
+    : /key (?:limit|budget)|key.{0,20}spending limit/i.test(text) ? 'KEY_LIMIT'
+    : /balance|add (?:more )?credits|purchas(?:e|ing) credits/i.test(text) ? 'BALANCE' : 'INSUFFICIENT_CREDITS';
+  const amount=text.match(/(?:requires?|needed|need at least|estimated cost|estimated charge|estimated price|estimated credits|minimum balance|credit hold|costs?|requested|trying to spend|reserve|requested amount)(?: (?:is|of|at least|approximately|a minimum of|more than|up to|about))?[:=\s]{1,6}(?:USD\s*)?\$([0-9]{1,5}(?:\.[0-9]{1,10})?)(?![0-9.,][0-9])/i)
+    ?? text.match(/\$([0-9]{1,5}(?:\.[0-9]{1,10})?)\s+(?:is |are )?(?:required|needed)/i);
+  const metadata=own(error,'metadata');
+  const requiredHoldUsd=holdUsd(own(metadata,'required_credits_usd'))??holdUsd(Number(amount?.[1]));
+  return {paymentReason,...(requiredHoldUsd?{requiredHoldUsd}:{})};
+}
+function paymentFields(source:unknown,httpStatus?:number){
+  if(httpStatus!==402)return {};
+  const paymentReason=member(own(source,'paymentReason'),['IN_FLIGHT','KEY_LIMIT','BALANCE','INSUFFICIENT_CREDITS'] as const);
+  const requiredHoldUsd=holdUsd(own(source,'requiredHoldUsd'));
+  return {...(paymentReason?{paymentReason}:{}),...(requiredHoldUsd?{requiredHoldUsd}:{})};
 }
 function member<T extends string>(value: unknown, choices: readonly T[]): T | undefined {
   return typeof value === 'string' && choices.includes(value as T) ? value as T : undefined;
@@ -84,7 +110,7 @@ export function sanitizeSubmissionDiagnostic(value: unknown): SubmissionDiagnost
   const providerParam = member(own(value, 'providerParam'), params);
   const responseDigest = digest(own(value, 'responseDigest'));
   const rejectionCategory=member(own(value,'rejectionCategory'),rejectionCategories);
-  return { version: 1, controlFingerprint,
+  return { version: 1, controlFingerprint, ...paymentFields(value,httpStatus),
     ...(httpStatus !== undefined ? { httpStatus } : {}), ...(correlation ? { requestId: correlation } : {}),
     ...(providerCode ? { providerCode } : {}), ...(providerParam ? { providerParam } : {}),
     ...(responseDigest ? { responseDigest } : {}), ...(rejectionCategory?{rejectionCategory}:{}),
@@ -109,7 +135,7 @@ export async function buildSubmissionDiagnostic(input: { error: unknown; control
   ]);
   return sanitizeSubmissionDiagnostic({ version: 1,
     controlFingerprint,
-    httpStatus, requestId: correlation, providerCode, providerParam, rejectionCategory,
+    httpStatus, requestId: correlation, providerCode, providerParam, rejectionCategory, ...paymentFields(details,httpStatus),
     ...(responseDigest ? { responseDigest } : {}),
   })!;
 }

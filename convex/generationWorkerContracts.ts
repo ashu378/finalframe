@@ -155,6 +155,11 @@ export function publicJob(job: Record<string, unknown>) {
   const request = object(job.request);
   const status = String(job.status || 'QUEUED');
   const diagnostic=object(object(job.response).submissionDiagnostic);
+  const paymentIssue=status==='FAILED' && job.errorCode==='PROVIDER_PAYMENT_REQUIRED' && diagnostic.httpStatus===402
+    ? diagnostic.paymentReason==='IN_FLIGHT' ? 'OpenRouter has funds reserved for other requests. Wait for those jobs to finish before trying again.'
+      : diagnostic.paymentReason==='KEY_LIMIT' ? 'OpenRouter reported a key spending limit. Check the key budget before trying again.'
+      : 'OpenRouter declined the credit hold. Its temporary hold can be higher than the estimated render price. Check available credits and pending jobs before trying again.'
+    : undefined;
   const referencePolicyRejected=status==='FAILED'&&job.operation==='SHOT_GENERATION'&&job.errorCode==='INVALID_REQUEST'&&diagnostic.version===1&&[400,422].includes(Number(diagnostic.httpStatus))&&diagnostic.rejectionCategory==='REFERENCE_PERSON_RESTRICTED';
   const keys = ['_id', 'shotId', 'shotVersionId', 'productionId', 'projectId', 'status', 'executionStage', 'progress', 'provider', 'model', 'modelVersion', 'estimatedCost', 'estimatedProviderCostUsd', 'providerCostUsd', 'attemptCount', 'createdAt', 'updatedAt', 'completedAt', 'correlationId', 'providerJobId', 'providerRequestId', 'latencyMs', 'operation', 'capability', 'modality'];
   return {
@@ -167,7 +172,7 @@ export function publicJob(job: Record<string, unknown>) {
     progress: typeof job.progress === 'number' ? job.progress : 0,
     model: typeof job.model === 'string' ? job.model : '',
     errorCode: status !== 'COMPLETED' && typeof job.errorCode === 'string' ? job.errorCode : undefined,
-    errorMessage: status !== 'COMPLETED' && typeof job.errorCode === 'string' ? safeGenerationError(referencePolicyRejected?'REFERENCE_POLICY_REJECTED':job.errorCode, job.operation === 'PREPARATION', !GENERATION_TERMINAL.has(status)) : undefined,
+    errorMessage: status !== 'COMPLETED' && typeof job.errorCode === 'string' ? paymentIssue ?? safeGenerationError(referencePolicyRejected?'REFERENCE_POLICY_REJECTED':job.errorCode, job.operation === 'PREPARATION', !GENERATION_TERMINAL.has(status)) : undefined,
     ...(request.preparationKind==='MUSIC'&&typeof object(job.response).actualDurationSeconds==='number'?{actualDurationSeconds:Number(object(job.response).actualDurationSeconds),nominalDurationSeconds:object(job.response).nominalDurationSeconds??null}:{}),
     ...(request.preparationKind==='SFX'&&typeof object(job.response).actualDurationSeconds==='number'?{actualDurationSeconds:Number(object(job.response).actualDurationSeconds)}:{}),
     assetId: typeof object(job.response).assetId === 'string' ? String(object(job.response).assetId) : undefined,

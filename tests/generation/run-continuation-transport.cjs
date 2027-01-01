@@ -97,6 +97,16 @@ async function main() {
       assert.equal(state.providerSettlements.length, 0);
     });
   });
+  await check('402 records only a bounded hold and category, releases the reservation and does not retry',async()=>{
+    await withTransport(()=>new Response(JSON.stringify({error:{code:402,message:'This request requires $6.00. Balance: $3.04. PRIVATE_PROMPT'}}),{status:402}),async requests=>{
+      const state=await fixture();await worker.run.handler(state.workerCtx,{jobId:state.jobId});
+      const job=state.rows.get(state.jobId), diagnostic=job.response.submissionDiagnostic;
+      assert.equal(diagnostic.paymentReason,'BALANCE');assert.equal(diagnostic.requiredHoldUsd,6);
+      assert(!JSON.stringify(diagnostic).includes('3.04'));assert(!JSON.stringify(diagnostic).includes('PRIVATE_PROMPT'));
+      assert.deepEqual(state.creditSettlements.map(row=>row.outcome),['RELEASE']);
+      assert.equal(requests.length,1);
+    });
+  });
   await check('real provider rejection categorization stays private through worker persistence and releases only the rejected purchase',async()=>{
     await withTransport(()=>new Response(JSON.stringify({error:{code:400,message:'Reference images may contain a real person and are not supported. PRIVATE_PROMPT https://private.invalid/media'}}),{status:400}),async requests=>{
       const state=await fixture();await worker.run.handler(state.workerCtx,{jobId:state.jobId});const job=state.rows.get(state.jobId);assert.equal(job.response.submissionDiagnostic.rejectionCategory,'REFERENCE_PERSON_RESTRICTED');assert.equal(job.status,'FAILED');assert.equal(job.providerJobId,undefined);assert.deepEqual(state.creditSettlements.map(row=>row.outcome),['RELEASE']);

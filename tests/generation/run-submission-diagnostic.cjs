@@ -13,6 +13,12 @@ const hash = value => createHash('sha256').update(value).digest('hex');
 let checks = 0;
 async function check(name, run) { await run(); checks++; console.log('PASS ' + name); }
 async function main() {
+  await check('distinguishes pending holds and key limits, omits unknown balances and non-payment amounts',async()=>{
+    assert.deepEqual(d.paymentDiagnostic({error:{message:'Balance $7.50'}},'30'),{paymentReason:'IN_FLIGHT'});
+    assert.deepEqual(d.paymentDiagnostic({error:{message:'Key limit exceeded. $5.00 required.'}},null),{paymentReason:'KEY_LIMIT',requiredHoldUsd:5});
+    const safe=d.sanitizeSubmissionDiagnostic({version:1,controlFingerprint:'b'.repeat(64),httpStatus:400,paymentReason:'BALANCE',requiredHoldUsd:500});
+    assert.equal(safe.paymentReason,undefined);assert.equal(safe.requiredHoldUsd,undefined);
+  });
   await check('provider feedback becomes fixed categories without leaking messages, URLs, prompts or granting retry authority', async()=>{
     const cases=[['Reference images may contain a real person and are not supported','REFERENCE_PERSON_RESTRICTED'],['InputImageSensitiveContentDetected','REFERENCE_CONTENT_REJECTED'],['Prompt is too long: secret example','PROMPT_TOO_LONG'],['Reference image could not download https://secret.invalid/file','REFERENCE_MEDIA_UNAVAILABLE'],['Reference image dimensions invalid','REFERENCE_DIMENSIONS_UNSUPPORTED'],['Resolution not supported','CONTROL_NOT_SUPPORTED'],['Model not found','MODEL_UNAVAILABLE']];
     for(const[message,category]of cases){assert.equal(d.classifySubmissionRejection({error:{code:400,message}}),category);const result=await d.buildSubmissionDiagnostic({error:{status:400,details:{rejectionCategory:category}},controls});assert.equal(result.rejectionCategory,category);for(const token of['secret','http://','https://','message','retry'])assert(!JSON.stringify(result).includes(token));assert.equal(d.sanitizeSubmissionDiagnostic({...result,raw:message}).rejectionCategory,category);}
