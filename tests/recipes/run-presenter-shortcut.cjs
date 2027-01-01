@@ -4,7 +4,7 @@ const ids = ['image','b'];
 const args = {
   studioExternalId:'studio',projectExternalId:'external',productionId:'production',workflow:'REALISTIC_AI_SKIT',
   inputMode:'VOICE',durationSeconds:9.6,language:'en',outputPreset:'VERTICAL',estimate:{source:'MANUAL'},
-  input:{onlyIfEmpty:true,inputAssetIds:ids,qualityTier:'STANDARD'},
+  input:{continuityBibleId:'guide',onlyIfEmpty:true,inputAssetIds:ids,qualityTier:'STANDARD'},
   plan:{sequences:[{title:'Presenter',scenes:[{title:'Direct address',shots:[{
     title:'To camera',prompt:'Speak directly to camera.',durationSeconds:9.6,requiredAssetIds:ids,
     metadata:{operation:'LIP_SYNC',audioPolicy:'USE_RECORDING',videoTask:'EDIT',aspectRatio:'9:16',resolution:'1080p',
@@ -18,7 +18,13 @@ async function check(input) {
   c.rows.get('project').externalId='external';
   for(const id of ids) c.put('assets',{_id:id,projectId:'project',scope:'PROJECT',mimeType:id==='image'?'image/jpeg':'audio/wav'});
   const create = a=>c.call('productions','createPlan',a);
+  c.put('episodes',{_id:'episode',projectId:'project',productionId:'production',episodeNumber:1,continuityStatus:'CURRENT'});
+  c.put('continuityBibles',{_id:'guide',projectId:'project',state:'APPROVED',status:'APPROVED',versionNumber:1,snapshot:{resourceBindings:[],rules:[],story:'Test',visualStyle:''}});
+  const query=c.db.query;
+  c.db.query=table=>table==='projectMemoryFacts'?{...query(table),withSearchIndex:()=>({take:async()=>[]})}:query(table);
+  await assert.rejects(create({...input,input:{...input.input,continuityBibleId:undefined}}),/Choose an approved project continuity/);
   const first=await create(input);
+  assert.equal(c.rows.get(first.versionId).planningContextSnapshot.continuityBibleId,'guide');
   assert.equal(c.rows.get(first.versionId).status,'DRAFT');
   const shot=[...c.rows.values()].find(r=>r._table==='shots');
   assert.deepEqual(shot.requiredAssetIds,ids);

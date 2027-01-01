@@ -17,7 +17,7 @@ import { OUTPUT_PRESETS, type OutputPreset } from '../../../renderer/src/output-
 import { REVIEWED_OPERATION_CONTRACTS as rates } from '@/lib/ai/model-registry';
 import { videoBudgetReservationUsd } from '../../../convex/generationWorkerContracts';
 
-export type SpeechTiming = { seconds:number; preset?: OutputPreset };
+export type SpeechTiming = { seconds:number; preset?: OutputPreset; guide?:string };
 export function SpeakingShotSetup({ data, shot, disabled, onSelect }: { data: WorkspaceControlData; shot?: ShotControlView; disabled: boolean; onSelect: (controls: ShotOperationControls, timing: SpeechTiming) => void }) {
   const router = useRouter();
   const measureAudio = useAction(api.audioCertificates.prepareSource), measurePortrait = useAction(api.imageCertificates.prepareSource);
@@ -53,6 +53,10 @@ export function SpeakingShotSetup({ data, shot, disabled, onSelect }: { data: Wo
   const [voiceAccepted, setVoiceAccepted] = useState(false);
   const ready=photo.ready && Boolean(audio?.url) && heard===audioId && voiceAccepted;
   const approved = (state?: string) => state === 'APPROVED' || state === 'LOCKED';
+  const [guide,setGuide] = useState('');
+  const needsGuide = !shot && Boolean(data.episodeId);
+  const guides = (data.bibles ?? []).filter(g => approved(g.state));
+  const guideReady = !needsGuide || guide==='blank' || guides.some(g => g.id===guide);
   const [step,setStep] = useState(0);
   const [seconds,setSeconds] = useState(0);
   const [playbackError,setPlaybackError] = useState(false);
@@ -154,17 +158,24 @@ export function SpeakingShotSetup({ data, shot, disabled, onSelect }: { data: Wo
       {profile!=='legacy' && <label className="block text-sm">Acting direction (optional)
         <textarea disabled={disabled} rows={3} maxLength={600} className={controlInput} value={motionPrompt} onChange={e=>{setMotionPrompt(e.target.value);setPermitted(false);}}/>
       </label>}
+      {needsGuide && <label className="block text-sm">Episode story guide
+        <select className={controlInput} value={guide} disabled={disabled} onChange={e=>setGuide(e.target.value)}>
+          <option value="">Choose a guide for this episode</option>
+          {guides.map(g=><option key={g.id} value={g.id}>Guide {g.versionNumber} · {g.snapshot.story?.slice(0,70)||'No story notes'}</option>)}
+          <option value="blank">Create and approve an empty guide for this standalone clip</option>
+        </select>
+      </label>}
       {step===2 && estimate}
       <label className="flex gap-2 text-sm"><input type="checkbox" checked={permitted} disabled={disabled || !complete} onChange={e=>setPermitted(e.target.checked)}/>
         I have permission to animate this person and use this recording for this performance through OpenRouter and HeyGen.
       </label>
       <div className="flex flex-wrap justify-between gap-2">
         <Button type="button" variant="secondary" onClick={()=>go(1)}>Back</Button>
-        <Button type="button" disabled={disabled || !complete || !permitted} onClick={()=>onSelect({
+        <Button type="button" disabled={disabled || !complete || !permitted || !guideReady} onClick={()=>onSelect({
           ...(profile!=='legacy'? {avatarPerformance:{profile,resolution,motionPrompt:motionPrompt.trim(),permissionConfirmed:true as const,portraitAssetId:portraitId,recordingAssetId:audioId}} : {}),
           operation:'LIP_SYNC', audioPolicy:'USE_RECORDING', referenceAssetIds:[portraitId,audioId], firstFrameAssetId:'',lastFrameAssetId:'',
           referenceBindings:[{assetId:portraitId,alias:'speaker',role:'IDENTITY'},{assetId:audioId,alias:'speech',role:'RECORDING'}]
-        },{seconds,preset})}>{shot?'Use these inputs for the talking shot':'Save talking draft'}</Button>
+        },{seconds,preset,guide:needsGuide?guide:undefined})}>{shot?'Use these inputs for the talking shot':'Save talking draft'}</Button>
       </div>
     </div>
     {shot?.operationControls.operation === 'LIP_SYNC' ? <Button type="button" variant="secondary" disabled={!data.canEdit || measuring} onClick={() => void verifySavedInputs()}>{measuring?'Checking saved inputs…':'Verify saved portrait and recording · no AI cost'}</Button> : null}
